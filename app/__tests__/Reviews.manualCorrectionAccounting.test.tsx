@@ -25,6 +25,7 @@ const mockMarkReviewSubmittedInAssignmentCaches = jest.fn(
   async (..._args: unknown[]) => {},
 );
 const mockRefresh = jest.fn(async () => {});
+let mockHonorReviewExclusions = false;
 let mockReviewOrder = "lowestLevelFirst";
 let mockAnkiCardMode = false;
 let mockAnkiGroupQuestions = false;
@@ -108,7 +109,7 @@ jest.mock("../../src/hooks/useActivityTracking", () => ({
 }));
 jest.mock("../../src/utils/store", () => ({
   useAuthStore: () => ({ apiToken: "test-token" }),
-  useSettingsStore: () => ({
+  useSettingsStore: Object.assign(() => ({
     ankiCardMode: mockAnkiCardMode,
     ankiGroupQuestions: mockAnkiGroupQuestions,
     ankiCardModeScope: "both",
@@ -131,7 +132,7 @@ jest.mock("../../src/utils/store", () => ({
     showAnswerStopSubjectDetails: false,
     showVocabContextSentencesInReviews: false,
     allowMarkingCorrectAnswersWrong: mockAllowMarkingCorrectAnswersWrong,
-  }),
+  }), { getState: () => ({ honorReviewExclusions: mockHonorReviewExclusions }) }),
 }));
 jest.mock("../../src/utils/theme", () => ({
   useTheme: () => ({
@@ -248,6 +249,24 @@ function addCachedReviews(totalCount: number) {
 }
 
 describe("review parent manual-correction accounting", () => {
+  it("does not start or submit a vocabulary item excluded in cached notes", async () => {
+    mockHonorReviewExclusions = true;
+    const original = mockDashboard.assignments[0];
+    mockDashboard.assignments[0] = { ...original, data: { ...original.data, subject_type: "vocabulary" } } as typeof original;
+    mockGetCachedStudyMaterials.mockResolvedValue([{ data: { subject_id: 1, meaning_note: "#tsurukameExclude", reading_note: "", meaning_synonyms: [] } }]);
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    try {
+      render(<ReviewScreen />);
+      await waitFor(() => expect(alert).toHaveBeenCalledWith("No Reviews Available", expect.any(String), expect.any(Array)));
+      expect(mockQuestionProps).toBeNull();
+      expect(mockPersistProgress).not.toHaveBeenCalled();
+      expect(mockQueueProgress).not.toHaveBeenCalled();
+    } finally {
+      mockDashboard.assignments[0] = original;
+      alert.mockRestore();
+    }
+  });
+
   beforeEach(() => {
     mockDashboard.subjects.splice(1);
     mockDashboard.assignments.splice(1);
@@ -263,6 +282,7 @@ describe("review parent manual-correction accounting", () => {
     mockLearningPages = [];
     mockAcceptUserSynonymsAsAnswers = false;
     mockAllowMarkingCorrectAnswersWrong = false;
+    mockHonorReviewExclusions = false;
     mockQuestionProps = null;
     mockQueueProgress.mockReset();
     mockPersistProgress.mockReset();

@@ -1,3 +1,4 @@
+import { applyReviewExclusions } from "../../src/utils/loadReviewExclusions";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useIsFocused } from "expo-router/react-navigation";
@@ -557,7 +558,8 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
         }
 
         const nowMs = Date.now();
-        const liveAssignments = assignmentsResponse.data.filter(
+        const eligibleAssignments = await applyReviewExclusions(apiToken, assignmentsResponse.data, true);
+        const liveAssignments = eligibleAssignments.filter(
           (assignment: any) => {
             const assignmentData = assignment?.data;
             if (!isAssignmentInReviewQueueState(assignmentData)) {
@@ -1105,6 +1107,9 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
           availableReviewAssignments = [];
         }
       }
+
+      availableReviewAssignments = await applyReviewExclusions(apiToken, availableReviewAssignments);
+      currentReviewCount = availableReviewAssignments.length;
 
       if (availableReviewAssignments.length === 0) {
         if (mixedRef.current) {

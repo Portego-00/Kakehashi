@@ -1,3 +1,4 @@
+import { notifyReviewExclusionsChanged } from "./reviewExclusions";
 import * as SecureStore from "expo-secure-store";
 import * as WebBrowser from "expo-web-browser";
 import { Platform } from 'react-native';
@@ -3001,6 +3002,7 @@ export async function createStudyMaterial(
       dataUpdatedAt: data?.data_updated_at,
     }
   ).catch(() => {});
+  notifyReviewExclusionsChanged();
   return data;
 }
 
@@ -3050,6 +3052,7 @@ export async function updateStudyMaterial(
       }
     ).catch(() => {});
   }
+  notifyReviewExclusionsChanged();
   return data;
 }
 

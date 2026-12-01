@@ -1,3 +1,5 @@
+import { loadReviewExclusions } from "../utils/loadReviewExclusions";
+import { filterExcludedReviews, subscribeReviewExclusions } from "../utils/reviewExclusions";
 import { scheduleIdleTask } from "../utils/scheduleIdleTask";
 import {
   createContext,
@@ -65,7 +67,7 @@ import {
 import { updateLastReviewCount } from "../utils/reviewNotifications";
 import { shouldUseNativeReviewNotificationSystem } from "../utils/reviewNotificationIntegration";
 import { startupDiagnostics } from "../utils/startupDiagnostics";
-import { useAuthStore } from "../utils/store";
+import { useAuthStore, useSettingsStore } from "../utils/store";
 
 // Define loading stages for progress tracking
 enum LoadingStage {
@@ -86,6 +88,7 @@ const TOTAL_LOADING_STAGES = 9; // Number of stages excluding IDLE
 type DashboardDataType = {
   lessonCount: number;
   reviewCount: number;
+  excludedReviewSubjectIds?: ReadonlySet<number>;
   // Local queue corresponding to reviewCount, which may have been corrected
   // by the server's hidden-filtered endpoint. Retained in the minified cache.
   reviewCountAssignmentBaseline?: ReviewCountAssignmentBaseline;
@@ -465,6 +468,25 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [errorStatus, setErrorStatus] = useState<string | null>(null);
   const [dashboardData, setDashboardData] =
     useState<DashboardDataType>(initialDashboardData);
+  const honorReviewExclusions = useSettingsStore((state) => state.honorReviewExclusions);
+  const [reviewExclusions, setReviewExclusions] = useState<{ token: string; ids: Set<number> } | null>(null);
+  useEffect(() => {
+    if (!apiToken || !honorReviewExclusions) return;
+    let active = true;
+    let revision = 0;
+    const load = async (refresh = false) => {
+      const requestRevision = ++revision;
+      try {
+        const ids = await loadReviewExclusions(apiToken, refresh);
+        if (active && requestRevision === revision) setReviewExclusions({ token: apiToken, ids });
+      } catch (error) {
+        console.warn("Could not refresh vocabulary exclusions", error);
+      }
+    };
+    void load().then(() => { if (active) void load(true); });
+    const unsubscribe = subscribeReviewExclusions(() => { void load(); });
+    return () => { active = false; unsubscribe(); };
+  }, [apiToken, honorReviewExclusions, dashboardData.assignments]);
   const dashboardDataRef = useRef(dashboardData);
   dashboardDataRef.current = dashboardData;
   const [isFreshData, setIsFreshData] = useState(false);
@@ -2548,8 +2570,24 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     [dashboardData.assignments, dashboardData.criticalItems, dashboardData.reviewStatistics, dashboardData.subjects]
   );
   const visibleDashboardData = useMemo(
-    () => criticalItems === dashboardData.criticalItems ? dashboardData : { ...dashboardData, criticalItems },
-    [criticalItems, dashboardData]
+    () => {
+      const base = criticalItems === dashboardData.criticalItems ? dashboardData : { ...dashboardData, criticalItems };
+      if (!honorReviewExclusions || reviewExclusions?.token !== apiToken || !reviewExclusions?.ids.size) return base;
+      const eligible = filterExcludedReviews(dashboardData.assignments, reviewExclusions.ids);
+      const eligibleIds = new Set(eligible.map((assignment) => assignment.id));
+      const excluded = dashboardData.assignments.filter((assignment) => !eligibleIds.has(assignment.id));
+      const dueBaseline = dashboardData.reviewCountAssignmentBaseline?.dueAssignmentIds;
+      const excludedDueCount = dueBaseline
+        ? excluded.filter((assignment) => dueBaseline.includes(assignment.id)).length
+        : buildVisibleReviewDataFromAssignments(excluded).currentReviews;
+      const nextReviewDate = eligible.filter((assignment) => isAssignmentInReviewQueueState(assignment.data))
+        .map((assignment) => assignment.data.available_at as string)
+        .filter((date) => Date.parse(date) > Date.now()).sort()[0] ?? null;
+      const reviewCount = Math.max(0, dashboardData.reviewCount - excludedDueCount);
+      return { ...base, excludedReviewSubjectIds: new Set(excluded.map((assignment) => assignment.data.subject_id)), reviewCount, nextReviewDate: reviewCount ? null : nextReviewDate,
+        forecast: buildReviewForecastFromAssignments(eligible, dashboardData.subjects) };
+    },
+    [apiToken, criticalItems, dashboardData, honorReviewExclusions, reviewExclusions]
   );
 
   return (

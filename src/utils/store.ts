@@ -567,6 +567,8 @@ type SettingsState = {
   lessonSearchButtonEnabled: boolean; // Show quick search on lesson details cards
   showLessonVocabularyUnlockCounts: boolean; // Saved key retained for radical and kanji lesson unlock badges
   skipCustomLessonQuiz: boolean; // Skip custom lesson quiz and jump straight to batch completion
+  honorReviewExclusions: boolean;
+  setHonorReviewExclusions: (enabled: boolean) => void;
   excludeKanaVocabularyFromLessons: boolean; // Hide kana vocabulary from lesson queue and lesson counts
 
   // Review settings
@@ -979,6 +981,8 @@ export const useSettingsStore = create<SettingsState>()(
       lessonSearchButtonEnabled: false,
       showLessonVocabularyUnlockCounts: false,
       skipCustomLessonQuiz: false, // Default to false - keep custom lesson review quiz enabled
+      honorReviewExclusions: true,
+      setHonorReviewExclusions: (enabled) => set({ honorReviewExclusions: enabled }),
       excludeKanaVocabularyFromLessons: false, // Default to disabled so kana vocabulary stays in lessons
       reviewBatchSizeEnabled: false, // Disabled by default - all reviews loaded
       reviewBatchSize: 50, // Default batch size when enabled
@@ -1571,6 +1575,7 @@ export const useSettingsStore = create<SettingsState>()(
         return {
           ...currentState,
           ...persisted,
+          honorReviewExclusions: persisted.honorReviewExclusions !== false,
           reviewLeftHandedMode: persisted.reviewLeftHandedMode === true,
           showYouGlishContext: persisted.showYouGlishContext === true,
           reviewPromptTextColor: normalizeReviewPromptTextColor(persisted.reviewPromptTextColor),
