@@ -1,9 +1,11 @@
 import { Stack, useRouter } from "expo-router";
 import SubjectSearchScreen from "../../src/screens/SubjectSearchScreen";
 import { supportsNativeTabs } from "../../src/utils/nativeTabs";
+import { useTheme } from "../../src/utils/theme";
 
 export default function ReviewSearchScreen() {
   const router = useRouter();
+  const { theme } = useTheme();
   const showNativeSearchBar = supportsNativeTabs();
 
   return (
@@ -13,7 +15,9 @@ export default function ReviewSearchScreen() {
           headerShown: true,
           title: "",
           headerBackButtonDisplayMode: "minimal",
-          headerTransparent: showNativeSearchBar,
+          // Reserve the header's space so it cannot cover the search controls.
+          headerTransparent: false,
+          headerStyle: { backgroundColor: theme.backgroundColor },
           headerShadowVisible: !showNativeSearchBar,
           // @ts-ignore iOS-only native search bar options
           headerSearchBarOptions: showNativeSearchBar
@@ -37,7 +41,7 @@ export default function ReviewSearchScreen() {
       />
       <SubjectSearchScreen
         forceInlineSearchBar={!showNativeSearchBar}
-        topPadding={showNativeSearchBar ? 60 : 12}
+        topPadding={12}
         showNativeTopTitle={false}
       />
     </>
