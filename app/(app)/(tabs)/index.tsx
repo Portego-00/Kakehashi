@@ -331,7 +331,7 @@ export default function StudyTab() {
 
     for (const assignment of dashboardData.assignments ?? []) {
       const assignmentData = assignment?.data;
-      if (!isAssignmentInReviewQueueState(assignmentData)) {
+      if (!isAssignmentInReviewQueueState(assignmentData) || dashboardData.excludedReviewSubjectIds?.has(assignmentData.subject_id)) {
         continue;
       }
 
@@ -358,7 +358,7 @@ export default function StudyTab() {
         date: new Date(timestamp).toISOString(),
         count,
       }));
-  }, [dashboardData.assignments]);
+  }, [dashboardData.assignments, dashboardData.excludedReviewSubjectIds]);
 
   const refreshLessonsReviewsCounts = useCallback(
     async (force = false) => {

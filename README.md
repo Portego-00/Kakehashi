@@ -32,6 +32,31 @@ iOS project.
 Every root view in the iOS widget layout must declare a widget container
 background. Without one, iOS draws the widget blank.
 
+## Vocabulary review exclusions
+
+The Android/iOS app recognizes vocabulary marked with `#tsurukameExclude` in
+WaniKani meaning notes, including exclusions made in Tsurukame or Takashika.
+**Settings → Review Settings → Honor Vocabulary Exclusions** is enabled by default;
+turn it off to review marked items without deleting the markers.
+
+Open a vocabulary or kana-vocabulary subject from Browse to **Exclude from
+reviews** or **Restore to reviews**. These controls update only the marker in the
+meaning note, preserving other note content and synonyms. Saving requires a
+connection and WaniKani study-material write permissions. Existing exclusions
+must have synced to WaniKani before another app can import them.
+
+Exclusions apply when starting a formal WaniKani review session (including mixed
+sessions), and to unstarted items during live queue reconciliation. They do not
+change SRS stages, lessons, extra study, or WaniKani's own review queue. Dashboard
+review counts, learning-page counts and forecasts honor the same preference.
+The first import needs a connection; a complete cached note collection supports
+offline filtering afterward. If exclusions cannot be loaded on first use, reviews
+report a load error instead of silently including marked items.
+
+This change covers the shared mobile app. The separate `web/` application,
+Apple Watch reviewer, and native background notification/widget fetchers are not
+changed; their independently fetched counts can still include excluded items.
+
 ## Saved news
 
 Tap the bookmark on a news card or in the article reader, then find it in **Saved

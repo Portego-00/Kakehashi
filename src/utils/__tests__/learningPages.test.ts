@@ -121,6 +121,17 @@ describe("applyLearningPageToDashboardData", () => {
   beforeEach(() => jest.useFakeTimers({ now }));
   afterEach(() => jest.useRealTimers());
 
+  it("honors exclusions in live learning-page counts and forecasts without hiding lessons", () => {
+    const dueVocabulary = { id: 15, data: { subject_id: 3, ...started, available_at: "2026-10-15T09:00:00Z", srs_stage: 2 } };
+    const source = { ...dashboardData, assignments: [...assignments, dueVocabulary], excludedReviewSubjectIds: new Set([3, 4]) };
+    const queue = { reviewQueue: { assignments: [dueVocabulary], capturedAt: now.toISOString() } };
+    const result = applyLearningPageToDashboardData(source, page({ subjectTypes: ["vocabulary", "kana_vocabulary"] }), now, queue);
+    expect(result.reviewCount).toBe(0);
+    expect(result.lessonCount).toBe(1);
+    expect(result.nextReviewDate).toBeNull();
+    expect(forecastTotal(result)).toBe(0);
+  });
+
   it("returns the data unchanged without a page", () => {
     expect(applyLearningPageToDashboardData(dashboardData, null, now)).toBe(dashboardData);
   });

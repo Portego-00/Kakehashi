@@ -36,6 +36,8 @@ export function ReviewSettingsSection() {
   const setReviewLeftHandedMode = useSettingsStore(
     (state) => state.setReviewLeftHandedMode,
   );
+  const honorReviewExclusions = useSettingsStore((state) => state.honorReviewExclusions);
+  const setHonorReviewExclusions = useSettingsStore((state) => state.setHonorReviewExclusions);
   const jitaiCycleAllFonts = useSettingsStore(
     (state) => state.jitaiCycleAllFonts,
   );
@@ -171,6 +173,19 @@ export function ReviewSettingsSection() {
         </Text>
         <AdvancedSettingsGroup grouped>
           <ReviewAnswerModeSetting />
+          <View style={[styles.settingItem, { borderBottomColor: theme.border }]}>
+            <View style={styles.settingTextContainer}>
+              <SettingsLabel style={[styles.settingText, { color: theme.textColor }]}>
+                Honor Vocabulary Exclusions
+              </SettingsLabel>
+              <Text style={[styles.settingSubtext, { color: theme.textSecondary }]}>
+                Skip vocabulary excluded in Kakehashi, Tsurukame or Takashika. Turn off to review it without removing your exclusions. Applies to new review sessions.
+              </Text>
+            </View>
+            <Switch accessibilityLabel="Honor vocabulary exclusions" value={honorReviewExclusions}
+              onValueChange={setHonorReviewExclusions}
+              trackColor={{ false: "#767577", true: theme.primary }} thumbColor="#f4f3f4" />
+          </View>
           <View>
             <View
               style={[styles.settingItem, { borderBottomColor: theme.border }]}

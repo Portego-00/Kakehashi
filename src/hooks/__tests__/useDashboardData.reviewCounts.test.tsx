@@ -5,6 +5,9 @@ import * as idleTasks from "../../utils/scheduleIdleTask";
 import { DashboardProvider, useDashboardData } from "../useDashboardData";
 import type { Assignment } from "../../utils/api";
 
+const mockSettings = { honorReviewExclusions: true };
+const mockLoadExclusions = jest.fn();
+jest.mock("../../utils/loadReviewExclusions", () => ({ loadReviewExclusions: (...args: unknown[]) => mockLoadExclusions(...args) }));
 const mockCachedDashboard = jest.fn();
 const mockReconstructedDashboard = jest.fn();
 const mockGetReviewCount = jest.fn();
@@ -24,6 +27,7 @@ const mockAuthState = {
 };
 
 jest.mock("../../utils/store", () => ({
+  useSettingsStore: (selector: (state: typeof mockSettings) => unknown) => selector(mockSettings),
   useAuthStore: Object.assign(
     (selector?: (state: typeof mockAuthState) => unknown) =>
       selector ? selector(mockAuthState) : mockAuthState,
@@ -112,6 +116,8 @@ describe("dashboard review count while refresh is pending", () => {
     jest.useFakeTimers({ now: new Date("2026-09-14T10:00:00Z") });
     jest.clearAllMocks();
     displayedCounts = [];
+    mockSettings.honorReviewExclusions = true;
+    mockLoadExclusions.mockResolvedValue(new Set());
     mockPendingIds.mockResolvedValue({ lesson: new Set(), review: new Set() });
     mockGetReviewCount.mockReturnValue(deferred<number>().promise);
     mockGetSummary.mockReturnValue(deferred<unknown>().promise);
@@ -155,6 +161,26 @@ describe("dashboard review count while refresh is pending", () => {
     expect(mockAuthState.setLearnedKanjiCount).toHaveBeenLastCalledWith(350);
     expect(mockSaveDashboard.mock.calls.some(([data]: any[]) =>
       data.learnedKanjiCount === 86)).toBe(false);
+  });
+
+  it("removes excluded vocabulary from counts without changing account assignments", async () => {
+    mockLoadExclusions.mockResolvedValue(new Set([1, 2]));
+    mockReconstructedDashboard.mockResolvedValue({ reviewCount: 5, assignments: assignments(5), subjects: [], dataLoadingState: {} });
+    render(<DashboardProvider><Count /></DashboardProvider>);
+    await act(async () => {});
+    expect(dashboard.dashboardData.reviewCount).toBe(3);
+    expect(dashboard.dashboardData.assignments).toHaveLength(5);
+    expect(dashboard.dashboardData.excludedReviewSubjectIds).toEqual(new Set([1, 2]));
+  });
+
+  it("keeps marked vocabulary in counts when exclusions are disabled", async () => {
+    mockSettings.honorReviewExclusions = false;
+    mockLoadExclusions.mockResolvedValue(new Set([1, 2]));
+    mockReconstructedDashboard.mockResolvedValue({ reviewCount: 5, assignments: assignments(5), subjects: [], dataLoadingState: {} });
+    render(<DashboardProvider><Count /></DashboardProvider>);
+    await act(async () => {});
+    expect(dashboard.dashboardData.reviewCount).toBe(5);
+    expect(mockLoadExclusions).not.toHaveBeenCalled();
   });
 
   it("uses current local assignments at startup before the network responds", async () => {

@@ -132,6 +132,7 @@ jest.mock("../../src/components/formatted-note", () => {
 });
 
 beforeEach(() => {
+  mockSubject.object = "radical";
   mockAlert.mockClear();
   mockEditorFlush.mockClear();
   jest.mocked(updateStudyMaterial).mockClear();
@@ -264,4 +265,18 @@ it.each([
   await waitFor(() => expect(mockAlert).toHaveBeenCalledTimes(1));
   respondToDiscardAlert("Keep editing");
   expect(screen.getByLabelText("Meaning note text").props.value).toBe(flushed);
+});
+
+
+it.each([
+  ["vocabulary", "My note", "Exclude vocabulary from reviews", "My note\n#tsurukameExclude", "Restore vocabulary to reviews"],
+  ["kana_vocabulary", "My note\n#tsurukameExclude", "Restore vocabulary to reviews", "My note\n", "Exclude vocabulary from reviews"],
+])("saves the %s exclusion control without replacing note content", async (type, note, label, expected, nextLabel) => {
+  mockSubject.object = type;
+  mockInitialNoteText = note;
+  const screen = render(<SubjectDetailsScreen />);
+  await waitFor(() => expect(screen.getByLabelText(label).props.accessibilityState.disabled).toBe(false));
+  fireEvent.press(screen.getByLabelText(label));
+  await waitFor(() => expect(updateStudyMaterial).toHaveBeenCalledWith("test-token", 1, { meaning_note: expected }));
+  await waitFor(() => expect(screen.getByLabelText(nextLabel)).toBeTruthy());
 });

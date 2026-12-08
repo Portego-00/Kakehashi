@@ -212,6 +212,7 @@ export function filterAssignmentsForLearningPage<
 export type LearningPageDashboardSource = {
   lessonCount: number;
   reviewCount: number;
+  excludedReviewSubjectIds?: ReadonlySet<number>;
   forecast: DayForecast[];
   recentMistakes: { id: number }[];
   criticalItems: { id: number }[];
@@ -266,7 +267,7 @@ export function applyLearningPageToDashboardData<T extends LearningPageDashboard
     const { data } = assignment;
     if (isAssignmentInLessonQueueState(data) && !queueState.pendingLessonAssignmentIds?.has(assignment.id)) {
       lessonCount += 1;
-    } else if (isAssignmentInReviewQueueState(data)) {
+    } else if (isAssignmentInReviewQueueState(data) && !dashboardData.excludedReviewSubjectIds?.has(data.subject_id)) {
       if (Date.parse(data.available_at) > now.getTime() &&
           !queueState.pendingReviewAssignmentIds?.has(assignment.id) &&
           (!nextReviewDate || Date.parse(data.available_at) < Date.parse(nextReviewDate))) {
@@ -310,6 +311,7 @@ export function applyLearningPageToDashboardData<T extends LearningPageDashboard
     }
   }
   const matchingReviewCount = [...reviewAssignments.values()].filter((assignment) =>
+    !dashboardData.excludedReviewSubjectIds?.has(assignment.data.subject_id) &&
     isAssignmentInReviewQueueState(assignment.data) &&
     Date.parse(assignment.data.available_at) <= now.getTime() &&
     !queueState.pendingReviewAssignmentIds?.has(assignment.id) &&
@@ -327,7 +329,7 @@ export function applyLearningPageToDashboardData<T extends LearningPageDashboard
     lessonCount: isLoaded ? Math.min(lessonCount, dashboardData.lessonCount) : 0,
     reviewCount: isLoaded ? reviewCount : 0,
     nextReviewDate: reviewCount === 0 ? nextReviewDate : null,
-    forecast: buildReviewForecastFromAssignments(assignments, dashboardData.subjects),
+    forecast: buildReviewForecastFromAssignments(assignments.filter(({ data }) => !dashboardData.excludedReviewSubjectIds?.has(data.subject_id)), dashboardData.subjects),
     recentMistakes: dashboardData.recentMistakes.filter(matchesId),
     criticalItems: buildCriticalItems(dashboardData.reviewStatistics.filter((statistic) => matchesId({ id: statistic?.data?.subject_id })), subjectsRecord, assignments),
     recentUnlocks: buildRecentUnlocks(assignments, subjectsRecord),

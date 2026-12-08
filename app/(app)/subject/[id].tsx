@@ -1,3 +1,5 @@
+import { isReviewExcluded } from "../../../src/utils/reviewExclusions";
+import { saveReviewExclusion } from "../../../src/utils/saveReviewExclusion";
 import type { TextInputInstance } from "react-native";
 import { scheduleIdleTask } from "../../../src/utils/scheduleIdleTask";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -101,6 +103,7 @@ export default function SubjectDetailsScreen() {
   const [assignmentData, setAssignmentData] = useState<any>(null);
   const [amalgamations, setAmalgamations] = useState<any[]>([]);
   const [studyMaterial, setStudyMaterial] = useState<any>(null);
+  const [loadedMaterialSubjectId, setLoadedMaterialSubjectId] = useState<number | null>(null);
   const [srsSystem, setSrsSystem] = useState<any>(null);
   const [componentSubjects, setComponentSubjects] = useState<any[]>([]);
   const [visuallySimilarSubjects, setVisuallySimilarSubjects] = useState<any[]>(
@@ -114,6 +117,8 @@ export default function SubjectDetailsScreen() {
   const [noteType, setNoteType] = useState<"meaning" | "reading">("meaning");
   const [noteText, setNoteText] = useState("");
   const [isSavingNote, setIsSavingNote] = useState(false);
+  const [isSavingExclusion, setIsSavingExclusion] = useState(false);
+  const honorReviewExclusions = useSettingsStore((state) => state.honorReviewExclusions);
   const [noteImageComposerOpen, setNoteImageComposerOpen] = useState(false);
   const [progressionStatus, setProgressionStatus] =
     useState<ProgressionStatus>("loading");
@@ -387,6 +392,7 @@ export default function SubjectDetailsScreen() {
         void getStudyMaterialsFromPermanentCache([parsedId]).then((materials) => {
           if (materials !== null && !receivedMaterials && canApplyMaterial()) {
             setStudyMaterial(materials[0] ?? null);
+            setLoadedMaterialSubjectId(parsedId);
           }
         }).catch(() => {});
         // The API already bounds network requests. A separate progression
@@ -396,7 +402,10 @@ export default function SubjectDetailsScreen() {
           apiToken, { subject_ids: [parsedId] }, { skipCache: true }
         ).then((materials) => {
           receivedMaterials = true;
-          if (canApplyMaterial()) setStudyMaterial(materials?.data?.[0] ?? null);
+          if (canApplyMaterial()) {
+            setStudyMaterial(materials?.data?.[0] ?? null);
+            setLoadedMaterialSubjectId(parsedId);
+          }
         }).catch((loadError) => {
           console.warn("Study materials load failed:", loadError);
         });
@@ -616,6 +625,27 @@ export default function SubjectDetailsScreen() {
     },
     [router, from]
   );
+
+  const handleToggleExclusion = async () => {
+    if (!apiToken || !subjectData || isSavingExclusion || isSavingNote) return;
+    const subjectId = subjectData.id;
+    const excluded = !isReviewExcluded(studyMaterial?.data?.meaning_note);
+    const requestId = requestIdRef.current;
+    setIsSavingExclusion(true);
+    studyMaterialRevisionRef.current += 1;
+    try {
+      const saved = await saveReviewExclusion(apiToken, subjectId, excluded);
+      if (requestId !== requestIdRef.current) return;
+      studyMaterialRevisionRef.current += 1;
+      setStudyMaterial(saved);
+    } catch (error) {
+      if (!showStudyMaterialPermissionAlert(error)) {
+        Alert.alert("Could not save exclusion", error instanceof Error ? error.message : "Please try again.");
+      }
+    } finally {
+      setIsSavingExclusion(false);
+    }
+  };
 
   const handleSaveNote = async (imageUpdate?: { type: "meaning" | "reading"; text: string }) => {
     if (!apiToken || !id || !subjectData) return;
@@ -1228,6 +1258,26 @@ export default function SubjectDetailsScreen() {
       return (
         <>
           {renderReturnShortcutInput()}
+          <View style={{ padding: 12, backgroundColor: theme.cardBackground }}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={isReviewExcluded(studyMaterial?.data?.meaning_note) ? "Restore vocabulary to reviews" : "Exclude vocabulary from reviews"}
+              disabled={isSavingExclusion || isSavingNote || loadedMaterialSubjectId !== subjectData.id || !apiToken}
+              accessibilityState={{ disabled: isSavingExclusion || isSavingNote || loadedMaterialSubjectId !== subjectData.id || !apiToken }}
+              onPress={() => { void handleToggleExclusion(); }}
+              style={{ paddingVertical: 8 }}
+            >
+              <Text style={{ color: theme.primary }}>
+                {isSavingExclusion ? "Saving…" : isReviewExcluded(studyMaterial?.data?.meaning_note)
+                  ? "Restore to reviews" : "Exclude from reviews"}
+              </Text>
+            </TouchableOpacity>
+            <Text style={{ color: theme.textSecondary, fontSize: 12 }}>
+              {honorReviewExclusions
+                ? "Applies to new review sessions. Lessons and WaniKani progress are unchanged."
+                : "Exclusions are saved, but currently disabled in Review Settings."}
+            </Text>
+          </View>
           <VocabularyDetails
             vocabulary={prepareVocabularyData()}
             progressionStatus={progressionStatus}
