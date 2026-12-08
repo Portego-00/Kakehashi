@@ -280,6 +280,37 @@ describe("api offline assignment fallbacks", () => {
     expect(saveAssignmentsToPermanentStorageMock).not.toHaveBeenCalled();
   });
 
+  it("falls back to the complete durable snapshot when the cached page and refresh are incomplete", async () => {
+    const assignments = [makeAssignment(1, { srs_stage: 5 }), makeAssignment(2, { srs_stage: 9 })];
+    const firstPage = {
+      ...makeAssignmentsCollection(assignments),
+      data: assignments.slice(0, 1),
+      pages: {
+        per_page: 1,
+        next_url: "https://api.wanikani.com/v2/assignments?page_after_id=1",
+        previous_url: null,
+      },
+    };
+    (global.fetch as jest.Mock)
+      .mockImplementationOnce(() => mockResponse(firstPage))
+      .mockImplementation(async () => ({
+        ok: false, status: 429,
+        headers: { get: () => null },
+        text: async () => "Rate Limit Exceeded",
+      }));
+    const { api, getPermanentAssignmentData, saveAssignmentsToPermanentStorageMock } = loadApi({
+      cachedAssignments: firstPage,
+      permanentAssignments: assignments,
+      statefulCanonicalAssignmentCache: true,
+    });
+
+    const result = await api.getAssignmentsOptimized("test-token", {}, { forceFullRefresh: true });
+
+    expect(result.data).toEqual(assignments);
+    expect(getPermanentAssignmentData()).toEqual(assignments);
+    expect(saveAssignmentsToPermanentStorageMock).not.toHaveBeenCalled();
+  });
+
   it.each(["first", "later"])("keeps saved progress when the %s assignment page is rate limited", async (page) => {
     const cachedAssignments = makeAssignmentsCollection([
       makeAssignment(1, { srs_stage: 5 }),

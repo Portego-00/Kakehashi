@@ -4,6 +4,7 @@ import { Text } from "react-native";
 import * as idleTasks from "../../utils/scheduleIdleTask";
 import { DashboardProvider, useDashboardData } from "../useDashboardData";
 import type { Assignment } from "../../utils/api";
+import { calculateKnownKanjiPercentage, getKnownKanjiBySubjectId } from "../../utils/kanjiUtils";
 
 const mockSettings = { honorReviewExclusions: true };
 const mockLoadExclusions = jest.fn();
@@ -161,6 +162,44 @@ describe("dashboard review count while refresh is pending", () => {
     expect(mockAuthState.setLearnedKanjiCount).toHaveBeenLastCalledWith(350);
     expect(mockSaveDashboard.mock.calls.some(([data]: any[]) =>
       data.learnedKanjiCount === 86)).toBe(false);
+  });
+
+  it("keeps the News kanji lookup when a refresh can only find some subject details", async () => {
+    const rows = assignments(2).map((row) => ({
+      ...row,
+      data: { ...row.data, subject_type: "kanji" as const, srs_stage: 5 },
+    }));
+    const characters = ["日", "本"];
+    const makeSubject = (id: number) => ({
+      id, object: "kanji", data: {
+        characters: characters[id - 1], level: 1,
+        meanings: [{ meaning: "fixture", primary: true }], readings: [],
+      },
+    });
+    mockCachedDashboard.mockResolvedValue(null);
+    mockReconstructedDashboard.mockResolvedValue(null);
+    mockGetSummary.mockResolvedValue({ data: { lessons: [], reviews: [] } });
+    mockGetReviewCount.mockResolvedValue(2);
+    mockGetAssignments.mockResolvedValue({ data: rows });
+    mockGetSubjectById.mockImplementation(async (id) => makeSubject(id));
+
+    render(<DashboardProvider><Count /></DashboardProvider>);
+    await act(async () => {});
+
+    mockGetSubjectById.mockImplementation(async (id) => id === 1 ? makeSubject(id) : null);
+    await act(async () => { await dashboard.refreshData(); });
+
+    expect(dashboard.dashboardData.learnedKanjiCount).toBe(2);
+    const { subjects, knownKanjiBySubjectId } = dashboard.dashboardData;
+    expect(subjects).toHaveLength(1);
+    const knownCharacters = getKnownKanjiBySubjectId(rows, subjects, knownKanjiBySubjectId);
+    expect(calculateKnownKanjiPercentage("日本", new Set(Object.values(knownCharacters)))).toBe(100);
+    expect(getKnownKanjiBySubjectId(null, [], knownKanjiBySubjectId)).toEqual(knownCharacters);
+    const afterReset = getKnownKanjiBySubjectId(rows.slice(0, 1), subjects, knownKanjiBySubjectId);
+    expect(calculateKnownKanjiPercentage("日本", new Set(Object.values(afterReset)))).toBe(50);
+    expect(mockSaveDashboard).toHaveBeenLastCalledWith(expect.objectContaining({
+      knownKanjiBySubjectId: { 1: "日", 2: "本" },
+    }));
   });
 
   it("removes excluded vocabulary from counts without changing account assignments", async () => {

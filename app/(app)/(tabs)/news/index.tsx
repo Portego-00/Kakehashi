@@ -45,7 +45,7 @@ import {
   type NewsItem,
   NhkNewsService,
 } from "../../../../src/services/NhkNewsService";
-import { calculateKnownKanjiPercentage } from "../../../../src/utils/kanjiUtils";
+import { calculateKnownKanjiPercentage, getKnownKanjiBySubjectId } from "../../../../src/utils/kanjiUtils";
 import {
   type NewsSourcePreference,
   useSettingsStore,
@@ -111,36 +111,18 @@ export default function NewsScreen() {
   // Get dashboard data for kanji stats
   const { dashboardData } = useDashboardData();
 
-  // Memoize the set of passed kanji characters
+  const { assignments, subjects, knownKanjiBySubjectId } = dashboardData;
+  const { assignments: assignmentsLoaded, subjects: subjectsLoaded } = dashboardData.dataLoadingState;
+  const hasAssignmentSnapshot = Boolean(assignments?.length) || (assignmentsLoaded && subjectsLoaded);
   const passedKanjiSet = useMemo(() => {
-    if (!dashboardData.assignments || !dashboardData.subjects)
-      return new Set<string>();
+    if (!hasAssignmentSnapshot && !knownKanjiBySubjectId) return null;
 
-    // Create a map of subject ID to character for quick lookup
-    const kanjiSubjects = new Map<number, string>();
-    dashboardData.subjects.forEach((subject) => {
-      if (subject.object === "kanji" && subject.data.characters) {
-        kanjiSubjects.set(subject.id, subject.data.characters);
-      }
-    });
-
-    const passed = new Set<string>();
-    dashboardData.assignments.forEach((assignment) => {
-      // Check if assignment is for a kanji and is at Guru or above (srs_stage >= 5)
-      // Also consider if it's passed (passed_at is not null)
-      if (
-        assignment.data.subject_type === "kanji" &&
-        (assignment.data.srs_stage >= 5 || assignment.data.passed_at)
-      ) {
-        const character = kanjiSubjects.get(assignment.data.subject_id);
-        if (character) {
-          passed.add(character);
-        }
-      }
-    });
-
-    return passed;
-  }, [dashboardData.assignments, dashboardData.subjects]);
+    return new Set(Object.values(getKnownKanjiBySubjectId(
+      hasAssignmentSnapshot ? assignments ?? [] : null,
+      subjects ?? [],
+      knownKanjiBySubjectId
+    )));
+  }, [assignments, subjects, knownKanjiBySubjectId, hasAssignmentSnapshot]);
 
   const fetchFreshNews = useCallback(
     async (requestId: number, fallbackItems: NewsItem[]) => {
@@ -277,6 +259,7 @@ export default function NewsScreen() {
   const breakingNews = savedOnly ? [] : visibleNews.slice(0, 5);
   const knownKanjiPercentageById = useMemo(() => {
     const percentageMap = new Map<string, number>();
+    if (!passedKanjiSet) return percentageMap;
 
     [...news, ...savedArticles].forEach((item) => {
       const cleanContent = item.contentHtml.replace(/<[^>]*>/g, "");
@@ -291,8 +274,7 @@ export default function NewsScreen() {
     return percentageMap;
   }, [news, savedArticles, passedKanjiSet]);
 
-  const getPercentage = (item: NewsItem) =>
-    knownKanjiPercentageById.get(item.id) ?? 0;
+  const getPercentage = (item: NewsItem) => knownKanjiPercentageById.get(item.id);
 
   const sortedRecommendationNews = useMemo(() => {
     const otherNews = savedOnly ? [] : visibleNews.slice(5);

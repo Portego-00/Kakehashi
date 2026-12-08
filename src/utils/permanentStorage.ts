@@ -307,6 +307,10 @@ export async function getFullDashboardDataFromPermanentStorage(): Promise<any | 
       ...dashboardCache.data,
       assignments: assignments || [],
       subjects: subjects?.data || [],
+      dataLoadingState: {
+        ...dashboardCache.data.dataLoadingState,
+        assignments: assignments !== null,
+      },
     };
 
     return fullDashboardData;
