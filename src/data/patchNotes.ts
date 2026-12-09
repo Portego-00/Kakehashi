@@ -63,7 +63,7 @@ export const PATCH_NOTES: PatchNote[] = [
         type: "feature",
         title: "Vocabulary Review Exclusions",
         description:
-          "Skip vocabulary you excluded in Tsurukame or Takashika. You can also exclude or restore words from their details in Browse.",
+          "Skip vocabulary you excluded in Tsurukame or Takashika. You can turn this off in Review Settings.",
       },
       {
         type: "feature",
