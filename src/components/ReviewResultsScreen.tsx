@@ -1,6 +1,7 @@
 import { useLearningDisplay } from "../features/translation-packages/display";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -13,7 +14,11 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  resolveBottomActionPadding,
+  useOptionalSafeAreaInsets,
+} from "../utils/safe-area";
 import { SvgXml } from "react-native-svg";
 import { Subject } from "../types/wanikani";
 import { fontStyles } from "../utils/fonts";
@@ -146,8 +151,9 @@ export default function ReviewResultsScreen({
 }: ReviewResultsProps) {
   const { theme } = useTheme();
   const display = useLearningDisplay();
-  const { width: windowWidth } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
+  const isCompactHeight = windowHeight <= 700;
   const [selectedTab, setSelectedTab] = useState<"mistakes" | "all">(
     "mistakes"
   );
@@ -157,9 +163,9 @@ export default function ReviewResultsScreen({
   );
   const [showAddMistakesToListModal, setShowAddMistakesToListModal] =
     useState(false);
-  const itemCardWidth = Math.max((windowWidth - 48) / 2, 0);
-  const bottomActionPadding =
-    Platform.OS === "android" ? Math.max(insets.bottom, 16) : 34;
+  const contentWidth = Math.max(0, windowWidth - insets.left - insets.right);
+  const itemCardWidth = Math.max((contentWidth - 48) / 2, 0);
+  const bottomActionPadding = resolveBottomActionPadding(insets.bottom, 16);
 
   const isMeaningApplicable = (item: ReviewItem) =>
     item.meaningApplicable ?? true;
@@ -595,16 +601,22 @@ export default function ReviewResultsScreen({
       edges={["top"]}
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
     >
+      <StatusBar style={theme.statusBarStyle} />
       <ScrollView
         style={styles.scrollView}
+        contentContainerStyle={{
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          paddingBottom: 16,
+        }}
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
-        <View style={styles.header}>
-          <Text style={[styles.title, { color: theme.textColor }]}>
+        <View style={[styles.header, isCompactHeight && { paddingVertical: 10 }]}>
+          <Text style={[styles.title, isCompactHeight && { fontSize: 22, marginBottom: 4 }, { color: theme.textColor }]}>
             Review Complete!
           </Text>
-          <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+          <Text style={[styles.subtitle, isCompactHeight && { fontSize: 14 }, { color: theme.textSecondary }]}>
             Great job! Here&apos;s how you did:
           </Text>
         </View>
@@ -613,6 +625,7 @@ export default function ReviewResultsScreen({
         <View
           style={[
             styles.summaryContainer,
+            isCompactHeight && { marginBottom: 10, padding: 14 },
             { backgroundColor: theme.cardBackground },
           ]}
         >
@@ -620,8 +633,8 @@ export default function ReviewResultsScreen({
             <View style={styles.progressSection}>
               <CircularProgress
                 percentage={overallAccuracy}
-                size={100}
-                strokeWidth={10}
+                size={isCompactHeight ? 82 : 100}
+                strokeWidth={isCompactHeight ? 8 : 10}
                 color={theme.secondary}
               />
             </View>
@@ -667,14 +680,15 @@ export default function ReviewResultsScreen({
         <View
           style={[
             styles.categoryContainer,
+            isCompactHeight && { marginVertical: 10, padding: 14 },
             { backgroundColor: theme.cardBackground },
           ]}
         >
-          <Text style={[styles.sectionTitle, { color: theme.textColor }]}>
+          <Text style={[styles.sectionTitle, isCompactHeight && { marginBottom: 8 }, { color: theme.textColor }]}>
             By Category
           </Text>
 
-          <View style={styles.categoryChartsContainer}>
+          <View style={[styles.categoryChartsContainer, isCompactHeight && { marginTop: 4 }]}>
             {["radical", "kanji", "vocabulary"].map((category) => {
               const stats =
                 categoryStats[category as keyof typeof categoryStats];
@@ -690,7 +704,7 @@ export default function ReviewResultsScreen({
                 <View key={category} style={styles.categoryChart}>
                   <CircularProgress
                     percentage={accuracy}
-                    size={70}
+                    size={isCompactHeight ? 58 : 70}
                     strokeWidth={6}
                     color={color}
                   />
@@ -830,9 +844,24 @@ export default function ReviewResultsScreen({
               scrollEnabled={false}
             />
           ) : (
-            <View style={styles.emptyState}>
-              <Ionicons name="checkmark-circle" size={64} color="#4caf50" />
-              <Text style={[styles.emptyStateText, { color: theme.textColor }]}>
+            <View
+              style={[
+                styles.emptyState,
+                windowHeight <= 700 && { paddingVertical: 10, paddingHorizontal: 20 },
+              ]}
+            >
+              <Ionicons
+                name="checkmark-circle"
+                size={windowHeight <= 700 ? 32 : 64}
+                color="#4caf50"
+              />
+              <Text
+                style={[
+                  styles.emptyStateText,
+                  windowHeight <= 700 && { marginTop: 6, fontSize: 14 },
+                  { color: theme.textColor },
+                ]}
+              >
                 {selectedTab === "mistakes"
                   ? "Perfect! No mistakes found."
                   : "No items to display."}
@@ -846,8 +875,16 @@ export default function ReviewResultsScreen({
       <View
         style={[
           styles.bottomContainer,
-          { backgroundColor: theme.backgroundColor },
-          { paddingBottom: bottomActionPadding },
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: bottomActionPadding,
+          },
+          windowHeight <= 700 && {
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: theme.border,
+          },
         ]}
       >
         <View style={styles.mainActionsRow}>

@@ -1,6 +1,8 @@
 import React from "react";
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   ScrollView,
   Text,
   TextInput,
@@ -8,6 +10,10 @@ import {
   View,
 } from "react-native";
 
+import {
+  useCenteredSheetSafeArea,
+  useOptionalSafeAreaInsets,
+} from "../../../utils/safe-area";
 import { useSettingsControllerContext } from "../SettingsControllerContext";
 import { styles } from "../styles";
 
@@ -27,6 +33,21 @@ export function BunproSurveyModal() {
     showBunproSurveyModal,
     theme,
   } = useSettingsControllerContext();
+  const insets = useOptionalSafeAreaInsets();
+  const {
+    topInset: modalTopInset,
+    horizontalInsetLeft,
+    horizontalInsetRight,
+    onLayout: handleModalLayout,
+  } = useCenteredSheetSafeArea(insets);
+  const headerPaddingTop =
+    Platform.OS === "ios"
+      ? modalTopInset > 0
+        ? modalTopInset + 8
+        : 24
+      : modalHeaderPaddingTop;
+  const sideInsetLeft = Platform.OS === "ios" ? horizontalInsetLeft : 0;
+  const sideInsetRight = Platform.OS === "ios" ? horizontalInsetRight : 0;
 
   return (
     <>
@@ -42,7 +63,10 @@ export function BunproSurveyModal() {
             setShowBunproSurveyModal(false);
           }}
         >
-          <View
+          <KeyboardAvoidingView
+            behavior="padding"
+            enabled={Platform.OS === "ios"}
+            onLayout={Platform.OS === "ios" ? handleModalLayout : undefined}
             style={[
               styles.modalContainer,
               { backgroundColor: theme.backgroundColor },
@@ -54,7 +78,9 @@ export function BunproSurveyModal() {
                 {
                   backgroundColor: theme.cardBackground,
                   borderBottomColor: theme.border,
-                  paddingTop: modalHeaderPaddingTop,
+                  paddingTop: headerPaddingTop,
+                  paddingLeft: 16 + sideInsetLeft,
+                  paddingRight: 16 + sideInsetRight,
                 },
               ]}
             >
@@ -82,7 +108,16 @@ export function BunproSurveyModal() {
 
             <ScrollView
               style={styles.modalContent}
-              contentContainerStyle={styles.bunproSurveyModalContent}
+              contentContainerStyle={[
+                styles.bunproSurveyModalContent,
+                Platform.OS === "ios"
+                  ? {
+                      paddingLeft: sideInsetLeft,
+                      paddingRight: sideInsetRight,
+                      paddingBottom: Math.max(32, insets.bottom + 24),
+                    }
+                  : null,
+              ]}
               keyboardShouldPersistTaps="handled"
             >
               <Text
@@ -310,7 +345,7 @@ export function BunproSurveyModal() {
                 </TouchableOpacity>
               )}
             </ScrollView>
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
       )}
     </>

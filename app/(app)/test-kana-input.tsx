@@ -1,8 +1,13 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import KanaInput from '../../src/components/TextToKanaInput';
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from '../../src/utils/safe-area';
 
 export default function TestKanaInput() {
+  const insets = useOptionalSafeAreaInsets();
   const [currentKana, setCurrentKana] = useState('');
   const [history, setHistory] = useState<string[]>([]);
 
@@ -16,7 +21,16 @@ export default function TestKanaInput() {
 
   return (
     <ScrollView style={styles.container}>
-      <View style={styles.content}>
+      <View
+        style={[
+          styles.content,
+          {
+            paddingTop: resolveFixedHeaderTopPadding(insets.top, 60, 16),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <Text style={styles.title}>Kana Input Test</Text>
         
         <View style={styles.inputContainer}>

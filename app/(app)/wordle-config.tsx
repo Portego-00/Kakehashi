@@ -31,6 +31,11 @@ import {
 } from "../../src/utils/extraStudySessionPersistence";
 import { isPortegoUsername } from "../../src/utils/portegoAccess";
 import { parseSelectedListIds } from "../../src/utils/extraStudySubjectLists";
+import {
+  resolveBottomActionPadding,
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useAuthStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 
@@ -127,6 +132,7 @@ const sanitizeConfig = (
 
 export default function WordleConfigScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const { userData } = useAuthStore();
   const userLevel = userData?.level ?? 60;
   const isPortegoUser = isPortegoUsername(userData?.username);
@@ -328,7 +334,18 @@ export default function WordleConfigScreen() {
 
   if (!isPortegoUser) {
     return (
-      <View style={[styles.centeredContainer, { backgroundColor: theme.backgroundColor }]}>
+      <View
+        style={[
+          styles.centeredContainer,
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingTop: Math.max(16, insets.top),
+            paddingBottom: resolveBottomActionPadding(insets.bottom, 16),
+            paddingLeft: 24 + insets.left,
+            paddingRight: 24 + insets.right,
+          },
+        ]}
+      >
         <StatusBar style={theme.statusBarStyle} />
         <Ionicons name="lock-closed-outline" size={28} color={theme.textSecondary} />
         <Text style={[styles.gatedTitle, { color: theme.textColor }]}>
@@ -345,7 +362,17 @@ export default function WordleConfigScreen() {
     <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}> 
       <StatusBar style={theme.statusBarStyle} />
 
-      <View style={[styles.header, { backgroundColor: theme.backgroundColor }]}> 
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <TouchableOpacity
           onPress={() => router.back()}
           style={styles.backButton}
@@ -356,7 +383,17 @@ export default function WordleConfigScreen() {
         <Text style={[styles.headerTitle, { color: theme.textColor }]}>Kana Wordle</Text>
       </View>
 
-      <ScrollView style={styles.content} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: Math.max(32, insets.bottom + 24),
+          },
+        ]}
+      >
         <View style={[styles.section, { backgroundColor: theme.cardBackground }]}> 
           <View style={styles.modeHeaderRow}>
             <Ionicons name="sparkles-outline" size={18} color={theme.textSecondary} />
@@ -582,7 +619,14 @@ export default function WordleConfigScreen() {
       <View
         style={[
           styles.stickyFooter,
-          { backgroundColor: theme.cardBackground, shadowColor: "#000" },
+          {
+            backgroundColor: theme.cardBackground,
+            borderTopColor: theme.border,
+            shadowColor: "#000",
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: resolveBottomActionPadding(insets.bottom, 18),
+          },
         ]}
       >
         <TouchableOpacity

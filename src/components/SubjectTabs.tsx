@@ -3,15 +3,16 @@ import type { ScrollViewInstance } from "react-native";
 import { Audio, type AudioSound } from "@/src/utils/expoAvCompat";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Dimensions,
   Image,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
 import { SvgXml } from "react-native-svg";
 import AudioSessionManager from "../modules/AudioSessionManager";
 import { resolveOfflineVocabularyAudioUri } from "../services/offlineVocabularyAudioService";
@@ -22,8 +23,6 @@ import { pickBestImage, useRemoteSvg } from "../utils/radicalSvg";
 import { type SubjectColors, useSubjectColors } from "../utils/subjectColors";
 import { useSettingsStore } from "../utils/store";
 import { stripWaniKaniMnemonicMarkup } from "../utils/wanikaniMnemonic";
-
-const { width } = Dimensions.get("window");
 
 interface SubjectTabsProps {
   subject: any;
@@ -81,10 +80,17 @@ const SubjectComponent = ({
       <View
         style={[styles.relatedItem, { backgroundColor: getBackgroundColor() }]}
       >
-        <Text style={[styles.relatedItemCharacter, fontStyles.japaneseText]}>
+        <Text
+          style={[styles.relatedItemCharacter, fontStyles.japaneseText]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.65}
+        >
           {characters}
         </Text>
-        <Text style={styles.relatedItemMeaning}>{meaning}</Text>
+        <Text style={styles.relatedItemMeaning} numberOfLines={2}>
+          {meaning}
+        </Text>
       </View>
     );
   }
@@ -110,6 +116,18 @@ export default function SubjectTabs({
   relatedSubjects = {},
 }: SubjectTabsProps) {
   const subjectColors = useSubjectColors();
+  const { width: windowWidth } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
+  const [measuredLayout, setMeasuredLayout] = useState<{
+    width: number;
+    windowWidth: number;
+  }>({ width: 0, windowWidth: 0 });
+  const pageWidth = Math.max(
+    240,
+    measuredLayout.width > 0 && measuredLayout.windowWidth === windowWidth
+      ? measuredLayout.width
+      : windowWidth,
+  );
   const styles = useMemo(
     () => createStyles(subjectColors),
     [subjectColors]
@@ -136,13 +154,13 @@ export default function SubjectTabs({
   const [sound, setSound] = useState<AudioSound | null>(null);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
 
-  // Effect to update scroll position when activeTabIndex changes
+  // Effect to update scroll position when activeTabIndex or pageWidth changes
   useEffect(() => {
     scrollViewRef.current?.scrollTo({
-      x: activeTabIndex * width,
+      x: activeTabIndex * pageWidth,
       animated: true,
     });
-  }, [activeTabIndex]);
+  }, [activeTabIndex, pageWidth]);
 
   // Get tabs based on subject type
   const getTabs = () => {
@@ -180,7 +198,7 @@ export default function SubjectTabs({
     } else {
       setInternalActiveTabIndex(index);
     }
-    scrollViewRef.current?.scrollTo({ x: index * width, animated: true });
+    scrollViewRef.current?.scrollTo({ x: index * pageWidth, animated: true });
   };
 
   // Helper to clean HTML from mnemonic text
@@ -744,7 +762,15 @@ export default function SubjectTabs({
   return (
     <View style={styles.container}>
       {/* Tab Bar */}
-      <View style={styles.tabBar}>
+      <View
+        style={[
+          styles.tabBar,
+          {
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
+        ]}
+      >
         {tabs.map((tab, index) => (
           <TouchableOpacity
             key={`tab-${index}`}
@@ -769,9 +795,19 @@ export default function SubjectTabs({
         horizontal
         pagingEnabled
         showsHorizontalScrollIndicator={false}
+        onLayout={(event) => {
+          const nextWidth = Math.round(event.nativeEvent.layout.width);
+          if (nextWidth > 0) {
+            setMeasuredLayout((prev) =>
+              prev.width === nextWidth && prev.windowWidth === windowWidth
+                ? prev
+                : { width: nextWidth, windowWidth },
+            );
+          }
+        }}
         onMomentumScrollEnd={(event) => {
           const newIndex = Math.round(
-            event.nativeEvent.contentOffset.x / width
+            event.nativeEvent.contentOffset.x / pageWidth
           );
           if (onTabChange) {
             onTabChange(newIndex);
@@ -782,7 +818,17 @@ export default function SubjectTabs({
         scrollEventThrottle={16}
       >
         {tabs.map((_, index) => (
-          <View key={`content-${index}`} style={styles.scrollPage}>
+          <View
+            key={`content-${index}`}
+            style={[
+              styles.scrollPage,
+              {
+                width: pageWidth,
+                paddingLeft: insets.left,
+                paddingRight: insets.right,
+              },
+            ]}
+          >
             {renderTabContent(index)}
           </View>
         ))}
@@ -822,7 +868,6 @@ const createStyles = (subjectColors: SubjectColors) =>
     fontWeight: "bold",
   },
   scrollPage: {
-    width,
     paddingBottom: 20,
   },
   tabContent: {
@@ -987,10 +1032,11 @@ const createStyles = (subjectColors: SubjectColors) =>
     justifyContent: "flex-start",
   },
   relatedItem: {
-    width: 80,
-    height: 80,
+    minWidth: 80,
+    minHeight: 80,
     borderRadius: 8,
-    padding: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     margin: 4,
     alignItems: "center",
     justifyContent: "center",

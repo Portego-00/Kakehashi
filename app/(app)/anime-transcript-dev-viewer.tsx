@@ -425,7 +425,10 @@ export default function AnimeTranscriptDevViewerScreen() {
   const subtitleSizeMetrics = SUBTITLE_SIZE_PRESET_METRICS[subtitleSizePreset];
   const { width: viewportWidth, height: viewportHeight } = useWindowDimensions();
   const isPortraitViewport = viewportHeight >= viewportWidth;
-  const supportsFakeLandscapeFullscreen = Platform.OS === "ios" && !Platform.isPad;
+  const supportsFakeLandscapeFullscreen =
+    Platform.OS === "ios" &&
+    !Platform.isPad &&
+    Math.min(viewportWidth, viewportHeight) < 600;
   const shouldUseFakeLandscapeFullscreen =
     supportsFakeLandscapeFullscreen && !usesVlcPlayer && isPortraitViewport;
   const shouldUseVlcFakeLandscapeFullscreen =
@@ -1611,9 +1614,12 @@ export default function AnimeTranscriptDevViewerScreen() {
       }
 
       let left = anchor.x + anchor.width / 2 - tooltipWidth / 2;
-      left = clamp(left, 10, screenWidth - tooltipWidth - 10);
+      const minLeft = insets.left + 10;
+      const maxLeft = Math.max(minLeft, screenWidth - insets.right - tooltipWidth - 10);
+      left = clamp(left, minLeft, maxLeft);
 
-      const maxTop = Math.max(safeTop, screenHeight - measuredHeight - safeBottom);
+      const safeBottomInset = isCustomFullscreen ? safeBottom : Math.max(insets.bottom + 8, safeBottom);
+      const maxTop = Math.max(safeTop, screenHeight - measuredHeight - safeBottomInset);
       const preferredTop = anchor.y - measuredHeight - verticalGap;
       const preferredBottom = anchor.y + anchor.height + verticalGap;
       const preferBelow = !isCustomFullscreen;
@@ -1631,6 +1637,9 @@ export default function AnimeTranscriptDevViewerScreen() {
     },
     [
       fullscreenRotationDegrees,
+      insets.bottom,
+      insets.left,
+      insets.right,
       insets.top,
       isCustomFullscreen,
       supportsFakeLandscapeFullscreen,
@@ -2499,6 +2508,7 @@ export default function AnimeTranscriptDevViewerScreen() {
             styles.screenBackButton,
             {
               top: Math.max(insets.top + 10, 16),
+              left: 12 + insets.left,
             },
           ]}
           activeOpacity={0.7}
@@ -2531,6 +2541,8 @@ export default function AnimeTranscriptDevViewerScreen() {
         {
           backgroundColor: theme.backgroundColor,
           paddingTop: isVlcFullscreen ? 0 : insets.top,
+          paddingLeft: isVlcFullscreen ? 0 : insets.left,
+          paddingRight: isVlcFullscreen ? 0 : insets.right,
         },
       ]}
     >
@@ -2644,7 +2656,11 @@ export default function AnimeTranscriptDevViewerScreen() {
             pointerEvents="box-none"
             style={[
               styles.fullscreenSubtitleOverlay,
-              { paddingBottom: Math.max(insets.bottom + 10, 16) },
+              {
+                paddingBottom: Math.max(insets.bottom + 10, 16),
+                paddingLeft: 16 + insets.left,
+                paddingRight: 16 + insets.right,
+              },
               { transform: fullscreenSubtitleTransform },
             ]}
             {...subtitleDragPanResponder.panHandlers}

@@ -7,9 +7,14 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
-import { GlassButton } from "../../../src/components/GlassButton";
+import { useInlineTopRightStatusHeaderPadding, useOptionalSafeAreaInsets } from "@/src/utils/safe-area";
+import {
+  GlassButton,
+  getHeaderGlassIconColor,
+} from "../../../src/components/GlassButton";
 import LoadingProgressBar from "../../../src/components/LoadingProgressBar";
 import {
   BurnedItems,
@@ -24,6 +29,13 @@ import { useTheme } from "../../../src/utils/theme";
 export default function ItemsTab() {
   const { dashboardData, isLoading, loadingProgress, refreshData, errorStatus } = useDashboardData();
   const { theme } = useTheme();
+  const { width, height } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
+  const inlineHeaderPadding = useInlineTopRightStatusHeaderPadding(
+    insets,
+    width,
+    height,
+  );
   const [isRefreshing, setIsRefreshing] = useState(false);
   const shouldUseNativeTabsPadding = supportsNativeTabs();
 
@@ -70,7 +82,16 @@ export default function ItemsTab() {
   return (
     <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
       <StatusBar style={theme.statusBarStyle} />
-      <View style={[styles.header, { backgroundColor: theme.headerBackground }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.headerBackground,
+            paddingLeft: 16 + insets.left,
+            ...inlineHeaderPadding,
+          },
+        ]}
+      >
         <View style={styles.headerOverlay} />
         <View style={styles.headerContent}>
           <Text style={[styles.headerTitle, { color: theme.headerText }]}>Item Collections</Text>
@@ -82,12 +103,12 @@ export default function ItemsTab() {
           <GlassButton
             iconName="search-outline"
             onPress={() => router.push("/search")}
-            iconColor={theme.headerText}
+            iconColor={getHeaderGlassIconColor(theme)}
           />
           <GlassButton
             iconName="settings-outline"
             onPress={() => router.push("/settings")}
-            iconColor={theme.headerText}
+            iconColor={getHeaderGlassIconColor(theme)}
           />
         </View>
       </View>
@@ -101,7 +122,14 @@ export default function ItemsTab() {
 
       <ScrollView
         style={styles.content}
-        contentContainerStyle={[styles.scrollViewContent, shouldUseNativeTabsPadding && styles.nativeTabsPadding]}
+        contentContainerStyle={[
+          styles.scrollViewContent,
+          shouldUseNativeTabsPadding && styles.nativeTabsPadding,
+          {
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}

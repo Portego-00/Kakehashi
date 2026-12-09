@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, BackHandler, Keyboard, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Alert, BackHandler, Keyboard, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import ReviewScreen from "./reviews";
@@ -16,6 +16,7 @@ import type { BunproProgression } from "../../src/utils/bunpro-progression";
 import { BunproReviewSettingsSheet } from "../../src/components/bunpro/bunpro-review-settings-sheet";
 import { BunproProgressionCard } from "../../src/components/bunpro/bunpro-progression-card";
 import { createBunproReviewSavePolicy } from "../../src/utils/bunproReviewSavePolicy";
+import { resolveReviewOverlayTopAnchor } from "../../src/utils/safe-area";
 
 const MixedWaniKaniScreen = React.memo(ReviewScreen, (before, after) =>
   before?.mixed?.active === false && after?.mixed?.active === false &&
@@ -43,6 +44,7 @@ export default function MixedReviewsRoute() {
 export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab" }) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const reviewSearchEnabled = useSettingsStore(state => state.reviewSearchButtonEnabled);
   const jitaiEnabled = useSettingsStore(state => state.jitaiEnabled);
@@ -185,8 +187,9 @@ export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab"
       </View>;
     })}
     {!state.complete && state.active === "wanikani" && state.started ? <>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mixed review settings" disabled={isSaving} onPress={() => { Keyboard.dismiss(); setSettingsOpen(true); }} style={{ position: "absolute", top: wrapUp || (!hideWrapUpButton && progress.total - progress.completed > wrapUpSize) ? 184 : 140, right: 16 + (reviewSearchEnabled ? 48 : 0) + (jitaiEnabled ? 48 : 0), minHeight: 44, minWidth: 36, padding: 8, zIndex: 40 }}><Text style={{ color: theme.textColor }}>⚙</Text></TouchableOpacity>
-      {bunproProgression ? <View pointerEvents="none" style={{ position: "absolute", bottom: insets.bottom + 96, left: 24, right: 24 }}><BunproProgressionCard progression={bunproProgression} /></View> : null}
+      {/* Anchor settings button below ReviewQuestionScreen's header across Duo Cover, Unfolded Portrait inline header, and standard phones, offset left of Search/Jitai (48pt each) + right cutout inset. */}
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mixed review settings" disabled={isSaving} onPress={() => { Keyboard.dismiss(); setSettingsOpen(true); }} style={{ position: "absolute", top: (() => { const { floatingTop } = resolveReviewOverlayTopAnchor(insets, windowWidth, windowHeight); return floatingTop + (wrapUp || (!hideWrapUpButton && progress.total - progress.completed > wrapUpSize) ? 44 : 0); })(), right: 16 + insets.right + (reviewSearchEnabled ? 48 : 0) + (jitaiEnabled ? 48 : 0), minHeight: 44, minWidth: 36, padding: 8, zIndex: 40 }}><Text style={{ color: theme.textColor }}>⚙</Text></TouchableOpacity>
+      {bunproProgression ? <View pointerEvents="none" style={{ position: "absolute", bottom: insets.bottom + 96, left: 24 + insets.left, right: 24 + insets.right }}><BunproProgressionCard progression={bunproProgression} /></View> : null}
     </> : null}
     <BunproReviewSettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} />
     {!state.complete && previous ? <ReviewPreviousAnswerCard answer={previous} /> : null}

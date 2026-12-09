@@ -3,10 +3,12 @@ import React from "react";
 import { Animated, Dimensions, Image, StyleSheet, TouchableOpacity } from "react-native";
 import type { ListeningQuestion } from "../../types/listening";
 import { Audio, type AudioSound, type AVPlaybackStatus } from "../../utils/expoAvCompat";
+import * as safeArea from "../../utils/safe-area";
 import ListeningQuestionScreen from "../ListeningQuestionScreen";
 import KanaInput from "../TextToKanaInput";
 
 jest.mock("@expo/vector-icons", () => ({ Ionicons: "Icon" }));
+jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("@react-native-community/slider", () => "Slider");
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
 jest.mock("expo-router/react-navigation", () => ({ ...jest.requireActual("expo-router/react-navigation"), useIsFocused: () => true }));
@@ -219,4 +221,87 @@ it.each(["playback error", "load timeout"])("lets the learner retry after a clip
   await act(async () => fireEvent.press(playButton()));
   expect(createAudio).toHaveBeenLastCalledWith({ uri: expect.stringMatching(/clip\.mp3\?retry=\d+$/) }, expect.any(Object));
   expect(screen.queryByText("Could not play the clip. Tap Play to retry.")).toBeNull();
+});
+
+it("clears the Duo Cover Wi-Fi rail above the sentence card in audio-only listening mode", () => {
+  const originalWindow = Dimensions.get("window");
+  const insetSpy = jest.spyOn(safeArea, "useOptionalSafeAreaInsets").mockReturnValue({
+    top: 0,
+    right: 84,
+    bottom: 34,
+    left: 0,
+  });
+  act(() => Dimensions.set({ window: { ...originalWindow, width: 466, height: 678 } }));
+  const screen = render(
+    <ListeningQuestionScreen
+      question={{
+        ...question,
+        example: { ...question.example, imageUrl: undefined, audio: "https://example.com/clip.mp3" },
+      }}
+      questionPhase="kanji"
+      solutionMode="multiple_choice"
+      onKanjiAnswer={jest.fn()}
+      onMeaningAnswer={jest.fn()}
+      onExit={jest.fn()}
+      currentItem={1}
+      totalItems={4}
+      correctAnswersCount={0}
+      accuracyPercent={0}
+      lastCompletedItem={null}
+      autoPlayAudio={false}
+    />,
+  );
+  try {
+    const mediaStyle = StyleSheet.flatten(screen.getByTestId("listening-media").props.style);
+    expect(mediaStyle.height).toBe(84);
+    expect(mediaStyle.marginRight).toBe(84);
+  } finally {
+    screen.unmount();
+    insetSpy.mockRestore();
+    act(() => Dimensions.set({ window: originalWindow }));
+  }
+});
+
+it("extends statsHeader bottom padding on Duo Unfolded Portrait so the progress bar clears the 82pt top-right status cluster", () => {
+  const originalWindow = Dimensions.get("window");
+  const insetSpy = jest.spyOn(safeArea, "useOptionalSafeAreaInsets").mockReturnValue({
+    top: 82,
+    right: 0,
+    bottom: 34,
+    left: 0,
+  });
+  act(() => Dimensions.set({ window: { ...originalWindow, width: 669, height: 951 } }));
+  const screen = render(
+    <ListeningQuestionScreen
+      question={question}
+      questionPhase="kanji"
+      solutionMode="multiple_choice"
+      onKanjiAnswer={jest.fn()}
+      onMeaningAnswer={jest.fn()}
+      onExit={jest.fn()}
+      currentItem={1}
+      totalItems={4}
+      correctAnswersCount={0}
+      accuracyPercent={0}
+      lastCompletedItem={null}
+      autoPlayAudio={false}
+    />,
+  );
+  try {
+    const accuracyText = screen.getByText("0%");
+    let header = accuracyText.parent;
+    while (header && StyleSheet.flatten(header.props.style)?.justifyContent !== "space-between") {
+      header = header.parent;
+    }
+    expect(header).toBeTruthy();
+    const headerStyle = StyleSheet.flatten(header!.props.style);
+    // paddingTop (22) + row (40) + paddingBottom (24) = 86 > insets.top (82)
+    expect(headerStyle.paddingTop).toBe(22);
+    expect(headerStyle.paddingBottom).toBeGreaterThanOrEqual(24);
+    expect(headerStyle.paddingRight).toBeGreaterThanOrEqual(160);
+  } finally {
+    screen.unmount();
+    insetSpy.mockRestore();
+    act(() => Dimensions.set({ window: originalWindow }));
+  }
 });

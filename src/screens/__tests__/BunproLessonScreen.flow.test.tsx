@@ -19,6 +19,7 @@ jest.mock("react-native-reanimated", () => {
   return { __esModule: true, default: { View }, useReducedMotion: () => false, useSharedValue: (value: number) => React.useRef({ value, get: () => value }).current, useAnimatedRef: () => React.useRef(null), measure: () => null, useAnimatedStyle: (fn: () => object) => fn(), withTiming: (value: number) => value };
 });
 jest.mock("../../utils/haptics", () => ({ notificationAsync: jest.fn(), NotificationFeedbackType: { Success: "success", Error: "error", Warning: "warning" } }));
+jest.mock("../../hooks/useFeatureFlags", () => ({ useFeatureFlag: () => true }));
 jest.mock("../../hooks/use-bunpro-voice-answer", () => ({ useBunproVoiceAnswer: () => ({ listening: false, error: "", start: jest.fn(), stop: jest.fn() }) }));
 jest.mock("../../hooks/use-bunpro-jitai-font", () => ({ useBunproJitaiFont: () => undefined }));
 jest.mock("../../components/bunpro/bunpro-review-shortcuts", () => ({ BunproReviewShortcuts: () => null }));

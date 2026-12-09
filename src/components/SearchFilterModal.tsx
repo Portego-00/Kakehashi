@@ -15,12 +15,20 @@ import {
   TextInput,
   TouchableOpacity,
   TouchableWithoutFeedback,
+  useWindowDimensions,
   View,
 } from "react-native";
+import {
+  resolveBottomActionPadding,
+  useOptionalSafeAreaInsets,
+} from "../utils/safe-area";
+import { useSystemOcclusion } from "../utils/system-occlusion";
+import { getIosDuoPosture } from "../utils/foldable-posture";
 import SrsLevelIcon from "./SrsLevelIcon";
 import { JLPT_LEVELS, type JLPTLevel } from "../utils/jlptClassification";
 import { useSubjectColors } from "../utils/subjectColors";
 import { useTheme } from "../utils/theme";
+import { resolveIosKeyboardFrame } from "../utils/keyboard-frame";
 import { VocabularyTypeFilter } from "./vocabulary-type-filter";
 import { StudyDateFilterControls } from "./StudyDateFilterControls";
 import type { StudyDateFilter } from "../utils/studyDateFilter";
@@ -88,6 +96,14 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
   showDateFilters = false,
 }) => {
   const { theme } = useTheme();
+  const { width, height } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
+  const systemOcclusion = useSystemOcclusion(insets, width, height);
+  const duoPosture = getIosDuoPosture(insets, width, height, systemOcclusion);
+  const isDuoTopRightRailPosture = duoPosture.isTopRightRailPosture;
+  const duoTopRightRailTopClearance = isDuoTopRightRailPosture
+    ? Math.max(156, Math.ceil(systemOcclusion.topRightRailOcclusionBottom) + 8)
+    : 156;
   const subjectColors = useSubjectColors();
   const [pendingFilters, setPendingFilters] = useState<SearchFilters | null>(
     null
@@ -96,6 +112,7 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
   const [frequencyRankInputError, setFrequencyRankInputError] = useState<
     string | null
   >(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   // Animation values
   const filterPanelAnimation = useRef(new Animated.Value(0)).current;
@@ -121,23 +138,60 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
   useEffect(() => {
     if (!visible) {
       focusedSection.current = null;
-      return;
+      let cancelled = false;
+      queueMicrotask(() => {
+        if (!cancelled) setKeyboardHeight(0);
+      });
+      return () => {
+        cancelled = true;
+      };
     }
-    const showSubscription = Keyboard.addListener("keyboardDidShow", () => {
+    const updateKeyboardHeight = (event: {
+      endCoordinates?: { height?: number; width?: number; screenX?: number; screenY?: number };
+    }) => {
+      if (Platform.OS === "ios") {
+        const resolved = resolveIosKeyboardFrame(event.endCoordinates, width, height);
+        if (resolved.kind === "visible") {
+          setKeyboardHeight(resolved.height);
+        } else if (resolved.kind === "hidden" || resolved.kind === "suspicious") {
+          setKeyboardHeight(0);
+        }
+        return;
+      }
+      setKeyboardHeight(Math.max(0, Math.round(event.endCoordinates?.height ?? 0)));
+    };
+    const willShowSubscription =
+      Platform.OS === "ios"
+        ? Keyboard.addListener("keyboardWillShow", updateKeyboardHeight)
+        : null;
+    const showSubscription = Keyboard.addListener("keyboardDidShow", (event) => {
+      updateKeyboardHeight(event);
       if (!focusedSection.current) return;
       filterSectionsRef.current?.scrollTo({
         y: focusedSection.current === "frequency" ? frequencySectionY.current : vocabularySectionY.current,
         animated: false,
       });
     });
+    const frameSubscription = Keyboard.addListener(
+      "keyboardDidChangeFrame",
+      updateKeyboardHeight,
+    );
+    const willHideSubscription =
+      Platform.OS === "ios"
+        ? Keyboard.addListener("keyboardWillHide", () => setKeyboardHeight(0))
+        : null;
     const hideSubscription = Keyboard.addListener("keyboardDidHide", () => {
       focusedSection.current = null;
+      setKeyboardHeight(0);
     });
     return () => {
+      willShowSubscription?.remove();
       showSubscription.remove();
+      frameSubscription.remove();
+      willHideSubscription?.remove();
       hideSubscription.remove();
     };
-  }, [visible]);
+  }, [visible, width, height]);
 
   // Picker states
   const [showMinLevelPicker, setShowMinLevelPicker] = useState(false);
@@ -331,6 +385,17 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
   if (!visible && !pendingFilters) return null; // Simple optimization, though Modal handles it.
 
   const filtersToDisplay = pendingFilters || currentFilters;
+  const panelTopClearance = isDuoTopRightRailPosture
+    ? duoTopRightRailTopClearance
+    : Math.max(insets.top + 16, 48);
+  const clampedSideRailMaxHeight = Math.min(
+    Math.round(height * 0.85),
+    Math.max(200, height - keyboardHeight - panelTopClearance),
+  );
+  const shouldProtectReclaimedRightRail =
+    isDuoTopRightRailPosture &&
+    (keyboardHeight > 0 ||
+      height - clampedSideRailMaxHeight < duoTopRightRailTopClearance);
 
   return (
     <Modal
@@ -359,6 +424,9 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
       <Animated.View
         style={[
           styles.filterPanel,
+          (insets.top === 0 && (insets.left > 0 || insets.right > 0)) || keyboardHeight > 0
+            ? { maxHeight: clampedSideRailMaxHeight }
+            : null,
           {
             transform: [
               {
@@ -380,6 +448,16 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
           style={[
             styles.filterPanelContent,
             {
+              paddingLeft: 24 + (isDuoTopRightRailPosture ? 0 : insets.left),
+              paddingRight:
+                24 +
+                (isDuoTopRightRailPosture && !shouldProtectReclaimedRightRail
+                  ? 0
+                  : insets.right),
+              paddingBottom: resolveBottomActionPadding(
+                insets.bottom,
+                isDuoTopRightRailPosture ? 20 : 40,
+              ),
               backgroundColor: theme.isDark
                 ? "rgba(30,30,30,0.8)"
                 : "rgba(255,255,255,0.8)",
@@ -387,7 +465,12 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
           ]}
         >
           {/* Modal handle */}
-          <View style={styles.modalHandle} />
+          <View
+            style={[
+              styles.modalHandle,
+              isDuoTopRightRailPosture && { marginBottom: 14 },
+            ]}
+          />
 
           <View style={styles.modalHeader}>
             <Text style={[styles.modalTitle, { color: theme.textColor }]}>
@@ -895,7 +978,18 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
           </View> : null}
           </ScrollView>
 
-          <View style={styles.modalFooter}>
+          <View
+            style={[
+              styles.modalFooter,
+              insets.top === 0 &&
+                (insets.left > 0 || insets.right > 0) && {
+                  marginTop: 0,
+                  paddingTop: 12,
+                  borderTopWidth: StyleSheet.hairlineWidth,
+                  borderTopColor: theme.border,
+                },
+            ]}
+          >
             <TouchableOpacity
               style={[
                 styles.modalButton,
@@ -950,7 +1044,12 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
               <View
                 style={[
                   styles.pickerModalContent,
-                  { backgroundColor: theme.cardBackground },
+                  {
+                    backgroundColor: theme.cardBackground,
+                    paddingLeft: insets.left,
+                    paddingRight: insets.right,
+                    paddingBottom: Math.max(insets.bottom, 12),
+                  },
                 ]}
               >
                 <View style={styles.pickerModalHeader}>
@@ -1019,7 +1118,12 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
               <View
                 style={[
                   styles.pickerModalContent,
-                  { backgroundColor: theme.cardBackground },
+                  {
+                    backgroundColor: theme.cardBackground,
+                    paddingLeft: insets.left,
+                    paddingRight: insets.right,
+                    paddingBottom: Math.max(insets.bottom, 12),
+                  },
                 ]}
               >
                 <View style={styles.pickerModalHeader}>

@@ -1,4 +1,3 @@
-import type { ScaledSize } from "react-native";
 import type { FlatListInstance } from "react-native";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -11,7 +10,6 @@ import {
   useState,
 } from "react";
 import {
-  Dimensions,
   FlatList,
   Image,
   Pressable,
@@ -23,6 +21,7 @@ import {
   TouchableOpacity,
   TouchableWithoutFeedback,
   UIManager,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Animated, {
@@ -38,6 +37,11 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 
 import ImageColors from "react-native-image-colors";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  clampTooltipPosition,
+  clampTooltipVerticalPosition,
+  resolveBottomActionPadding,
+} from "../utils/safe-area";
 import YoutubePlayer from "react-native-youtube-iframe";
 import { TimedLyricsLine } from "../services/lyricsService";
 import { getAllSubjects } from "../utils/cache";
@@ -325,17 +329,11 @@ export default function MiniPlayer({
     mediaSource === "apple" ? "Apple Music" : "Spotify";
   const externalMusicIcon =
     mediaSource === "apple" ? "logo-apple" : "musical-notes";
-  const expandedTopPadding = videoId ? 8 : insets.top + 12;
 
   const flatListRef = useRef<FlatListInstance>(null);
   const [currentIndex, setCurrentIndex] = useState(-1);
   const [showLyricsList, setShowLyricsList] = useState(false); // Optimization: Delay rendering of list
-  const [screenHeight, setScreenHeight] = useState(
-    Dimensions.get("window").height
-  );
-  const [screenWidth, setScreenWidth] = useState(
-    Dimensions.get("window").width
-  );
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
   // A skipped question is bypassed only until playback leaves its lyric line.
   useEffect(() => {
@@ -371,16 +369,6 @@ export default function MiniPlayer({
     markLyricsQuizResultsPresented,
   ]);
 
-  // Listen to dimension changes (device rotation)
-  useEffect(() => {
-    const subscription = Dimensions.addEventListener("change", ({ window }: { window: ScaledSize }) => {
-      setScreenHeight(window.height);
-      setScreenWidth(window.width);
-    });
-
-    return () => subscription?.remove();
-  }, []);
-
   useEffect(() => {
     let didCancel = false;
 
@@ -407,7 +395,10 @@ export default function MiniPlayer({
   // Calculate responsive video dimensions
   // For iPad and larger screens, use a larger player
   // YouTube player aspect ratio is 16:9
-  const isTablet = screenWidth >= 768;
+  const safeContentWidth = Math.max(200, screenWidth - insets.left - insets.right);
+  const safeContentHeight = Math.max(240, screenHeight - insets.top - insets.bottom);
+  const isTablet = safeContentWidth >= 768;
+  const isLandscape = screenWidth > screenHeight;
   const canUsePlayerArrangement = supportsPlayerArrangement && Boolean(videoId);
   const [hasFoldedPlayerLayout, setHasFoldedPlayerLayout] = useState(false);
   const usePlayerArrangement = canUsePlayerArrangement && hasFoldedPlayerLayout;
@@ -418,16 +409,36 @@ export default function MiniPlayer({
     height: screenHeight / 2,
   });
   const [nativeFrames, setNativeFrames] = useState<PlayerNativeFrames>({});
+  const isHorizontalArrangement = Boolean(
+    usePlayerArrangement &&
+    nativeFrames.primary &&
+    nativeFrames.secondary &&
+    Math.abs(nativeFrames.primary.y - nativeFrames.secondary.y) <= 1 &&
+    nativeFrames.secondary.x > nativeFrames.primary.x,
+  );
+  const expandedTopPadding =
+    videoId && !isHorizontalArrangement ? 8 : insets.top + 12;
   const fullBleedGeometry = useRoomyLyrics
     ? getFullBleedPlayerVideoGeometry(nativeFrames)
     : null;
   const availableVideoWidth = usePlayerArrangement
     ? videoRegion.width
-    : screenWidth;
+    : safeContentWidth;
   const preferredVideoWidth =
     availableVideoWidth >= 768
       ? Math.min(availableVideoWidth - 32, 700)
       : availableVideoWidth;
+  // Cap flat expanded 16:9 video height to 42% (landscape) / 44% (portrait) of safe height
+  // (120pt minimum) so the track header, lyrics, and playback controls stay visible on short
+  // landscape and foldable cover screens.
+  const maxFlatVideoHeight = Math.max(
+    120,
+    Math.floor(safeContentHeight * (isLandscape ? 0.42 : 0.44)),
+  );
+  const flatVideoWidth = Math.min(
+    preferredVideoWidth,
+    Math.floor((maxFlatVideoHeight * 16) / 9),
+  );
   const videoWidth =
     fullBleedGeometry?.videoWidth ??
     (usePlayerArrangement
@@ -435,7 +446,7 @@ export default function MiniPlayer({
           preferredVideoWidth,
           (Math.max(0, videoRegion.height - insets.top) * 16) / 9,
         )
-      : preferredVideoWidth);
+      : flatVideoWidth);
   const videoHeight = (videoWidth * 9) / 16;
   const preferredVideoRatio =
     screenWidth >= 600 && screenHeight > screenWidth
@@ -890,21 +901,16 @@ export default function MiniPlayer({
     }
 
     const normalizedHeight = Math.max(120, tooltipHeight);
-    const tooltipMargin = 12;
     const { adjustedY, anchorHeight, screenHeight } = anchor;
-    const spaceBelow = screenHeight - (adjustedY + anchorHeight);
-    const spaceAbove = adjustedY;
-
-    let top: number;
-    if (spaceBelow >= normalizedHeight || spaceBelow > spaceAbove) {
-      top = adjustedY + anchorHeight + 8;
-    } else {
-      top = adjustedY - normalizedHeight - 8;
-    }
-
-    const minTop = tooltipMargin;
-    const maxTop = Math.max(minTop, screenHeight - normalizedHeight - tooltipMargin);
-    const clampedTop = Math.max(minTop, Math.min(top, maxTop));
+    const clampedTop = clampTooltipVerticalPosition({
+      anchorTop: adjustedY,
+      anchorHeight,
+      tooltipHeight: normalizedHeight,
+      windowHeight: screenHeight,
+      insets,
+      margin: 12,
+      gap: 8,
+    });
 
     setTooltipPosition((previousPosition) => {
       if (!previousPosition) {
@@ -918,7 +924,7 @@ export default function MiniPlayer({
         y: clampedTop,
       };
     });
-  }, []);
+  }, [insets]);
 
   const handleVocabularyPress = useCallback(
     (
@@ -954,32 +960,27 @@ export default function MiniPlayer({
             : 0;
         const adjustedY = y + statusBarOffset;
 
-        const screenWidth = Dimensions.get("window").width;
-        const screenHeight = Dimensions.get("window").height;
         const tooltipWidth = 280;
         const tooltipMargin = 12;
         const tooltipEstimatedHeight = tooltipMeasuredHeightRef.current;
-
-        let left = x + width / 2 - tooltipWidth / 2;
-        left = Math.max(16, Math.min(left, screenWidth - tooltipWidth - 16));
 
         tooltipAnchorRef.current = {
           adjustedY,
           anchorHeight: height,
           screenHeight,
         };
-        const spaceBelow = screenHeight - (adjustedY + height);
-        const spaceAbove = adjustedY;
-        let top =
-          spaceBelow >= tooltipEstimatedHeight || spaceBelow > spaceAbove
-            ? adjustedY + height + 8
-            : adjustedY - tooltipEstimatedHeight - 8;
-        const minTop = tooltipMargin;
-        const maxTop = Math.max(
-          minTop,
-          screenHeight - tooltipEstimatedHeight - tooltipMargin
-        );
-        top = Math.max(minTop, Math.min(top, maxTop));
+        const { left, top } = clampTooltipPosition({
+          anchorX: x + width / 2,
+          anchorY: adjustedY + height / 2,
+          tooltipWidth,
+          tooltipHeight: tooltipEstimatedHeight,
+          windowWidth: screenWidth,
+          windowHeight: screenHeight,
+          insets,
+          margin: tooltipMargin,
+          anchorOffset: height / 2 + 8,
+          preferBelow: true,
+        });
 
         setTooltipPosition({ x: left, y: top, width });
         setSelectedItem(item);
@@ -1084,7 +1085,7 @@ export default function MiniPlayer({
         openTooltipAtAnchor(pageX - 12, pageY - 12, 24, 24, "page");
       }
     },
-    [vocabularyMatches, kanjiMatches, tooltipOpacity]
+    [vocabularyMatches, kanjiMatches, tooltipOpacity, screenWidth, screenHeight, insets]
   );
 
   const handleCloseTooltip = useCallback(() => {
@@ -1561,10 +1562,23 @@ export default function MiniPlayer({
   // Calculate progress percentage
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
 
+  // Single-sided >=60pt horizontal insets indicate a Duo Cover side tab/status rail,
+  // where the bottom home indicator inset is smaller than a standard iPhone's 34pt;
+  // keep the collapsed bar above the indicator without adding redundant tab-bar padding.
+  const hasSideTabRail = (insets.left >= 60) !== (insets.right >= 60);
+  const collapsedBottom =
+    Platform.OS === "android"
+      ? resolveBottomActionPadding(insets.bottom, 30)
+      : hasSideTabRail
+        ? Math.max(insets.bottom + 8, 30)
+        : insets.bottom > 34
+          ? insets.bottom
+          : 30;
   const animatedContainerStyle = useAnimatedStyle(() => {
     const height = interpolate(expandAnim.value, [0, 1], [77, screenHeight]);
-    const bottom = interpolate(expandAnim.value, [0, 1], [30, 0]);
-    const margin = interpolate(expandAnim.value, [0, 1], [12, 0]);
+    const bottom = interpolate(expandAnim.value, [0, 1], [collapsedBottom, 0]);
+    const leftMargin = interpolate(expandAnim.value, [0, 1], [12 + insets.left, 0]);
+    const rightMargin = interpolate(expandAnim.value, [0, 1], [12 + insets.right, 0]);
     const borderRadius = interpolate(expandAnim.value, [0, 1], [16, 0]);
 
     const transform = [
@@ -1577,13 +1591,13 @@ export default function MiniPlayer({
     return {
       height,
       bottom,
-      left: margin,
-      right: margin,
+      left: leftMargin,
+      right: rightMargin,
       borderRadius,
       opacity: fadeAnim.value,
       transform,
     };
-  }, [screenHeight]);
+  }, [screenHeight, collapsedBottom, insets.left, insets.right]);
 
   const animatedVideoContainerStyle = useAnimatedStyle(() => {
     return {
@@ -1676,6 +1690,10 @@ export default function MiniPlayer({
             <Animated.View
               style={[
                 styles.videoContainer,
+                !usePlayerArrangement && {
+                  paddingLeft: insets.left,
+                  paddingRight: insets.right,
+                },
                 (isTablet || usePlayerArrangement) && { alignItems: "center", justifyContent: "center" },
                 animatedVideoContainerStyle,
               ]}
@@ -1717,7 +1735,11 @@ export default function MiniPlayer({
             <Animated.View
               style={[
                 styles.expandedContent,
-                { paddingTop: expandedTopPadding },
+                {
+                  paddingTop: expandedTopPadding,
+                  paddingLeft: 20 + (isHorizontalArrangement ? 0 : insets.left),
+                  paddingRight: 20 + insets.right,
+                },
                 animatedExpandedContentStyle,
               ]}
             >

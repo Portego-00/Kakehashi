@@ -20,6 +20,10 @@ import {
   View,
 } from "react-native";
 import Svg, { Circle, Line } from "react-native-svg";
+import {
+  getKanjiQuizCanvasSize,
+  useOptionalSafeAreaInsets,
+} from "../utils/safe-area";
 import { loadKanjiWriterData } from "../utils/kanjiWriterDataLoader";
 import { useTheme } from "../utils/theme";
 
@@ -534,11 +538,9 @@ export default function KanjiFreehandQuiz({
   onUnavailable,
 }: KanjiFreehandQuizProps) {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
-  const isTablet = screenWidth >= 768;
-  const canvasSize = isTablet
-    ? Math.min(400, screenWidth * 0.5)
-    : screenWidth - 64;
+  const canvasSize = getKanjiQuizCanvasSize(screenWidth, screenHeight, insets);
   const hanziScale = canvasSize / CANVAS_INNER_SIZE;
 
   const [showOutline, setShowOutline] = useState(false);

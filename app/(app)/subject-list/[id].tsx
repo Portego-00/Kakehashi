@@ -1,4 +1,3 @@
-import type { FlatListInstance } from "react-native";
 import { useLearningDisplay } from "../../../src/features/translation-packages/display";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons } from "@expo/vector-icons";
@@ -8,8 +7,10 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  type FlatListInstance,
   Image,
   Keyboard,
+  KeyboardAvoidingView,
   Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
@@ -19,9 +20,11 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useInlineTopRightStatusHeaderPadding } from "../../../src/utils/safe-area";
 import { useIsFocused } from "expo-router/react-navigation";
 import { SvgXml } from "react-native-svg";
 import {
@@ -134,6 +137,15 @@ export default function SubjectListEditorScreen() {
   const { theme } = useTheme();
   const display = useLearningDisplay();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const inlineHeaderPadding = useInlineTopRightStatusHeaderPadding(
+    insets,
+    windowWidth,
+    windowHeight,
+    insets.top > 0 ? insets.top + 8 : 60,
+    16,
+    16,
+  );
   const listRef = useRef<FlatListInstance>(null);
   const tabScrollOffsetsRef = useRef<Record<SubjectListEditorTab, number>>({
     browse: 0,
@@ -1316,7 +1328,15 @@ export default function SubjectListEditorScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
-        <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+        <View
+          style={[
+            styles.header,
+            {
+              paddingLeft: 16 + insets.left,
+              ...inlineHeaderPadding,
+            },
+          ]}
+        >
           <GlassButton
             iconName="arrow-back"
             onPress={handleBack}
@@ -1423,6 +1443,8 @@ export default function SubjectListEditorScreen() {
             {
               backgroundColor: theme.cardBackground,
               borderColor: theme.border,
+              marginLeft: 16 + insets.left,
+              marginRight: 16 + insets.right,
             },
           ]}
         >
@@ -1468,7 +1490,15 @@ export default function SubjectListEditorScreen() {
           </TouchableOpacity>
         </View>
 
-        <View style={styles.searchRow}>
+        <View
+          style={[
+            styles.searchRow,
+            {
+              marginLeft: 16 + insets.left,
+              marginRight: 16 + insets.right,
+            },
+          ]}
+        >
           <View
             style={[
               styles.searchContainer,
@@ -1514,7 +1544,15 @@ export default function SubjectListEditorScreen() {
         </View>
 
         {activeTab === "browse" ? (
-          <View style={styles.bulkActionsRow}>
+          <View
+            style={[
+              styles.bulkActionsRow,
+              {
+                marginLeft: 16 + insets.left,
+                marginRight: 16 + insets.right,
+              },
+            ]}
+          >
             <TouchableOpacity
               style={[
                 styles.bulkActionButton,
@@ -1574,7 +1612,15 @@ export default function SubjectListEditorScreen() {
 
           </View>
         ) : (
-          <View style={styles.listActions}>
+          <View
+            style={[
+              styles.listActions,
+              {
+                marginLeft: 16 + insets.left,
+                marginRight: 16 + insets.right,
+              },
+            ]}
+          >
             <View style={styles.selectionSummary}>
               <Text style={[styles.selectionCount, { color: theme.textColor }]}>
                 {selectedActionSubjectIds.length} selected
@@ -1665,7 +1711,11 @@ export default function SubjectListEditorScreen() {
             keyExtractor={(item) => item.id.toString()}
             contentContainerStyle={[
               styles.listContent,
-              { paddingBottom: 112 + insets.bottom },
+              {
+                paddingLeft: 16 + insets.left,
+                paddingRight: 16 + insets.right,
+                paddingBottom: 112 + insets.bottom,
+              },
             ]}
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
@@ -1687,7 +1737,7 @@ export default function SubjectListEditorScreen() {
                   <Text style={[styles.loadMoreText, { color: theme.primary }]}>Load more</Text>
                 </TouchableOpacity>
               </View>
-            ) : null}
+            ) : undefined}
             ListEmptyComponent={
               <View style={styles.emptyState}>
                 <Text style={[styles.emptyStateText, { color: theme.textSecondary }]}>
@@ -1708,6 +1758,8 @@ export default function SubjectListEditorScreen() {
             {
               backgroundColor: theme.cardBackground,
               borderTopColor: theme.border,
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
               paddingBottom: 12 + insets.bottom,
             },
           ]}
@@ -1752,7 +1804,19 @@ export default function SubjectListEditorScreen() {
           animationType="fade"
           onRequestClose={() => setIsRenameModalVisible(false)}
         >
-          <View style={styles.modalOverlay}>
+          <KeyboardAvoidingView
+            behavior="padding"
+            enabled={Platform.OS === "ios"}
+            style={[
+              styles.modalOverlay,
+              {
+                paddingTop: Math.max(20, insets.top + 8),
+                paddingBottom: Math.max(20, insets.bottom + 8),
+                paddingLeft: 20 + insets.left,
+                paddingRight: 20 + insets.right,
+              },
+            ]}
+          >
             <View
               style={[
                 styles.modalCard,
@@ -1807,7 +1871,7 @@ export default function SubjectListEditorScreen() {
                 </TouchableOpacity>
               </View>
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
 
         <SearchFilterModal
@@ -1830,7 +1894,17 @@ export default function SubjectListEditorScreen() {
           animationType="fade"
           onRequestClose={() => setFallbackMenu(null)}
         >
-          <View style={styles.modalOverlay}>
+          <View
+            style={[
+              styles.modalOverlay,
+              {
+                paddingTop: Math.max(20, insets.top + 8),
+                paddingBottom: Math.max(20, insets.bottom + 8),
+                paddingLeft: 20 + insets.left,
+                paddingRight: 20 + insets.right,
+              },
+            ]}
+          >
             <View style={[styles.modalCard, { backgroundColor: theme.cardBackground, borderColor: theme.border, maxHeight: "85%" }]}>
               <ScrollView>
                 <Text style={[styles.modalTitle, { color: theme.textColor }]}>

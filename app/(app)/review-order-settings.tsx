@@ -27,6 +27,10 @@ import {
   type ReviewQuestionType,
   type ReviewTypeOrderSetting,
 } from "../../src/utils/reviewOrdering";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useSettingsStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 
@@ -275,6 +279,7 @@ function sameTypeOrder(
 
 export default function ReviewOrderSettings() {
   const { theme, isDark } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const { dashboardData } = useDashboardData();
   const {
     reviewOrder,
@@ -449,7 +454,12 @@ export default function ReviewOrderSettings() {
       <View
         style={[
           styles.header,
-          { backgroundColor: theme.backgroundColor },
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
         ]}
       >
         <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
@@ -458,7 +468,17 @@ export default function ReviewOrderSettings() {
         <Text style={[styles.title, { color: theme.textColor }]}>Review Order</Text>
       </View>
 
-      <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={[
+          styles.contentContainer,
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: Math.max(28, insets.bottom + 16),
+          },
+        ]}
+      >
         <View
           style={[
             styles.section,

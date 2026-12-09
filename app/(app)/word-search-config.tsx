@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { resolveBottomActionPadding } from "../../src/utils/safe-area";
 import SrsLevelIcon from "../../src/components/SrsLevelIcon";
 import SubjectListsFilterCard from "../../src/components/SubjectListsFilterCard";
 import {
@@ -202,6 +203,8 @@ function WordSearchConfigContent() {
           {
             backgroundColor: theme.backgroundColor,
             paddingTop: Math.max(20, insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -222,7 +225,13 @@ function WordSearchConfigContent() {
       <ScrollView
         style={styles.content}
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
       >
         <View
           style={[
@@ -539,7 +548,9 @@ function WordSearchConfigContent() {
           {
             backgroundColor: theme.cardBackground,
             borderTopColor: theme.border,
-            paddingBottom: Math.max(18, insets.bottom),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: resolveBottomActionPadding(insets.bottom, 18),
             boxShadow: theme.isDark
               ? "0 -2px 8px rgba(0,0,0,0.30)"
               : "0 -2px 8px rgba(0,0,0,0.10)",

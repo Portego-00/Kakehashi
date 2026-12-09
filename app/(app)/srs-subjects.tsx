@@ -14,6 +14,7 @@ import {
 import { SvgXml } from 'react-native-svg';
 import { useDashboardData } from '../../src/hooks/useDashboardData';
 import { getSubjectTypeColor } from '../../src/utils/subjectColors';
+import { resolveFixedHeaderTopPadding, useOptionalSafeAreaInsets } from '../../src/utils/safe-area';
 import { useTheme } from '../../src/utils/theme';
 import { useRemoteSvg, pickBestImage } from '../../src/utils/radicalSvg';
 import { CommonFilterModal } from '../../src/components/CommonFilterModal';
@@ -158,6 +159,8 @@ interface SubjectItem {
 export default function SrsSubjectsScreen() {
   const router = useRouter();
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
+  const headerTopPadding = resolveFixedHeaderTopPadding(insets.top, 60, 16);
   const { srsStage, stageName, exactStage } = useLocalSearchParams<{
     srsStage: string;
     stageName: string;
@@ -388,9 +391,19 @@ export default function SrsSubjectsScreen() {
   if (isLoading && subjects.length === 0) {
     return (
       <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
-        <View style={[styles.header, { backgroundColor: theme.headerBackground }]}>
+        <View
+          style={[
+            styles.header,
+            {
+              backgroundColor: theme.headerBackground,
+              paddingTop: headerTopPadding,
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+            },
+          ]}
+        >
           <TouchableOpacity
-            style={styles.backButton}
+            style={[styles.backButton, { top: headerTopPadding, left: 16 + insets.left }]}
             onPress={() => router.back()}
           >
             <Ionicons name="arrow-back" size={24} color={theme.headerText} />
@@ -401,7 +414,16 @@ export default function SrsSubjectsScreen() {
         </View>
         
         {/* Search Bar - disabled during loading */}
-        <View style={[styles.searchContainer, { backgroundColor: theme.backgroundColor }]}>
+        <View
+          style={[
+            styles.searchContainer,
+            {
+              backgroundColor: theme.backgroundColor,
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+            },
+          ]}
+        >
           <View style={[styles.searchInputContainer, { backgroundColor: theme.cardBackground, borderColor: theme.border, opacity: 0.5 }]}>
             <Ionicons name="search" size={20} color={theme.textSecondary} style={styles.searchIcon} />
             <TextInput
@@ -425,9 +447,19 @@ export default function SrsSubjectsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
-      <View style={[styles.header, { backgroundColor: theme.headerBackground }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.headerBackground,
+            paddingTop: headerTopPadding,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <TouchableOpacity
-          style={styles.backButton}
+          style={[styles.backButton, { top: headerTopPadding, left: 16 + insets.left }]}
           onPress={() => router.back()}
         >
           <Ionicons name="arrow-back" size={24} color={theme.headerText} />
@@ -441,7 +473,16 @@ export default function SrsSubjectsScreen() {
       </View>
 
       {/* Search Bar */}
-      <View style={[styles.searchContainer, { backgroundColor: theme.backgroundColor }]}>
+      <View
+        style={[
+          styles.searchContainer,
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <View style={[styles.searchInputContainer, { backgroundColor: theme.cardBackground, borderColor: theme.border }]}>
           <Ionicons name="search" size={20} color={theme.textSecondary} style={styles.searchIcon} />
           <TextInput
@@ -483,7 +524,10 @@ export default function SrsSubjectsScreen() {
         data={filteredSubjects}
         renderItem={renderSubject}
         keyExtractor={(item) => item.id.toString()}
-        contentContainerStyle={styles.listContainer}
+        contentContainerStyle={[
+          styles.listContainer,
+          { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+        ]}
         showsVerticalScrollIndicator={false}
         ListEmptyComponent={
           <Text style={[styles.emptyText, { color: theme.textSecondary }]}>

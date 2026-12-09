@@ -23,6 +23,10 @@ import {
   type LessonTypeOrderSetting,
   type OrderableLessonItem,
 } from "../../src/utils/lessonOrdering";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useSettingsStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 
@@ -213,6 +217,7 @@ function sameTypeOrder(
 
 export default function LessonOrderSettings() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const { dashboardData } = useDashboardData();
   const {
     lessonOrder,
@@ -379,7 +384,12 @@ export default function LessonOrderSettings() {
       <View
         style={[
           styles.header,
-          { backgroundColor: theme.backgroundColor },
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
         ]}
       >
         <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
@@ -388,7 +398,17 @@ export default function LessonOrderSettings() {
         <Text style={[styles.title, { color: theme.textColor }]}>Lesson Order</Text>
       </View>
 
-      <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={[
+          styles.contentContainer,
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: Math.max(28, insets.bottom + 16),
+          },
+        ]}
+      >
         <View
           style={[
             styles.section,

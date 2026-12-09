@@ -2,8 +2,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Animated,
   KeyboardAvoidingView,
+  Animated,
   Modal,
   Platform,
   ScrollView,
@@ -11,8 +11,10 @@ import {
   Text,
   TouchableOpacity,
   TouchableWithoutFeedback,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
 import { useTheme } from "../utils/theme";
 import type { VocabularyTypedSubject } from "../utils/vocabularyTypeFilter";
 import { VocabularyTypeFilter } from "./vocabulary-type-filter";
@@ -52,6 +54,15 @@ export const CommonFilterModal: React.FC<CommonFilterModalProps> = ({
   subjects,
 }) => {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const panelMaxHeight = Math.max(
+    240,
+    Math.min(
+      Math.round(windowHeight * 0.85),
+      windowHeight - Math.max(insets.top, 24) - 48,
+    ),
+  );
   const [pendingValues, setPendingValues] =
     useState<Record<string, any>>(currentValues);
 
@@ -142,6 +153,7 @@ export const CommonFilterModal: React.FC<CommonFilterModalProps> = ({
         style={[
           styles.panel,
           {
+            maxHeight: panelMaxHeight,
             transform: [
               {
                 translateY: filterPanelAnimation.interpolate({
@@ -162,6 +174,9 @@ export const CommonFilterModal: React.FC<CommonFilterModalProps> = ({
           style={[
             styles.content,
             {
+              paddingLeft: 24 + insets.left,
+              paddingRight: 24 + insets.right,
+              paddingBottom: Math.max(40, insets.bottom + 12),
               backgroundColor: theme.isDark
                 ? "rgba(30,30,30,0.8)"
                 : "rgba(255,255,255,0.8)",

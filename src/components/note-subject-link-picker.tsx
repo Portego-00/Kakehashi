@@ -7,12 +7,11 @@ import React, {
   useState,
 } from "react";
 import {
+  KeyboardAvoidingView,
   ActivityIndicator,
   FlatList,
   Keyboard,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -37,6 +36,7 @@ import {
   sortSubjectsByLevelAndType,
 } from "../utils/subjectSearch";
 import { useTheme } from "../utils/theme";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
 import { matchesVocabularyTypes } from "../utils/vocabularyTypeFilter";
 import { VocabularyTypeFilter } from "./vocabulary-type-filter";
 
@@ -114,6 +114,7 @@ export default function NoteSubjectLinkPicker({
   onSelect,
 }: NoteSubjectLinkPickerProps) {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const apiToken = useAuthStore((state) => state.apiToken);
   const subjectColors = useSubjectColors();
@@ -413,13 +414,23 @@ export default function NoteSubjectLinkPicker({
         <Modal
           transparent
           animationType="fade"
+          statusBarTranslucent
           onRequestClose={() => setShowVocabularyTypes(false)}
         >
           <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
             style={styles.filterKeyboardContainer}
           >
-            <View style={styles.filterBackdrop}>
+            <View
+              style={[
+                styles.filterBackdrop,
+                {
+                  paddingLeft: 16 + insets.left,
+                  paddingRight: 16 + insets.right,
+                  paddingTop: Math.max(16, insets.top + 8),
+                  paddingBottom: Math.max(16, insets.bottom + 8),
+                },
+              ]}
+            >
               <View
                 accessibilityViewIsModal
                 style={[

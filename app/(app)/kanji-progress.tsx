@@ -1,4 +1,3 @@
-import type { ScaledSize } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import SegmentedControl from "@react-native-segmented-control/segmented-control";
 import { FlashList } from "@shopify/flash-list";
@@ -6,10 +5,10 @@ import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { getSRSColorByStage } from "../../src/constants/srsColors";
@@ -27,6 +26,10 @@ import {
 } from "../../src/data/joyoKanji";
 import { useDashboardData } from "../../src/hooks/useDashboardData";
 import { getAllSubjects } from "../../src/utils/cache";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useTheme } from "../../src/utils/theme";
 
 type ProgressCategory = "jlpt" | "joyo" | "frequency";
@@ -49,7 +52,8 @@ export default function KanjiProgressScreen() {
 
   const [selectedSubLevel, setSelectedSubLevel] = useState<string>(level);
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [screenData, setScreenData] = useState(Dimensions.get("window"));
+  const { width: windowWidth } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
   const [allSubjects, setAllSubjects] = useState<any[] | null>(null);
 
   // Set initial selectedIndex based on level parameter
@@ -68,14 +72,6 @@ export default function KanjiProgressScreen() {
     setSelectedSubLevel(subLevels[index]);
   };
 
-  // Listen for orientation changes
-  useEffect(() => {
-    const subscription = Dimensions.addEventListener("change", ({ window }: { window: ScaledSize }) => {
-      setScreenData(window);
-    });
-    return () => subscription?.remove();
-  }, []);
-
   // Load all subjects from cache
   useEffect(() => {
     const loadAllSubjects = async () => {
@@ -90,8 +86,9 @@ export default function KanjiProgressScreen() {
     loadAllSubjects();
   }, []);
 
-  // Calculate grid columns based on screen width
-  const numColumns = Math.floor(screenData.width / 60); // ~60px per kanji including margin
+  // Calculate grid columns based on safe viewport width
+  const safeWidth = Math.max(240, windowWidth - insets.left - insets.right);
+  const numColumns = Math.max(4, Math.floor((safeWidth - 32) / 56)); // ~56px per kanji including margin
 
   // Get all sub-levels for the category
   const getSubLevels = () => {
@@ -647,7 +644,15 @@ export default function KanjiProgressScreen() {
     >
       {/* Header */}
       <View
-        style={[styles.header, { backgroundColor: theme.headerBackground }]}
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.headerBackground,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
       >
         <TouchableOpacity
           style={styles.backButton}
@@ -686,7 +691,14 @@ export default function KanjiProgressScreen() {
           removeClippedSubviews={true}
           drawDistance={500}
           ListHeaderComponent={ListHeader}
-          contentContainerStyle={styles.gridContainer}
+          contentContainerStyle={[
+            styles.gridContainer,
+            {
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+              paddingBottom: Math.max(24, insets.bottom + 16),
+            },
+          ]}
         />
       ) : (
         <View style={styles.loadingContainer}>

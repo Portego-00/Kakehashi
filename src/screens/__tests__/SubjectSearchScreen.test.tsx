@@ -101,6 +101,7 @@ jest.mock("../../components/GlassButton", () => {
   return {
     GlassButton: ({ children, onPress }: { children: React.ReactNode; onPress: () => void }) =>
       React.createElement(TouchableOpacity, { onPress }, children),
+    getHeaderGlassIconColor: (theme: { headerText?: string }) => theme?.headerText ?? "#000000",
   };
 });
 jest.mock("../../utils/subjectColors", () => ({

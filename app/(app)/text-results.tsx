@@ -41,6 +41,11 @@ import {
   type VocabularyMatch as HistoryVocabularyMatch,
   type KanjiMatch as HistoryKanjiMatch,
 } from "../../src/utils/searchHistory";
+import {
+  clampTooltipPosition,
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useTheme } from "../../src/utils/theme";
 
 interface VocabularyMatch {
@@ -63,6 +68,13 @@ interface KanjiMatch {
 
 export default function TextResultsScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
+  const headerSafeAreaStyle = {
+    backgroundColor: theme.backgroundColor,
+    paddingTop: resolveFixedHeaderTopPadding(insets.top, 60, 16),
+    paddingLeft: 16 + insets.left,
+    paddingRight: 16 + insets.right,
+  };
   const subjectColors = useSubjectColors();
   const kanjiTextColor = getReadableTextColor(subjectColors.kanji);
   const styles = useMemo(
@@ -353,24 +365,18 @@ export default function TextResultsScreen() {
             const tooltipWidth = 280;
             const tooltipEstimatedHeight = 180;
 
-            let left = x + width / 2 - tooltipWidth / 2;
-            left = Math.max(
-              16,
-              Math.min(left, screenWidth - tooltipWidth - 16)
-            );
-
-            const spaceBelow = screenHeight - (y + height);
-            const spaceAbove = y;
-            let top: number;
-
-            if (
-              spaceBelow >= tooltipEstimatedHeight ||
-              spaceBelow > spaceAbove
-            ) {
-              top = y + height + 8;
-            } else {
-              top = y - tooltipEstimatedHeight - 8;
-            }
+            const { left, top } = clampTooltipPosition({
+              anchorX: x + width / 2,
+              anchorY: y + height / 2,
+              tooltipWidth,
+              tooltipHeight: tooltipEstimatedHeight,
+              windowWidth: screenWidth,
+              windowHeight: screenHeight,
+              insets,
+              margin: 16,
+              anchorOffset: height / 2 + 8,
+              preferBelow: true,
+            });
 
             setTooltipPosition({ x: left, y: top, width });
             setSelectedItem(item);
@@ -383,7 +389,7 @@ export default function TextResultsScreen() {
         );
       }
     },
-    [vocabularyMatches, kanjiMatches]
+    [insets, vocabularyMatches, kanjiMatches]
   );
 
   const handleCloseTooltip = useCallback(() => {
@@ -760,9 +766,7 @@ export default function TextResultsScreen() {
       <View
         style={[styles.container, { backgroundColor: theme.backgroundColor }]}
       >
-        <View
-          style={[styles.header, { backgroundColor: theme.backgroundColor }]}
-        >
+        <View style={[styles.header, headerSafeAreaStyle]}>
           <TouchableOpacity
             onPress={handleClose}
             style={styles.backButton}
@@ -774,7 +778,14 @@ export default function TextResultsScreen() {
             Analyzing...
           </Text>
         </View>
-        <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          style={styles.content}
+          contentContainerStyle={{
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          }}
+          showsVerticalScrollIndicator={false}
+        >
           {/* Show input text with skeleton for translation/matches */}
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
@@ -993,9 +1004,7 @@ export default function TextResultsScreen() {
       <View
         style={[styles.container, { backgroundColor: theme.backgroundColor }]}
       >
-        <View
-          style={[styles.header, { backgroundColor: theme.backgroundColor }]}
-        >
+        <View style={[styles.header, headerSafeAreaStyle]}>
           <TouchableOpacity
             onPress={handleClose}
             style={styles.backButton}
@@ -1027,7 +1036,7 @@ export default function TextResultsScreen() {
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
     >
       {/* Header */}
-      <View style={[styles.header, { backgroundColor: theme.backgroundColor }]}>
+      <View style={[styles.header, headerSafeAreaStyle]}>
         <TouchableOpacity
           onPress={handleClose}
           style={styles.backButton}
@@ -1063,6 +1072,10 @@ export default function TextResultsScreen() {
       <ScrollView
         ref={scrollViewRef}
         style={styles.content}
+        contentContainerStyle={{
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        }}
         showsVerticalScrollIndicator={false}
       >
         {/* Input Text Section */}

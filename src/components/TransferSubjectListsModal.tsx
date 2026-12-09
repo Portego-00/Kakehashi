@@ -215,6 +215,8 @@ export default function TransferSubjectListsModal({
             {
               backgroundColor: theme.cardBackground,
               borderColor: theme.border,
+              paddingLeft: 18 + insets.left,
+              paddingRight: 18 + insets.right,
               paddingBottom: Math.max(insets.bottom, 16),
             },
           ]}

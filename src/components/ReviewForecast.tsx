@@ -1,14 +1,13 @@
-import type { ScaledSize } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import SegmentedControl from "@react-native-segmented-control/segmented-control";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  Dimensions,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Animated, {
@@ -20,6 +19,7 @@ import Animated, {
 import SrsLevelIcon from "./SrsLevelIcon";
 import { DayForecast, SubjectTypeBreakdown } from "../types/wanikani";
 import { isAssignmentInReviewQueueState } from "../utils/api";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
 import { useSubjectColors, withAlpha } from "../utils/subjectColors";
 import { useSettingsStore } from "../utils/store";
 import { useTheme } from "../utils/theme";
@@ -142,7 +142,8 @@ export default function ReviewForecast({
   const [forecastBreakdownMode, setForecastBreakdownMode] =
     useState<ForecastBreakdownMode>("subject");
   const [hasLoadedBreakdownMode, setHasLoadedBreakdownMode] = useState(false);
-  const [screenData, setScreenData] = useState(Dimensions.get("window"));
+  const screenData = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
 
   const createEmptySrsBreakdown = (): SrsBreakdown => ({
     apprentice: 0,
@@ -212,17 +213,9 @@ export default function ReviewForecast({
     });
   };
 
-  // Listen for orientation changes
-  useEffect(() => {
-    const subscription = Dimensions.addEventListener("change", ({ window }: { window: ScaledSize }) => {
-      setScreenData(window);
-    });
-
-    return () => subscription?.remove();
-  }, []);
-
   // Check if we have a large screen for more bars
-  const isLargeScreen = screenData.width > 768;
+  const safeWidth = Math.max(240, screenData.width - insets.left - insets.right);
+  const isLargeScreen = safeWidth > 768;
   const nativeFontScale = Math.max(1, screenData.fontScale || 1);
   const effectiveTextScale =
     Math.max(1, appTextSizeScale || 1) * nativeFontScale;

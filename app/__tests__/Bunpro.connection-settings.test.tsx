@@ -21,7 +21,10 @@ jest.mock("../../src/utils/theme", () => ({ useTheme: () => ({ isDark: false, th
 jest.mock("../../src/utils/nativeTabs", () => ({ supportsNativeTabs: () => false }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
-jest.mock("../../src/components/GlassButton", () => ({ GlassButton: () => null }));
+jest.mock("../../src/components/GlassButton", () => ({
+  GlassButton: () => null,
+  getHeaderGlassIconColor: (theme: { headerText?: string }) => theme?.headerText ?? "#fff",
+}));
 jest.mock("../../src/components/SwitchModeIcons", () => ({ WanikaniSwitchIcon: () => null }));
 jest.mock("../../src/components/bunpro/BunproActivityCard", () => () => null);
 jest.mock("../../src/components/bunpro/BunproForecastCard", () => () => null);

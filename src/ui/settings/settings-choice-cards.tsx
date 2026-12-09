@@ -1,6 +1,10 @@
 import type { ViewInstance } from "react-native";
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useRef } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
+import {
+  useOptionalSafeAreaInsets,
+  useSafeViewportMeasuredWidth,
+} from "../../utils/safe-area";
 import {
   type SettingsIllustrationName,
 } from "./artwork";
@@ -40,7 +44,12 @@ export function SettingsChoiceCards<T extends string>({
   compact?: boolean;
 }) {
   const { width, fontScale } = useWindowDimensions();
-  const [contentWidth, setContentWidth] = useState(Math.max(0, width - 48));
+  const insets = useOptionalSafeAreaInsets();
+  const safeViewportWidth = Math.max(240, width - insets.left - insets.right);
+  const { width: contentWidth, onLayout: handleCardsLayout } =
+    useSafeViewportMeasuredWidth(safeViewportWidth, {
+      fallbackWidth: Math.max(0, safeViewportWidth - 48),
+    });
   const ref = useRef<ViewInstance>(null);
   const measure = useCallback(
     (callback: (y: number) => void) =>
@@ -65,7 +74,7 @@ export function SettingsChoiceCards<T extends string>({
   const gap = 8;
   const cardWidth = Math.max(0, (contentWidth - (columns - 1) * gap) / columns);
   const artWidth = Math.min(compact ? 82 : 100, Math.max(40, cardWidth - 18));
-  const phone = width < 600;
+  const phone = safeViewportWidth < 600;
   return (
     <View
       ref={ref}
@@ -79,11 +88,7 @@ export function SettingsChoiceCards<T extends string>({
       </Text>
       <View
         style={{ flexDirection: "row", flexWrap: "wrap", gap }}
-        onLayout={(event) => {
-          const measured = event.nativeEvent.layout.width;
-          if (Math.abs(contentWidth - measured) > 0.5)
-            setContentWidth(measured);
-        }}
+        onLayout={handleCardsLayout}
       >
         {options.map((option) => {
           const selected = value === option.value;

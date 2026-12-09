@@ -11,7 +11,6 @@ import React, {
 } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
   Platform,
   ScrollView,
   Share,
@@ -31,13 +30,15 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { WrappedData } from "../../../hooks/useWrappedData";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../../utils/safe-area";
 import { fontStyles } from "../../../utils/fonts";
 import { getSubjectTypeColor } from "../../../utils/subjectColors";
 import { useSettingsStore } from "../../../utils/store";
 import { RadialGlow } from "../RadialGlow";
 import { generateShareCardHtml } from "../shareCardHtml";
-
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 /* ──── Confetti ──── */
 
@@ -58,10 +59,12 @@ function ConfettiParticle({
   delay,
   color,
   startX,
+  screenHeight,
 }: {
   delay: number;
   color: string;
   startX: number;
+  screenHeight: number;
 }) {
   const translateY = useSharedValue(-20);
   const translateX = useSharedValue(startX);
@@ -73,7 +76,7 @@ function ConfettiParticle({
     opacity.value = withDelay(delay, withTiming(1, { duration: 200 }));
     translateY.value = withDelay(
       delay,
-      withTiming(SCREEN_HEIGHT + 50, {
+      withTiming(screenHeight + 50, {
         duration: 3000 + Math.random() * 2000,
         easing: Easing.out(Easing.quad),
       }),
@@ -92,7 +95,7 @@ function ConfettiParticle({
       delay,
       withTiming(1, { duration: 600, easing: Easing.out(Easing.back(1.5)) }),
     );
-  }, [delay, opacity, rotate, scale, startX, translateX, translateY]);
+  }, [delay, opacity, rotate, scale, screenHeight, startX, translateX, translateY]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [
@@ -225,8 +228,17 @@ interface SummarySlideProps {
 export function SummarySlide({ data }: SummarySlideProps) {
   const isAndroid = Platform.OS === "android";
   const appTextSizeScale = useSettingsStore((state) => state.appTextSizeScale);
-  const { fontScale } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight, fontScale } =
+    useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
+  const isCompactHeight = screenHeight <= 700;
   const usesLargeText = appTextSizeScale > 1 || fontScale > 1;
+  const wrappedProgressTop = resolveFixedHeaderTopPadding(insets.top, 58, 18);
+  const wrappedCloseButtonBottom =
+    Math.max(
+      resolveFixedHeaderTopPadding(insets.top, 70, 30),
+      wrappedProgressTop + 14,
+    ) + 36;
   /* Animation values */
   const cardScale = useSharedValue(0.88);
   const cardOpacity = useSharedValue(0);
@@ -375,9 +387,9 @@ export function SummarySlide({ data }: SummarySlideProps) {
         id: i,
         delay: 400 + Math.random() * 1200,
         color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
-        startX: Math.random() * SCREEN_WIDTH,
+        startX: Math.random() * screenWidth,
       })),
-    [],
+    [screenWidth],
   );
 
   return (
@@ -395,6 +407,7 @@ export function SummarySlide({ data }: SummarySlideProps) {
             delay={p.delay}
             color={p.color}
             startX={p.startX}
+            screenHeight={screenHeight}
           />
         ))}
       </View>
@@ -404,8 +417,14 @@ export function SummarySlide({ data }: SummarySlideProps) {
         contentContainerStyle={[
           styles.scrollContent,
           usesLargeText && styles.scrollContentLargeText,
+          {
+            paddingTop: Math.max(76, wrappedCloseButtonBottom + 10),
+            paddingBottom: Math.max(24, insets.bottom + 12),
+            paddingLeft: Math.max(16, insets.left > 0 ? insets.left + 12 : 16),
+            paddingRight: Math.max(16, insets.right > 0 ? insets.right + 12 : 16),
+          },
         ]}
-        showsVerticalScrollIndicator={usesLargeText}
+        showsVerticalScrollIndicator={usesLargeText || isCompactHeight}
         directionalLockEnabled
         nestedScrollEnabled
       >
@@ -420,7 +439,7 @@ export function SummarySlide({ data }: SummarySlideProps) {
             colors={["#120428", "#1e0c50", "#321872", "#4a20a0"]}
             start={{ x: 0.15, y: 0 }}
             end={{ x: 0.85, y: 1 }}
-            style={styles.card}
+            style={[styles.card, isCompactHeight && { padding: 16 }]}
           >
             {/* Decorative glow behind level number */}
             <View style={styles.glowAnchor} pointerEvents="none">
@@ -433,10 +452,10 @@ export function SummarySlide({ data }: SummarySlideProps) {
             </View>
 
             {/* ── Hero header ── */}
-            <View style={styles.hero}>
+            <View style={[styles.hero, isCompactHeight && { marginBottom: 10 }]}>
               <View style={styles.accentLine} />
               <Text style={styles.levelLabel}>LEVEL</Text>
-              <Text style={styles.levelNumber}>{data.level}</Text>
+              <Text style={[styles.levelNumber, isCompactHeight && { fontSize: 54, lineHeight: 60 }]}>{data.level}</Text>
               <Text style={styles.summaryLabel}>SUMMARY</Text>
               <View style={styles.accentLine} />
               {(data.username || dateRange) && (
@@ -455,11 +474,12 @@ export function SummarySlide({ data }: SummarySlideProps) {
                 style={[
                   styles.statsStrip,
                   usesLargeText && styles.statsStripLargeText,
+                  isCompactHeight && { paddingVertical: 8, marginBottom: 8 },
                 ]}
               >
                 <View style={styles.statCol}>
                   <Text style={styles.statValue}>{timeDaysDisplay}</Text>
-                  <Text style={styles.statLabel}>{timeDaysLabel}</Text>
+                  <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{timeDaysLabel}</Text>
                 </View>
                 <View
                   style={[
@@ -469,7 +489,7 @@ export function SummarySlide({ data }: SummarySlideProps) {
                 />
                 <View style={styles.statCol}>
                   <Text style={styles.statValue}>{data.overallAccuracy}%</Text>
-                  <Text style={styles.statLabel}>ACCURACY</Text>
+                  <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>ACCURACY</Text>
                 </View>
                 <View
                   style={[
@@ -481,7 +501,7 @@ export function SummarySlide({ data }: SummarySlideProps) {
                   <Text style={styles.statValue}>
                     {data.totalReviews.toLocaleString()}
                   </Text>
-                  <Text style={styles.statLabel}>REVIEWS</Text>
+                  <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>REVIEWS</Text>
                 </View>
               </View>
 
@@ -613,9 +633,9 @@ export function SummarySlide({ data }: SummarySlideProps) {
         </Animated.View>
 
         {!isAndroid && (
-          <Animated.View style={[styles.shareWrapper, shareStyle]}>
+          <Animated.View style={[styles.shareWrapper, isCompactHeight && { marginTop: 12 }, shareStyle]}>
             <TouchableOpacity
-              style={styles.shareBtn}
+              style={[styles.shareBtn, isCompactHeight && { paddingVertical: 11, paddingHorizontal: 26 }]}
               onPress={handleShare}
               activeOpacity={0.8}
               disabled={isCapturing}
@@ -660,7 +680,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     alignItems: "center",
-    paddingHorizontal: 20,
   },
   scrollView: {
     flex: 1,

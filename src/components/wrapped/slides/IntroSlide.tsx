@@ -1,7 +1,7 @@
 import * as Haptics from "@/src/utils/haptics";
 import { LinearGradient } from "expo-linear-gradient";
-import React, { useEffect } from "react";
-import { Dimensions, StyleSheet, Text, View } from "react-native";
+import React, { useEffect, useMemo } from "react";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
   Easing,
   runOnJS,
@@ -13,10 +13,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { RadialGlow } from "../RadialGlow";
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
-
 // Confetti particle component
-function ConfettiParticle({ delay, color, startX }: { delay: number; color: string; startX: number }) {
+function ConfettiParticle({ delay, color, startX, screenHeight }: { delay: number; color: string; startX: number; screenHeight: number }) {
   const translateY = useSharedValue(-20);
   const translateX = useSharedValue(startX);
   const rotate = useSharedValue(0);
@@ -27,7 +25,7 @@ function ConfettiParticle({ delay, color, startX }: { delay: number; color: stri
     opacity.value = withDelay(delay, withTiming(1, { duration: 200 }));
     translateY.value = withDelay(
       delay,
-      withTiming(SCREEN_HEIGHT + 50, {
+      withTiming(screenHeight + 50, {
         duration: 3000 + Math.random() * 2000,
         easing: Easing.out(Easing.quad),
       })
@@ -46,7 +44,7 @@ function ConfettiParticle({ delay, color, startX }: { delay: number; color: stri
       delay,
       withTiming(1, { duration: 600, easing: Easing.out(Easing.back(1.5)) })
     );
-  }, []);
+  }, [delay, opacity, rotate, scale, screenHeight, startX, translateX, translateY]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [
@@ -92,6 +90,7 @@ const triggerKnockHaptic = () => {
 };
 
 export function IntroSlide({ completedLevel, newLevel }: IntroSlideProps) {
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   // --- Old level (visible first, then knocked away) ---
   const oldOpacity = useSharedValue(0);
   const oldScale = useSharedValue(0.5);
@@ -101,7 +100,7 @@ export function IntroSlide({ completedLevel, newLevel }: IntroSlideProps) {
   // --- New level (slides in from right) ---
   const newOpacity = useSharedValue(0);
   const newScale = useSharedValue(0.6);
-  const newTranslateX = useSharedValue(SCREEN_WIDTH * 0.6);
+  const newTranslateX = useSharedValue(screenWidth * 0.6);
   const hasTriggeredKnock = useSharedValue(false);
 
   // --- "You reached" header ---
@@ -133,7 +132,7 @@ export function IntroSlide({ completedLevel, newLevel }: IntroSlideProps) {
     // Old level gets knocked to the left with rotation
     oldTranslateX.value = withDelay(
       1600,
-      withTiming(-SCREEN_WIDTH * 0.9, {
+      withTiming(-screenWidth * 0.9, {
         duration: 500,
         easing: Easing.in(Easing.cubic),
       })
@@ -207,7 +206,22 @@ export function IntroSlide({ completedLevel, newLevel }: IntroSlideProps) {
       3800,
       withTiming(0, { duration: 600, easing: Easing.out(Easing.cubic) })
     );
-  }, []);
+  }, [
+    glowOpacity,
+    hasTriggeredKnock,
+    headerOpacity,
+    headerTranslateY,
+    newOpacity,
+    newScale,
+    newTranslateX,
+    oldOpacity,
+    oldRotate,
+    oldScale,
+    oldTranslateX,
+    screenWidth,
+    subtitleOpacity,
+    subtitleTranslateY,
+  ]);
 
   // ── Animated styles ─────────────────────────────────────────────
   const oldLevelStyle = useAnimatedStyle(() => ({
@@ -242,12 +256,16 @@ export function IntroSlide({ completedLevel, newLevel }: IntroSlideProps) {
   }));
 
   // Confetti starts when new level appears
-  const confettiParticles = Array.from({ length: 40 }, (_, i) => ({
-    id: i,
-    delay: 1600 + Math.random() * 1000,
-    color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
-    startX: Math.random() * SCREEN_WIDTH,
-  }));
+  const confettiParticles = useMemo(
+    () =>
+      Array.from({ length: 40 }, (_, i) => ({
+        id: i,
+        delay: 1600 + Math.random() * 1000,
+        color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+        startX: Math.random() * screenWidth,
+      })),
+    [screenWidth],
+  );
 
   return (
     <LinearGradient
@@ -259,7 +277,7 @@ export function IntroSlide({ completedLevel, newLevel }: IntroSlideProps) {
       {/* Confetti */}
       <View style={styles.confettiContainer}>
         {confettiParticles.map((p) => (
-          <ConfettiParticle key={p.id} delay={p.delay} color={p.color} startX={p.startX} />
+          <ConfettiParticle key={p.id} delay={p.delay} color={p.color} startX={p.startX} screenHeight={screenHeight} />
         ))}
       </View>
 

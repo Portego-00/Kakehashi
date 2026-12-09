@@ -1,0 +1,225 @@
+diff --git a/node_modules/react-native-keyboard-controller/ios/observers/movement/KeyboardTrackingView.swift b/node_modules/react-native-keyboard-controller/ios/observers/movement/KeyboardTrackingView.swift
+index 00a8528..91077b4 100644
+--- a/node_modules/react-native-keyboard-controller/ios/observers/movement/KeyboardTrackingView.swift
++++ b/node_modules/react-native-keyboard-controller/ios/observers/movement/KeyboardTrackingView.swift
+@@ -59,6 +59,18 @@ public final class KeyboardTrackingView: UIView {
+       name: UIResponder.keyboardDidShowNotification,
+       object: nil
+     )
++    NotificationCenter.default.addObserver(
++      self,
++      selector: #selector(keyboardWillChangeFrame),
++      name: UIResponder.keyboardWillChangeFrameNotification,
++      object: nil
++    )
++    NotificationCenter.default.addObserver(
++      self,
++      selector: #selector(keyboardDidChangeFrame),
++      name: UIResponder.keyboardDidChangeFrameNotification,
++      object: nil
++    )
+   }
+ 
+   override public func willMove(toWindow newWindow: UIWindow?) {
+@@ -115,6 +127,14 @@ public final class KeyboardTrackingView: UIView {
+     updateHeightFromNotification(notification)
+   }
+ 
++  @objc private func keyboardWillChangeFrame(_ notification: Notification) {
++    updateHeightFromFrameChange(notification)
++  }
++
++  @objc private func keyboardDidChangeFrame(_ notification: Notification) {
++    updateHeightFromFrameChange(notification)
++  }
++
+   private func updateHeightFromNotification(_ notification: Notification) {
+     let (_, frame) = notification.keyboardMetaData()
+     if let keyboardFrame = frame {
+@@ -123,6 +143,25 @@ public final class KeyboardTrackingView: UIView {
+     }
+   }
+ 
++  // Track same-display keyboard frame resizes (e.g., Kana-Flick dictation mic
++  // expansion or Duo fold/unfold handoffs) while ignoring cross-display frames.
++  private func updateHeightFromFrameChange(_ notification: Notification) {
++    let (_, frame) = notification.keyboardMetaData()
++    guard let keyboardFrame = frame?.cgRectValue else { return }
++    let windowBounds = view?.window?.bounds ?? UIScreen.main.bounds
++    let windowW = windowBounds.size.width
++    let windowH = windowBounds.size.height
++    guard
++      keyboardFrame.size.height > 0,
++      keyboardFrame.origin.y >= 0,
++      keyboardFrame.origin.x >= -2,
++      windowW <= 0 || (keyboardFrame.origin.x < windowW && abs(keyboardFrame.size.width - windowW) <= 2),
++      keyboardFrame.origin.y < windowH,
++      windowH <= 0 || keyboardFrame.size.height < windowH * 0.9
++    else { return }
++    self.keyboardHeight = keyboardFrame.size.height
++  }
++
+   @objc var view: UIView? {
+     if KeyboardControllerConfiguration.usesKeyboardLayoutGuideTracking {
+       return self
+@@ -141,7 +180,12 @@ public final class KeyboardTrackingView: UIView {
+     // for `keyboardLayoutGuide` case we can just read keyboard position directly - no interpolation needed
+     if KeyboardControllerConfiguration.usesKeyboardLayoutGuideTracking {
+       if keyboardPosition > keyboardHeight {
+-        return Self.invalidPosition
++        // Accept mid-session height growth (e.g., dictation bar) instead of rejecting as invalid.
++        if keyboardWindowH > 0, keyboardPosition < keyboardWindowH * 0.9 {
++          keyboardHeight = keyboardPosition
++        } else {
++          return Self.invalidPosition
++        }
+       }
+       // when we are the top position KVO takes `inputAccessoryView` into consideration,
+       // so we handle it here
+diff --git a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Interactive.swift b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Interactive.swift
+index 7f2cb90..9fb2d54 100644
+--- a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Interactive.swift
++++ b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Interactive.swift
+@@ -47,14 +47,20 @@ extension KeyboardMovementObserver {
+       return
+     }
+ 
++    if position > keyboardHeight {
++      self.keyboardHeight = position + KeyboardAreaExtender.shared.offset
++    }
++
+     prevKeyboardPosition = position
+ 
+     keyboardDidTask?.cancel()
+ 
++    let progress = keyboardHeight > 0 ? min(position / CGFloat(keyboardHeight), 1.0) : 0
++
+     onEvent(
+       "onKeyboardMoveInteractive",
+       position as NSNumber,
+-      position / CGFloat(keyboardHeight) as NSNumber,
++      progress as NSNumber,
+       -1,
+       tag
+     )
+diff --git a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Lifecycle.swift b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Lifecycle.swift
+index cdbd633..41a72bc 100644
+--- a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Lifecycle.swift
++++ b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Lifecycle.swift
+@@ -25,6 +25,12 @@ public extension KeyboardMovementObserver {
+       name: UIResponder.keyboardWillShowNotification,
+       object: nil
+     )
++    NotificationCenter.default.addObserver(
++      self,
++      selector: #selector(keyboardWillChangeFrame),
++      name: UIResponder.keyboardWillChangeFrameNotification,
++      object: nil
++    )
+   }
+ 
+   @objc func unmount() {
+diff --git a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Listeners.swift b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Listeners.swift
+index 60ae5de..3f6225f 100644
+--- a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Listeners.swift
++++ b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Listeners.swift
+@@ -14,6 +14,7 @@ extension KeyboardMovementObserver {
+       tag = UIResponder.current.reactViewTag
+       let keyboardHeight = keyboardFrame.cgRectValue.size.height
+       self.keyboardHeight = keyboardHeight
++      isKeyboardVisible = keyboardHeight > 0
+       self.notification = notification
+ 
+       guard !KeyboardEventsIgnorer.shared.shouldIgnore else {
+@@ -33,10 +34,55 @@ extension KeyboardMovementObserver {
+     }
+   }
+ 
++  // Re-emit keyboard height updates when an already-visible keyboard changes height
++  // (such as enabling dictation or switching keyboards on iPhone Duo) without a hide/show.
++  @objc func keyboardWillChangeFrame(_ notification: Notification) {
++    guard !UIResponder.isKeyboardPreloading else { return }
++    guard isKeyboardVisible else { return }
++
++    let (duration, frame) = notification.keyboardMetaData()
++    guard let keyboardRect = frame?.cgRectValue else { return }
++    let windowBounds = keyboardTrackingView.view?.window?.bounds ?? UIScreen.main.bounds
++    let windowWidth = windowBounds.size.width
++    let windowHeight = windowBounds.size.height
++    guard
++      keyboardRect.size.height > 0,
++      keyboardRect.origin.y >= 0,
++      keyboardRect.origin.x >= -2,
++      windowWidth <= 0 || (keyboardRect.origin.x < windowWidth && abs(keyboardRect.size.width - windowWidth) <= 2),
++      keyboardRect.origin.y < windowHeight,
++      windowHeight <= 0 || keyboardRect.size.height < windowHeight * 0.9
++    else { return }
++
++    let nextHeight = keyboardRect.size.height
++    if abs(nextHeight - (self.keyboardHeight + KeyboardAreaExtender.shared.offset)) < 0.5 {
++      return
++    }
++
++    let fromPosition = prevKeyboardPosition > 0 ? prevKeyboardPosition : self.keyboardHeight
++    tag = UIResponder.current.reactViewTag
++    self.keyboardHeight = nextHeight
++    self.notification = notification
++    self.duration = duration
++
++    guard !KeyboardEventsIgnorer.shared.shouldIgnore else {
++      return
++    }
++
++    onRequestAnimation()
++    onEvent("onKeyboardMoveStart", Float(self.keyboardHeight) as NSNumber, 1, duration as NSNumber, tag)
++    onNotify("KeyboardController::keyboardWillShow", buildEventParams(self.keyboardHeight, duration, tag))
++
++    setupKeyboardWatcher()
++    initializeAnimation(fromValue: fromPosition, toValue: self.keyboardHeight)
++    scheduleDidEvent(height: self.keyboardHeight, duration: animation?.duration ?? CGFloat(duration) / 1000)
++  }
++
+   @objc func keyboardWillDisappear(_ notification: Notification) {
+     guard !UIResponder.isKeyboardPreloading else { return }
+     let (duration, _) = notification.keyboardMetaData()
+     tag = UIResponder.current.reactViewTag
++    isKeyboardVisible = false
+     self.notification = notification
+     // when keyboard disappears immediately replace the keyboard frame with .zero
+     // since this will be the final frame of the keyboard after animation
+@@ -62,10 +108,12 @@ extension KeyboardMovementObserver {
+       let keyboardHeight = keyboardFrame.cgRectValue.size.height
+       tag = UIResponder.current.reactViewTag
+       self.keyboardHeight = keyboardHeight
++      prevKeyboardPosition = self.keyboardHeight
++      isKeyboardVisible = keyboardHeight > 0
+ 
+       let height = self.keyboardHeight
+       // always limit progress to the maximum possible value
+-      let progress = min(height / self.keyboardHeight, 1.0)
++      let progress = self.keyboardHeight > 0 ? min(height / self.keyboardHeight, 1.0) : 0
+ 
+       onCancelAnimation()
+       onEvent("onKeyboardMoveEnd", height as NSNumber, progress as NSNumber, duration as NSNumber, tag)
+@@ -91,7 +139,9 @@ extension KeyboardMovementObserver {
+     onNotify("KeyboardController::keyboardDidHide", buildEventParams(0, duration, tag))
+ 
+     removeKeyboardWatcher()
++    isKeyboardVisible = false
+     prevKeyboardPosition = 0
++    self.keyboardHeight = 0
+     animation = nil
+   }
+ 
+diff --git a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver.swift b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver.swift
+index ae97d61..d36e740 100644
+--- a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver.swift
++++ b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver.swift
+@@ -22,6 +22,7 @@ public class KeyboardMovementObserver: NSObject {
+   var animation: KeyboardAnimation?
+ 
+   var prevKeyboardPosition = 0.0
++  var isKeyboardVisible = false
+   var displayLink: CADisplayLink!
+   var interactiveKeyboardObserver: NSKeyValueObservation?
+   var isMounted = false

@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import React from "react";
 import {
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -50,7 +51,9 @@ export default function AppTextSizeSettings() {
           {
             backgroundColor: theme.cardBackground,
             borderBottomColor: theme.border,
-            paddingTop: Math.max(insets.top, 60),
+            paddingTop: insets.top > 0 ? Math.max(insets.top, 60) : 16,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -82,7 +85,12 @@ export default function AppTextSizeSettings() {
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={[
           styles.contentContainer,
-          { paddingBottom: Math.max(insets.bottom, 16) + 24 },
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom:
+              Platform.OS === "ios" ? 24 : Math.max(insets.bottom, 16) + 24,
+          },
         ]}
       >
         <View

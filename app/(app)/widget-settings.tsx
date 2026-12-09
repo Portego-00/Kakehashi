@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { resolveFixedHeaderTopPadding } from "../../src/utils/safe-area";
 import WaniKaniBackgroundFetch from "../../src/modules/WaniKaniBackgroundFetch";
 import {
   type WidgetContentMode,
@@ -201,7 +202,9 @@ export default function WidgetSettings() {
           {
             backgroundColor: theme.cardBackground,
             borderBottomColor: theme.border,
-            paddingTop: 60,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -221,7 +224,11 @@ export default function WidgetSettings() {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: Math.max(insets.bottom, 16) + 16 },
+          {
+            paddingBottom: Math.max(insets.bottom, 16) + 16,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
         ]}
       >
         {Platform.OS === "android" ? (

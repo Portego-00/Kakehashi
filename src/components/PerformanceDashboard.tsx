@@ -18,6 +18,11 @@ import {
   PerformanceLog,
 } from '../utils/performanceLogger';
 import { useTheme } from '../utils/theme';
+import {
+  resolveFixedHeaderTopPadding,
+  useCenteredSheetSafeArea,
+  useOptionalSafeAreaInsets,
+} from '../utils/safe-area';
 
 interface PerformanceDashboardProps {
   visible: boolean;
@@ -26,6 +31,19 @@ interface PerformanceDashboardProps {
 
 export default function PerformanceDashboard({ visible, onClose }: PerformanceDashboardProps) {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
+  const mainSheet = useCenteredSheetSafeArea(insets);
+  const detailsSheet = useCenteredSheetSafeArea(insets);
+  const sheetHeaderTopPadding = mainSheet.isCenteredSheet
+    ? 16
+    : resolveFixedHeaderTopPadding(insets.top, 60, 16);
+  const sheetLeftInset = mainSheet.horizontalInsetLeft;
+  const sheetRightInset = mainSheet.horizontalInsetRight;
+  const detailsHeaderTopPadding = detailsSheet.isCenteredSheet
+    ? 16
+    : resolveFixedHeaderTopPadding(insets.top, 60, 16);
+  const detailsLeftInset = detailsSheet.horizontalInsetLeft;
+  const detailsRightInset = detailsSheet.horizontalInsetRight;
   const [sessions, setSessions] = useState<PerformanceSession[]>([]);
   const [selectedSession, setSelectedSession] = useState<PerformanceSession | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -302,15 +320,33 @@ export default function PerformanceDashboard({ visible, onClose }: PerformanceDa
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
-      <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
-        <View style={[styles.header, { backgroundColor: theme.headerBackground }]}>
+      <View
+        style={[styles.container, { backgroundColor: theme.backgroundColor }]}
+        onLayout={mainSheet.onLayout}
+      >
+        <View
+          style={[
+            styles.header,
+            {
+              backgroundColor: theme.headerBackground,
+              paddingTop: sheetHeaderTopPadding,
+              paddingLeft: 16 + sheetLeftInset,
+              paddingRight: 16 + sheetRightInset,
+            },
+          ]}
+        >
           <Text style={[styles.title, { color: theme.headerText }]}>Performance Dashboard</Text>
           <TouchableOpacity onPress={onClose} style={styles.closeButton}>
             <Ionicons name="close" size={24} color={theme.headerText} />
           </TouchableOpacity>
         </View>
 
-        <View style={styles.controls}>
+        <View
+          style={[
+            styles.controls,
+            { paddingLeft: 16 + sheetLeftInset, paddingRight: 16 + sheetRightInset },
+          ]}
+        >
           <TouchableOpacity
             style={[styles.controlButton, { backgroundColor: theme.primary }]}
             onPress={handleClearLogs}
@@ -356,8 +392,21 @@ export default function PerformanceDashboard({ visible, onClose }: PerformanceDa
           animationType="slide" 
           presentationStyle="pageSheet"
         >
-          <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
-            <View style={[styles.header, { backgroundColor: theme.headerBackground }]}>
+          <View
+            style={[styles.container, { backgroundColor: theme.backgroundColor }]}
+            onLayout={detailsSheet.onLayout}
+          >
+            <View
+              style={[
+                styles.header,
+                {
+                  backgroundColor: theme.headerBackground,
+                  paddingTop: detailsHeaderTopPadding,
+                  paddingLeft: 16 + detailsLeftInset,
+                  paddingRight: 16 + detailsRightInset,
+                },
+              ]}
+            >
               <TouchableOpacity 
                 onPress={logSessionToConsole}
                 style={[styles.headerButton, { backgroundColor: theme.primary }]}

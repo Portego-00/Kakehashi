@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { VideoView, useVideoPlayer } from "expo-video";
 import React, { useEffect, useState } from "react";
 import {
@@ -14,10 +15,12 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Markdown, { RenderRules } from "react-native-markdown-display";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { resolveIosKeyboardFrame } from "../../../src/utils/keyboard-frame";
 
 import {
   imageUploadService,
@@ -35,6 +38,7 @@ export default function NewIssueScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { apiToken, userData } = useAuthStore();
   const { gravatarEmail } = useSettingsStore();
 
@@ -46,20 +50,45 @@ export default function NewIssueScreen() {
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
+    const onShow = (e: {
+      endCoordinates?: {
+        height?: number;
+        width?: number;
+        screenX?: number;
+        screenY?: number;
+      };
+    }) => {
+      if (Platform.OS === "ios") {
+        const resolved = resolveIosKeyboardFrame(
+          e.endCoordinates,
+          windowWidth,
+          windowHeight,
+        );
+        if (resolved.kind === "ignore") return;
+        setKeyboardHeight(resolved.kind === "visible" ? resolved.height : 0);
+        return;
+      }
+      setKeyboardHeight(Math.max(0, Math.round(e.endCoordinates?.height ?? 0)));
+    };
     const keyboardWillShowListener = Keyboard.addListener(
       Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
-      (e) => setKeyboardHeight(e.endCoordinates.height)
+      onShow,
     );
+    const keyboardChangeListener =
+      Platform.OS === "ios"
+        ? Keyboard.addListener("keyboardDidChangeFrame", onShow)
+        : null;
     const keyboardWillHideListener = Keyboard.addListener(
       Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
-      () => setKeyboardHeight(0)
+      () => setKeyboardHeight(0),
     );
 
     return () => {
       keyboardWillHideListener.remove();
+      keyboardChangeListener?.remove();
       keyboardWillShowListener.remove();
     };
-  }, []);
+  }, [windowWidth, windowHeight]);
 
   /* Removed MarkdownToolbar */
 
@@ -161,10 +190,16 @@ export default function NewIssueScreen() {
     }
   };
 
+  const effectiveKeyboardBottomOffset =
+    keyboardHeight > 0
+      ? keyboardHeight + (Platform.OS === "android" ? insets.bottom : 0)
+      : 0;
+
   return (
     <View
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
     >
+      <StatusBar style={theme.statusBarStyle} />
       {/* Custom Header */}
       <View
         style={[
@@ -172,11 +207,16 @@ export default function NewIssueScreen() {
           {
             backgroundColor: theme.headerBackground,
             borderBottomColor: theme.border,
-            paddingTop: insets.top,
+            paddingTop: insets.top > 0 ? insets.top : 8,
           },
         ]}
       >
-        <View style={styles.headerContent}>
+        <View
+          style={[
+            styles.headerContent,
+            { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+          ]}
+        >
           <TouchableOpacity
             onPress={() => router.back()}
             style={styles.headerButton}
@@ -221,7 +261,11 @@ export default function NewIssueScreen() {
       <View
         style={[
           styles.toggleContainer,
-          { backgroundColor: theme.cardBackground },
+          {
+            backgroundColor: theme.cardBackground,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
         ]}
       >
         <TouchableOpacity
@@ -269,8 +313,10 @@ export default function NewIssueScreen() {
         <View style={{ flex: 1 }}>
           <ScrollView
             contentContainerStyle={{
-              padding: 16,
-              paddingBottom: keyboardHeight + 80, // Ensure content scrolls above keyboard
+              paddingTop: 16,
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+              paddingBottom: effectiveKeyboardBottomOffset + 80, // Ensure content scrolls above keyboard
             }}
           >
             <TextInput
@@ -310,13 +356,14 @@ export default function NewIssueScreen() {
             </View>
           </ScrollView>
 
-          {keyboardHeight > 0 && (
+          {effectiveKeyboardBottomOffset > 0 && (
             <TouchableOpacity
               style={[
                 styles.fab,
                 {
                   backgroundColor: theme.primary,
-                  bottom: keyboardHeight + 16, // Float above keyboard
+                  bottom: effectiveKeyboardBottomOffset + 16, // Float above keyboard
+                  right: 20 + insets.right,
                 },
               ]}
               onPress={handleMediaUpload}
@@ -333,7 +380,12 @@ export default function NewIssueScreen() {
       ) : (
         <ScrollView
           style={styles.scrollContent}
-          contentContainerStyle={{ padding: 16 }}
+          contentContainerStyle={{
+            paddingTop: 16,
+            paddingBottom: 16,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          }}
         >
           <View
             style={[

@@ -24,6 +24,10 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  clampTooltipPosition,
+  clampTooltipVerticalPosition,
+} from "../utils/safe-area";
 import { GlassButton } from "../components/GlassButton";
 import { VocabularyTooltip } from "../components/VocabularyTooltip";
 import {
@@ -559,7 +563,8 @@ export default function JapaneseAnalysisScreen({
         : translation
           ? "eye"
           : "globe";
-  const headerHeight = insets.top + 56;
+  const headerTopPadding = insets.top > 0 ? insets.top + 4 : 12;
+  const headerHeight = (insets.top > 0 ? insets.top : 8) + 56;
   const headerIconColor = theme.headerText;
   const formattedTweetTimestamp = useMemo(
     () => formatReadableTimestamp(tweetData?.createdAt ?? null),
@@ -672,19 +677,15 @@ export default function JapaneseAnalysisScreen({
     const measuredHeight = Math.max(120, height);
     tooltipMeasuredHeightRef.current = measuredHeight;
     const { adjustedY, anchorHeight, screenHeight } = anchor;
-    const spaceBelow = screenHeight - (adjustedY + anchorHeight);
-    const spaceAbove = adjustedY;
-
-    let top: number;
-    if (spaceBelow >= measuredHeight || spaceBelow > spaceAbove) {
-      top = adjustedY + anchorHeight + 8;
-    } else {
-      top = adjustedY - measuredHeight - 8;
-    }
-
-    const minTop = TOOLTIP_MARGIN;
-    const maxTop = Math.max(minTop, screenHeight - measuredHeight - TOOLTIP_MARGIN);
-    const clampedTop = Math.max(minTop, Math.min(top, maxTop));
+    const clampedTop = clampTooltipVerticalPosition({
+      anchorTop: adjustedY,
+      anchorHeight,
+      tooltipHeight: measuredHeight,
+      windowHeight: screenHeight,
+      insets,
+      margin: TOOLTIP_MARGIN,
+      gap: 8,
+    });
 
     setTooltipPosition((previousPosition) => {
       if (!previousPosition) {
@@ -700,7 +701,7 @@ export default function JapaneseAnalysisScreen({
         y: clampedTop,
       };
     });
-  }, []);
+  }, [insets]);
 
   const handleCloseTooltip = useCallback(() => {
     tooltipDismissedAtRef.current = Date.now();
@@ -777,27 +778,24 @@ export default function JapaneseAnalysisScreen({
         const screenHeight = Dimensions.get("window").height;
         const tooltipEstimatedHeight = tooltipMeasuredHeightRef.current;
 
-        let left = x + width / 2 - TOOLTIP_WIDTH / 2;
-        left = Math.max(16, Math.min(left, screenWidth - TOOLTIP_WIDTH - 16));
-
         tooltipAnchorRef.current = {
           adjustedY,
           anchorHeight: height,
           screenHeight,
         };
 
-        const spaceBelow = screenHeight - (adjustedY + height);
-        const spaceAbove = adjustedY;
-        let top =
-          spaceBelow >= tooltipEstimatedHeight || spaceBelow > spaceAbove
-            ? adjustedY + height + 8
-            : adjustedY - tooltipEstimatedHeight - 8;
-        const minTop = TOOLTIP_MARGIN;
-        const maxTop = Math.max(
-          minTop,
-          screenHeight - tooltipEstimatedHeight - TOOLTIP_MARGIN
-        );
-        top = Math.max(minTop, Math.min(top, maxTop));
+        const { left, top } = clampTooltipPosition({
+          anchorX: x + width / 2,
+          anchorY: adjustedY + height / 2,
+          tooltipWidth: TOOLTIP_WIDTH,
+          tooltipHeight: tooltipEstimatedHeight,
+          windowWidth: screenWidth,
+          windowHeight: screenHeight,
+          insets,
+          margin: TOOLTIP_MARGIN,
+          anchorOffset: height / 2 + 8,
+          preferBelow: true,
+        });
 
         setTooltipPosition({ x: left, y: top, width });
         setSelectedItem(item);
@@ -910,7 +908,7 @@ export default function JapaneseAnalysisScreen({
       const screenHeight = Dimensions.get("window").height;
       openTooltipAtAnchor(screenWidth / 2 - 20, screenHeight / 2 - 20, 40, 24, "page");
     },
-    [kanjiMatches, tooltipOpacity, vocabularyMatches]
+    [insets, kanjiMatches, tooltipOpacity, vocabularyMatches]
   );
 
   const handleHoverTokenLeave = useCallback(
@@ -1553,7 +1551,9 @@ export default function JapaneseAnalysisScreen({
           {
             backgroundColor: theme.headerBackground,
             borderBottomColor: theme.border,
-            paddingTop: insets.top + 4,
+            paddingTop: headerTopPadding,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
             height: headerHeight,
           },
         ]}
@@ -1672,7 +1672,13 @@ export default function JapaneseAnalysisScreen({
       <ScrollView
         ref={contentScrollRef}
         style={styles.content}
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={[
+          styles.contentContainer,
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
         {isTextReader && !isShowingTextAnalysis ? (
@@ -2098,7 +2104,19 @@ export default function JapaneseAnalysisScreen({
           onRequestClose={() => setShowStudyModeMenu(false)}
         >
           <TouchableWithoutFeedback onPress={() => setShowStudyModeMenu(false)}>
-            <View style={styles.settingsModalOverlay}>
+            <View
+              style={[
+                styles.settingsModalOverlay,
+                Platform.OS === "ios"
+                  ? {
+                      paddingLeft: 18 + insets.left,
+                      paddingRight: 18 + insets.right,
+                      paddingTop: Math.max(16, insets.top + 8),
+                      paddingBottom: Math.max(16, insets.bottom + 8),
+                    }
+                  : null,
+              ]}
+            >
               <TouchableWithoutFeedback>
                 <View
                   style={[
@@ -2283,7 +2301,13 @@ export default function JapaneseAnalysisScreen({
             </View>
           ) : null}
           <TouchableOpacity
-            style={styles.mediaModalCloseButton}
+            style={[
+              styles.mediaModalCloseButton,
+              {
+                top: Math.max(insets.top + 12, 20),
+                right: 16 + insets.right,
+              },
+            ]}
             onPress={handleCloseMediaModal}
             activeOpacity={0.85}
           >

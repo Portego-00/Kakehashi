@@ -256,7 +256,17 @@ export function CriticalItems({
                   ]}
                 />
               </View>
-              <Text style={[styles.percentageText, { color: theme.textColor }]}>
+              <Text
+                style={[
+                  styles.percentageText,
+                  {
+                    color:
+                      item.percentage >= 70 && theme.isDark
+                        ? "#1a1a1a"
+                        : theme.textColor,
+                  },
+                ]}
+              >
                 {item.percentage}%
               </Text>
             </View>

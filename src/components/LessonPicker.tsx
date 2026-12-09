@@ -17,6 +17,7 @@ import {
   View,
 } from "react-native";
 import { SvgXml } from "react-native-svg";
+import { resolveFixedHeaderTopPadding, useOptionalSafeAreaInsets } from "../utils/safe-area";
 import AddToSubjectListsModal from "./AddToSubjectListsModal";
 import { CommonFilterModal } from "./CommonFilterModal";
 import LessonUnlocksModal from "./LessonUnlocksModal";
@@ -574,9 +575,10 @@ export default function LessonPicker({
   );
   const [unlockLesson, setUnlockLesson] = useState<LessonPickerItem | null>(null);
   const { width: screenWidth } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
   const iconSizing = useMemo(
-    () => getResponsiveSubjectIconSizing(screenWidth),
-    [screenWidth]
+    () => getResponsiveSubjectIconSizing(Math.max(240, screenWidth - insets.left - insets.right)),
+    [screenWidth, insets.left, insets.right]
   );
   const [selectedItems, setSelectedItems] = useState<Set<number>>(new Set());
   const pickerExtraData = useMemo(() => ({ selectedItems, lessonUnlocks }), [selectedItems, lessonUnlocks]);
@@ -1216,6 +1218,9 @@ export default function LessonPicker({
           styles.header,
           {
             backgroundColor: theme.headerBackground,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -1353,7 +1358,11 @@ export default function LessonPicker({
         <TouchableOpacity
           style={[
             styles.unlockSetting,
-            { borderBottomColor: theme.border },
+            {
+              borderBottomColor: theme.border,
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+            },
           ]}
           onPress={() => setShowUnlockCounts(!showUnlockCounts)}
           activeOpacity={0.75}
@@ -1375,7 +1384,12 @@ export default function LessonPicker({
         </TouchableOpacity>
       ) : null}
       {showUnlockCounts && (lessonUnlocks || unlockStatus) ? (
-        <View style={styles.unlockNote}>
+        <View
+          style={[
+            styles.unlockNote,
+            { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+          ]}
+        >
           <Text style={{ color: theme.textSecondary }} accessibilityLiveRegion="polite">
             {unlockStatus === "loading"
               ? "Loading lesson unlock counts…"
@@ -1396,7 +1410,13 @@ export default function LessonPicker({
             data={levelSections}
             renderItem={renderLevelSection}
             extraData={pickerExtraData}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[
+              styles.listContent,
+              {
+                paddingLeft: 16 + insets.left,
+                paddingRight: 16 + insets.right,
+              },
+            ]}
             showsVerticalScrollIndicator={false}
             ListEmptyComponent={
               <View style={styles.emptyLessonsContainer}>
@@ -1413,7 +1433,13 @@ export default function LessonPicker({
             data={listModeData}
             renderItem={renderListModeItem}
             extraData={pickerExtraData}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[
+              styles.listContent,
+              {
+                paddingLeft: 16 + insets.left,
+                paddingRight: 16 + insets.right,
+              },
+            ]}
             showsVerticalScrollIndicator={false}
             ListEmptyComponent={
               <View style={styles.emptyLessonsContainer}>
@@ -1428,7 +1454,17 @@ export default function LessonPicker({
         )}
       </View>
 
-      <View style={[styles.footer, { borderTopColor: theme.border }]}>
+      <View
+        style={[
+          styles.footer,
+          {
+            borderTopColor: theme.border,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: Math.max(30, insets.bottom + 12),
+          },
+        ]}
+      >
         <View style={styles.footerActions}>
           <TouchableOpacity
             style={[
@@ -1489,7 +1525,17 @@ export default function LessonPicker({
         animationType="fade"
         onRequestClose={() => setShowListPickerModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <View
+          style={[
+            styles.modalOverlay,
+            {
+              paddingLeft: 20 + insets.left,
+              paddingRight: 20 + insets.right,
+              paddingTop: Math.max(20, insets.top + 12),
+              paddingBottom: Math.max(20, insets.bottom + 12),
+            },
+          ]}
+        >
           <View
             style={[
               styles.modalCard,

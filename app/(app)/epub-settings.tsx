@@ -7,6 +7,7 @@ import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -19,6 +20,10 @@ import {
   type ReadingGoalsProgress,
 } from "../../src/services/readingGoalsService";
 import { supportsNativeTabs } from "../../src/utils/nativeTabs";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useTheme } from "../../src/utils/theme";
 
 const GOAL_PRESETS = [5, 10, 15, 20, 30];
@@ -66,6 +71,7 @@ function getFallbackGoalsProgress(): ReadingGoalsProgress {
 
 export default function EpubSettingsScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const [goalsProgress, setGoalsProgress] = useState<ReadingGoalsProgress | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -120,7 +126,12 @@ export default function EpubSettingsScreen() {
           styles.header,
           {
             backgroundColor: theme.backgroundColor,
-            paddingTop: supportsNativeTabs() ? 66 : 52,
+            paddingTop: resolveFixedHeaderTopPadding(
+              insets.top,
+              supportsNativeTabs() ? 66 : 52,
+            ),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -144,7 +155,15 @@ export default function EpubSettingsScreen() {
         <ScrollView
           contentInsetAdjustmentBehavior="automatic"
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.content}
+          contentContainerStyle={[
+            styles.content,
+            {
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+              paddingBottom:
+                Platform.OS === "ios" ? 24 : Math.max(60, insets.bottom + 24),
+            },
+          ]}
         >
           <View
             style={[

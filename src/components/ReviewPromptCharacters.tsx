@@ -1,6 +1,6 @@
 import * as Font from "expo-font";
 import React, { useEffect, useState } from "react";
-import { Dimensions, Platform, StyleSheet, Text } from "react-native";
+import { Platform, StyleSheet, Text, useWindowDimensions } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { Subject as WKSubject } from "../types/wanikani";
 import { fontStyles } from "../utils/fonts";
@@ -16,14 +16,13 @@ import { pickBestImage, useRemoteSvg } from "../utils/radicalSvg";
 import { useSettingsStore } from "../utils/store";
 import { normalizeReviewPromptTextColor } from "../utils/review-prompt-color";
 
-const { width } = Dimensions.get("window");
 const bundledFontIds = new Set(JITAI_BUNDLED_FONTS.map((font) => font.id));
 
 // Stable, memoized character renderer to avoid unmount/remount on parent re-renders
 const ReviewPromptCharacters = React.memo(
   function ReviewPromptCharacters({
     subject,
-    size = Math.min(width * 0.25, 120),
+    size,
     fontCycleIndex = 0,
     renderContent,
   }: {
@@ -32,6 +31,9 @@ const ReviewPromptCharacters = React.memo(
     fontCycleIndex?: number;
     renderContent?: (prompt: React.ReactNode, fontFamily?: string) => React.ReactNode;
   }) {
+    const { width } = useWindowDimensions();
+    const resolvedSize = size ?? Math.min(width * 0.25, 120);
+    const placeholderFontSize = Math.min(width * 0.09, 36);
     const { jitaiEnabled, jitaiSelectedFontIds, jitaiCycleAllFonts, reviewPromptTextColor } = useSettingsStore();
     const promptColor = normalizeReviewPromptTextColor(reviewPromptTextColor) || "#ffffff";
     const downloadedSelectionKey =
@@ -171,13 +173,13 @@ const ReviewPromptCharacters = React.memo(
         if (fontToUse === null) return null;
         return (
           <Text
-            key={`${subject.id}-${subject.data.characters}-${fontToUse}-${size}`}
+            key={`${subject.id}-${subject.data.characters}-${fontToUse}-${resolvedSize}-${Math.round(width)}`}
             // Android selectable TextView clips auto-fitted Japanese prompts (#54).
             selectable={Platform.OS !== "android"}
             style={[
               styles.characterText,
               fontStyles.japaneseText,
-              { color: promptColor, fontFamily: fontToUse, fontSize: size },
+              { color: promptColor, fontFamily: fontToUse, fontSize: resolvedSize },
             ]}
             numberOfLines={1}
             adjustsFontSizeToFit
@@ -189,7 +191,7 @@ const ReviewPromptCharacters = React.memo(
       }
 
       if (svgXml) {
-        return <SvgXml xml={svgXml} width={size} height={size} />;
+        return <SvgXml xml={svgXml} width={resolvedSize} height={resolvedSize} />;
       }
 
       if (svgUrl) {
@@ -198,7 +200,7 @@ const ReviewPromptCharacters = React.memo(
 
       return (
         <Text
-          style={[styles.placeholderText, { color: promptColor }]}
+          style={[styles.placeholderText, { color: promptColor, fontSize: placeholderFontSize }]}
           numberOfLines={1}
           adjustsFontSizeToFit
         >
@@ -222,7 +224,7 @@ export default ReviewPromptCharacters;
 
 const styles = StyleSheet.create({
   characterText: {
-    fontSize: Math.min(width * 0.25, 120),
+    fontSize: 96,
     color: "white",
     fontWeight: "400",
     textAlign: "center",
@@ -232,7 +234,7 @@ const styles = StyleSheet.create({
     textAlignVertical: "center",
   },
   placeholderText: {
-    fontSize: Math.min(width * 0.09, 36),
+    fontSize: 36,
     color: "white",
     fontWeight: "500",
     textAlign: "center",

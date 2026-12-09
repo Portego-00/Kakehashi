@@ -23,6 +23,7 @@ import { rateAppService } from "../../src/services/rateAppService";
 import { tipService } from "../../src/services/tipService";
 import { useAuthStore, useSettingsStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
+import { useCenteredSheetSafeArea } from "../../src/utils/safe-area";
 
 interface TipOption {
   id: string;
@@ -113,14 +114,27 @@ export default function TipDeveloperScreen() {
     normalizedEmail !== "kakehashi.app@gmail.com";
   const insets = useSafeAreaInsets();
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
-
-  // On Android, modals cover full screen so we need safe area padding
-  const topPadding = Platform.OS === "android" ? insets.top : 0;
   const [selectedTipId, setSelectedTipId] = useState("medium"); // Medium preselected
   const [isPurchasing, setIsPurchasing] = useState(false);
   const [isLoadingProducts, setIsLoadingProducts] = useState(true);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [stickyFooterHeight, setStickyFooterHeight] = useState(0);
+  const {
+    topInset: modalTopInset,
+    horizontalInsetLeft,
+    horizontalInsetRight,
+    onLayout: handleModalLayout,
+  } = useCenteredSheetSafeArea(insets);
+  // On Android and full-screen iOS presentations (e.g. deep-linked/replaced routes
+  // or Duo unfolded portrait), clear the top safe-area / Dynamic Island, while
+  // centered or top-offset iOS pageSheets already start below the system chrome.
+  const isCompactHeight = windowHeight < 740;
+  const topPadding =
+    Platform.OS === "android"
+      ? insets.top
+      : modalTopInset > 0
+        ? Math.max(0, modalTopInset - (isCompactHeight ? 0 : 12))
+        : 0;
 
   const {
     connected,
@@ -319,7 +333,6 @@ export default function TipDeveloperScreen() {
   };
 
   const selectedOption = TIP_OPTIONS.find((opt) => opt.id === selectedTipId);
-  const isCompactHeight = windowHeight < 740;
   const isCompactCardGrid = windowWidth <= 430 || windowHeight <= 760;
   const stickyFooterFallbackHeight = isCompactHeight ? 108 : 120;
   const stickyFooterSpacer =
@@ -343,8 +356,9 @@ export default function TipDeveloperScreen() {
   return (
     <View
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
+      onLayout={handleModalLayout}
     >
-      <StatusBar style="light" />
+      <StatusBar style={theme.isDark ? "light" : "dark"} />
 
       {/* Gradient Background */}
       <LinearGradient
@@ -358,8 +372,16 @@ export default function TipDeveloperScreen() {
 
       {/* Close Button - Absolute Positioned */}
       <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Close"
         onPress={() => router.back()}
-        style={[styles.closeButton, { top: (isCompactHeight ? 12 : 20) + topPadding }]}
+        style={[
+          styles.closeButton,
+          {
+            top: (isCompactHeight ? 12 : 20) + topPadding,
+            right: 20 + horizontalInsetRight,
+          },
+        ]}
         disabled={isPurchasing}
       >
         <Ionicons
@@ -376,10 +398,18 @@ export default function TipDeveloperScreen() {
           {
             paddingTop: (isCompactHeight ? 24 : 40) + topPadding,
             paddingBottom: isCompactHeight ? 6 : 10,
+            ...(horizontalInsetLeft > 0 || horizontalInsetRight > 0
+              ? {
+                  paddingLeft: 16 + horizontalInsetLeft,
+                  paddingRight: 56 + horizontalInsetRight,
+                }
+              : {}),
           },
         ]}
       >
         <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
           style={[
             styles.headerTitle,
             isCompactHeight && styles.headerTitleCompact,
@@ -405,6 +435,8 @@ export default function TipDeveloperScreen() {
               {
                 paddingBottom: stickyFooterSpacer + insets.bottom,
                 paddingTop: isCompactHeight ? 2 : 6,
+                paddingLeft: horizontalInsetLeft,
+                paddingRight: horizontalInsetRight,
               },
             ]}
             contentInsetAdjustmentBehavior="never"
@@ -751,6 +783,8 @@ export default function TipDeveloperScreen() {
             style={[
               styles.bottomContainer,
               {
+                paddingLeft: 20 + horizontalInsetLeft,
+                paddingRight: 20 + horizontalInsetRight,
                 paddingBottom: 10 + insets.bottom,
                 backgroundColor: theme.isDark
                   ? "rgba(18,18,30,0.92)"

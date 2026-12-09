@@ -20,6 +20,7 @@ import {
   ActivityIndicator,
   Dimensions,
   Image,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -34,6 +35,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { clampTooltipPosition, resolveFixedHeaderTopPadding, useOptionalSafeAreaInsets } from "@/src/utils/safe-area";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -331,6 +333,7 @@ export default function SongLyricsScreen() {
     setSongsLyricsLineTranslationsEnabled,
   } = useSettingsStore();
   const { fontScale } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
   const useLargeTextLayout = appTextSizeScale > 1 || fontScale > 1;
   const userLevel = userData?.level || 0;
   const {
@@ -1802,15 +1805,18 @@ export default function SongLyricsScreen() {
         const tooltipWidth = 280;
         const tooltipEstimatedHeight = 180;
 
-        let left = x + width / 2 - tooltipWidth / 2;
-        left = Math.max(16, Math.min(left, screenWidth - tooltipWidth - 16));
-
-        const spaceBelow = screenHeight - (adjustedY + height);
-        const spaceAbove = adjustedY;
-        const top =
-          spaceBelow >= tooltipEstimatedHeight || spaceBelow > spaceAbove
-            ? adjustedY + height + 8
-            : adjustedY - tooltipEstimatedHeight - 8;
+        const { left, top } = clampTooltipPosition({
+          anchorX: x + width / 2,
+          anchorY: adjustedY + height / 2,
+          tooltipWidth,
+          tooltipHeight: tooltipEstimatedHeight,
+          windowWidth: screenWidth,
+          windowHeight: screenHeight,
+          insets,
+          margin: 16,
+          anchorOffset: height / 2 + 8,
+          preferBelow: true,
+        });
 
         setTooltipPosition({ x: left, y: top, width });
         setSelectedItem(item);
@@ -1921,7 +1927,7 @@ export default function SongLyricsScreen() {
         openTooltipAtAnchor(pageX - 12, pageY - 12, 24, 24, "page");
       }
     },
-    [vocabularyMatches, kanjiMatches, tooltipOpacity],
+    [insets, vocabularyMatches, kanjiMatches, tooltipOpacity],
   );
 
   const handleCloseTooltip = useCallback(() => {
@@ -2920,6 +2926,9 @@ export default function SongLyricsScreen() {
           {
             backgroundColor: theme.cardBackground,
             borderBottomColor: theme.border,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -3036,7 +3045,12 @@ export default function SongLyricsScreen() {
       </View>
 
       {error ? (
-        <View style={styles.errorContainer}>
+        <View
+          style={[
+            styles.errorContainer,
+            { paddingLeft: 20 + insets.left, paddingRight: 20 + insets.right },
+          ]}
+        >
           <Ionicons name="alert-circle-outline" size={64} color={theme.error} />
           <Text style={[styles.errorText, { color: theme.error }]}>
             {error}
@@ -3055,6 +3069,8 @@ export default function SongLyricsScreen() {
           style={styles.content}
           contentContainerStyle={{
             paddingBottom: 120,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
           }}
           showsVerticalScrollIndicator={false}
           onScrollBeginDrag={handleScrollBeginDrag}
@@ -3495,7 +3511,19 @@ export default function SongLyricsScreen() {
         animationType="slide"
         onRequestClose={() => setShowOverrideModal(false)}
       >
-        <View style={styles.overrideModalOverlay}>
+        <KeyboardAvoidingView
+          behavior="padding"
+          enabled={Platform.OS === "ios"}
+          style={[
+            styles.overrideModalOverlay,
+            {
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+              paddingTop: Math.max(16, insets.top + 8),
+              paddingBottom: Math.max(16, insets.bottom + 8),
+            },
+          ]}
+        >
           <View
             style={[
               styles.overrideModalContent,
@@ -4203,7 +4231,7 @@ export default function SongLyricsScreen() {
               )}
             </ScrollView>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Tutorial Coach Marks */}

@@ -12,6 +12,7 @@ import {
   ViewStyle,
 } from "react-native";
 import { useTheme } from "../utils/theme";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
 import { GlassButton } from "./GlassButton";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -59,6 +60,7 @@ export default function SubjectListStudyMenu({
   onKanjiWriting,
 }: SubjectListStudyMenuProps) {
   const { theme } = useTheme();
+  const fallbackInsets = useOptionalSafeAreaInsets();
   const [isFallbackMenuVisible, setIsFallbackMenuVisible] = useState(false);
   const actions = useMemo<StudyMenuAction[]>(
     () => [
@@ -232,7 +234,17 @@ export default function SubjectListStudyMenu({
         animationType="fade"
         onRequestClose={() => setIsFallbackMenuVisible(false)}
       >
-        <View style={styles.overlay}>
+        <View
+          style={[
+            styles.overlay,
+            {
+              paddingLeft: 20 + fallbackInsets.left,
+              paddingRight: 20 + fallbackInsets.right,
+              paddingTop: Math.max(20, fallbackInsets.top + 8),
+              paddingBottom: Math.max(20, fallbackInsets.bottom + 8),
+            },
+          ]}
+        >
           <View
             style={[
               styles.card,

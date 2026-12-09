@@ -1,9 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { getAllSubjects } from "../../utils/cache";
 import { fontStyles } from "../../utils/fonts";
 import { getAssignmentsFromPermanentStorage } from "../../utils/permanentStorage";
+import { useOptionalSafeAreaInsets } from "../../utils/safe-area";
 import { withAlpha } from "../../utils/subjectColors";
 import { useTheme } from "../../utils/theme";
 import {
@@ -81,6 +82,7 @@ export function JlptResults({
   onReturn: () => void;
 }) {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const [openReviewId, setOpenReviewId] = useState<string | null>(null);
   const [wkInsight, setWkInsight] = useState<WaniKaniInsight | null>(null);
   const result = useMemo(
@@ -167,7 +169,15 @@ export function JlptResults({
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.content}
+      contentContainerStyle={[
+        styles.content,
+        {
+          paddingLeft: 18 + insets.left,
+          paddingRight: 18 + insets.right,
+          paddingBottom:
+            Platform.OS === "ios" ? 24 : Math.max(40, insets.bottom + 24),
+        },
+      ]}
       testID="jlpt-results"
     >
       <Pressable

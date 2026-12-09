@@ -75,7 +75,11 @@ export default function Login() {
     height: screenHeight,
     fontScale,
   } = useWindowDimensions();
-  const isTablet = screenWidth > 768;
+  const safeWidth = Math.max(
+    240,
+    screenWidth - safeAreaInsets.left - safeAreaInsets.right,
+  );
+  const isTablet = safeWidth > 768;
   const isIOS = Platform.OS === "ios";
   const usesLargeText = appTextSizeScale > 1 || fontScale > 1;
 
@@ -349,6 +353,8 @@ export default function Login() {
             {
               paddingTop: Math.max(safeAreaInsets.top, 20),
               paddingBottom: Math.max(safeAreaInsets.bottom, 20),
+              paddingLeft: 20 + safeAreaInsets.left,
+              paddingRight: 20 + safeAreaInsets.right,
             },
           ]}
           contentInsetAdjustmentBehavior="never"
@@ -364,7 +370,7 @@ export default function Login() {
               style={[
                 styles.loginImage,
                 {
-                  width: isTablet ? screenWidth * 0.6 : screenWidth * 0.8,
+                  width: isTablet ? safeWidth * 0.6 : safeWidth * 0.8,
                   height: isTablet ? 160 : 120,
                 },
               ]}

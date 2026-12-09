@@ -4,21 +4,22 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  KeyboardAvoidingView,
   ActivityIndicator,
   Animated,
   Alert,
-  Dimensions,
   Easing,
   Keyboard,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useOptionalSafeAreaInsets } from "@/src/utils/safe-area";
 import KanaInput, {
   type KanaInputHandle,
 } from "../../src/components/TextToKanaInput";
@@ -416,13 +417,21 @@ function WordleBoard({
   revealedTileCount,
   tileFlipAnimations,
 }: WordleBoardProps) {
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
   const cellSize = useMemo(() => {
-    const horizontalPadding = 36;
+    const horizontalPadding = 36 + insets.left + insets.right;
     const gaps = (wordLength - 1) * 8;
-    const screenWidth = Dimensions.get("window").width - horizontalPadding - gaps;
-    const candidateSize = Math.floor(screenWidth / Math.max(wordLength, 1));
-    return Math.max(42, Math.min(64, candidateSize));
-  }, [wordLength]);
+    const availableWidth = Math.max(160, windowWidth - horizontalPadding - gaps);
+    const widthCandidate = Math.floor(availableWidth / Math.max(wordLength, 1));
+    // On short compact/split-screen viewports (<=700pt), cap the grid
+    // to ~42% of safe height (180pt floor) minus 8pt row gaps so header + keyboard stay visible,
+    // clamping each tile between 36pt (min legibility/tap) and 64pt (desktop/tablet max).
+    const maxByHeight = windowHeight <= 700
+      ? Math.floor(Math.max(180, (windowHeight - insets.top - insets.bottom) * 0.42) / Math.max(maxAttempts, 1)) - 8
+      : 64;
+    return Math.max(36, Math.min(64, widthCandidate, Math.max(36, maxByHeight)));
+  }, [wordLength, maxAttempts, windowWidth, windowHeight, insets.left, insets.right, insets.top, insets.bottom]);
 
   const currentChars = useMemo(
     () => Array.from(normalizeWord(currentInput)).slice(0, wordLength),

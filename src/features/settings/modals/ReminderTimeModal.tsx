@@ -19,8 +19,7 @@ export function ReminderTimeModal() {
     setReminderHourDraft,
     setReminderMinuteDraft,
     setShowReminderTimeModal,
-    sheetBottomPadding,
-    sheetHorizontalPadding,
+    sheetOverlayInsetsStyle,
     showReminderTimeModal,
     theme,
   } = useSettingsControllerContext();
@@ -39,10 +38,7 @@ export function ReminderTimeModal() {
           <View
             style={[
               styles.voicePickerModalOverlay,
-              {
-                paddingHorizontal: sheetHorizontalPadding,
-                paddingBottom: sheetBottomPadding,
-              },
+              sheetOverlayInsetsStyle,
             ]}
           >
             <TouchableWithoutFeedback>

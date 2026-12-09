@@ -3,7 +3,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Animated,
   Easing,
-  type LayoutChangeEvent,
   ScrollView,
   type StyleProp,
   StyleSheet,
@@ -14,6 +13,10 @@ import {
   View,
 } from "react-native";
 import type { SrsLevel } from "../types/wanikani";
+import {
+  useOptionalSafeAreaInsets,
+  useSafeViewportMeasuredWidth,
+} from "../utils/safe-area";
 import { useSubjectColors, withAlpha } from "../utils/subjectColors";
 import {
   ACTIVE_SRS_STAGES,
@@ -131,7 +134,9 @@ export default function SrsBreakdown({
   const { theme } = useTheme();
   const subjectColors = useSubjectColors();
   const appTextSizeScale = useSettingsStore((state) => state.appTextSizeScale);
-  const { fontScale } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
+  const safeViewportWidth = Math.max(0, windowWidth - insets.left - insets.right);
   const sharedWidgetSrsBreakdownGroupStages = useSettingsStore(
     (state) => state.widgetSrsBreakdownGroupStages,
   );
@@ -163,7 +168,8 @@ export default function SrsBreakdown({
         ? setDetailsWidgetSrsBreakdownGroupStages
         : setSharedWidgetSrsBreakdownGroupStages;
   const [showDetails, setShowDetails] = useState(false);
-  const [cardWidth, setCardWidth] = useState(0);
+  const { width: cardWidth, onLayout: handleCardLayout } =
+    useSafeViewportMeasuredWidth(safeViewportWidth);
   const nativeFontScale = Math.max(1, fontScale || 1);
   const effectiveTextScale =
     Math.max(1, appTextSizeScale || 1) * nativeFontScale;
@@ -306,13 +312,6 @@ export default function SrsBreakdown({
 
   const canPressStages = Boolean(onStagePress || onLevelPress);
   const useCompactDetailsLabels = cardWidth > 0 && cardWidth < 360;
-
-  const handleCardLayout = (event: LayoutChangeEvent) => {
-    const nextWidth = event.nativeEvent.layout.width;
-    if (Math.abs(nextWidth - cardWidth) > 1) {
-      setCardWidth(nextWidth);
-    }
-  };
 
   const handlePressStage = (stage: SrsStageBreakdown) => {
     const groupedRangeStage =

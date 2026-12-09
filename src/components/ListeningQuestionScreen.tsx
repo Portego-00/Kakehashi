@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import Slider from "@react-native-community/slider";
 import { Audio, type AudioSound, type AVPlaybackStatus } from "@/src/utils/expoAvCompat";
 import { useIsFocused } from "expo-router/react-navigation";
+import { StatusBar } from "expo-status-bar";
 import * as Haptics from "@/src/utils/haptics";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -20,6 +21,14 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  resolveDetailsBodyHorizontalInsets,
+  resolveInlineTopRightStatusHeaderPadding,
+  useOptionalSafeAreaInsets,
+  useSafeViewportMeasuredWidth,
+} from "../utils/safe-area";
+import { getIosDuoPosture } from "../utils/foldable-posture";
+import { useSystemOcclusion } from "../utils/system-occlusion";
 import AudioSessionManager from "../modules/AudioSessionManager";
 import type { ListeningQuestion, ListeningSolutionMode } from "../types/listening";
 import {
@@ -29,6 +38,7 @@ import {
 import { fontStyles } from "../utils/fonts";
 import useBluetoothAudioKeepAlive from "../hooks/useBluetoothAudioKeepAlive";
 import { useSubjectColors } from "../utils/subjectColors";
+import { useTheme } from "../utils/theme";
 import { useSettingsStore } from "../utils/store";
 import KanaInput from "./TextToKanaInput";
 import MultipleChoiceKeyboard from "./multiple-choice-keyboard";
@@ -88,13 +98,35 @@ export default function ListeningQuestionScreen({
   studyMaterials,
 }: ListeningQuestionScreenProps) {
   const { width, height } = useWindowDimensions();
-  const styles = useMemo(() => createStyles(width, height), [width, height]);
-  const [choicesGridWidth, setChoicesGridWidth] = useState(0);
-  const choiceButtonWidth = Math.max(0, ((choicesGridWidth || width - 32) - 12) / 2);
-  const handleChoicesGridLayout = (event: LayoutChangeEvent) => {
-    const nextWidth = event.nativeEvent.layout.width;
-    if (nextWidth > 0) setChoicesGridWidth(nextWidth);
-  };
+  const insets = useOptionalSafeAreaInsets();
+  const { theme } = useTheme();
+  const systemOcclusion = useSystemOcclusion(insets, width, height);
+  const bodyHorizontalInsets = resolveDetailsBodyHorizontalInsets(
+    insets,
+    width,
+    height,
+    systemOcclusion,
+  );
+  const safeViewportWidth = Math.max(
+    240,
+    width - bodyHorizontalInsets.left - bodyHorizontalInsets.right,
+  );
+  const duoPosture = getIosDuoPosture(insets, width, height, systemOcclusion);
+  const isDuoCoverPortraitSideRail = duoPosture.isCoverPortraitSideRail;
+  const hasTopRightRailToProtect =
+    duoPosture.isTopRightRailPosture && bodyHorizontalInsets.right === 0;
+  const hasExpandedTopRightLiveActivity =
+    hasTopRightRailToProtect && systemOcclusion.topRightRailOcclusionBottom > 180;
+  const isCompactVerticalListening = height <= 720;
+  const styles = useMemo(() => createStyles(safeViewportWidth, height), [safeViewportWidth, height]);
+  const {
+    width: choicesGridWidth,
+    onLayout: handleChoicesGridLayout,
+  } = useSafeViewportMeasuredWidth(safeViewportWidth);
+  const choiceButtonWidth = Math.max(
+    0,
+    ((choicesGridWidth || safeViewportWidth - 32) - 12) / 2,
+  );
   const subjectColors = useSubjectColors();
   const isFocused = useIsFocused();
   const { showContextSentenceSpeedControl } = useSettingsStore();
@@ -637,9 +669,10 @@ export default function ListeningQuestionScreen({
   return (
     <SafeAreaView
       style={[styles.container, { backgroundColor: subjectColors.vocabulary }]}
-      edges={["left", "right", "bottom"]}
+      edges={["bottom"]}
       onLayout={handleScreenLayout}
     >
+      <StatusBar style={theme.statusBarStyle} />
       {/* Feedback Overlay */}
       {answerFeedback && (
         <Animated.View
@@ -656,14 +689,35 @@ export default function ListeningQuestionScreen({
       )}
 
       {/* Stats Header */}
-      <View
-        style={[
-          styles.statsHeader,
-          {
-            paddingTop: 60,
-          },
-        ]}
-      >
+      {(() => {
+        const headerPadding = resolveInlineTopRightStatusHeaderPadding(
+          insets,
+          width,
+          60,
+          16,
+          16,
+          systemOcclusion.topRightHeaderOcclusionWidth,
+        );
+        // On Duo Unfolded Portrait inline header, extend header bottom strictly past
+        // insets.top (82pt) so the full-width progress bar clears the top-right status cluster
+        // (backButton is 40pt tall: 24pt icon + 8pt vertical padding on each side).
+        const inlineHeaderBottomPadding = duoPosture.isUnfoldedPortraitInlineHeader
+          ? Math.max(10, Math.max(insets.top + 4, headerPadding.paddingTop + 54) - headerPadding.paddingTop - 40)
+          : undefined;
+        return (
+          <View
+            style={[
+              styles.statsHeader,
+              {
+                paddingTop: headerPadding.paddingTop,
+                paddingLeft: 16 + insets.left,
+                paddingRight: headerPadding.paddingRight,
+                ...(inlineHeaderBottomPadding !== undefined
+                  ? { paddingBottom: inlineHeaderBottomPadding }
+                  : null),
+              },
+            ]}
+          >
         <TouchableOpacity style={styles.backButton} onPress={onExit}>
           <Ionicons name="arrow-back" size={24} color="white" />
         </TouchableOpacity>
@@ -691,20 +745,42 @@ export default function ListeningQuestionScreen({
             )}
           </View>
         </View>
-      </View>
+          </View>
+        );
+      })()}
 
       {/* Progress Bar */}
-      <View style={styles.progressBarContainer}>
+      <View
+        style={[
+          styles.progressBarContainer,
+          isDuoCoverPortraitSideRail && {
+            marginTop: 8,
+          },
+          hasTopRightRailToProtect && {
+            width: "auto",
+            marginRight: insets.right,
+          },
+        ]}
+      >
         <Animated.View
           style={[styles.progressBar, { width: progressPercentage }]}
         />
       </View>
 
       {/* Content - scrollable for long media/sentences */}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
       <ScrollView
         style={styles.scrollContent}
         contentContainerStyle={[
           styles.scrollContentContainer,
+          isCompactVerticalListening && { paddingTop: 14, paddingBottom: 8 },
+          {
+            paddingLeft: 16 + bodyHorizontalInsets.left,
+            paddingRight: 16 + bodyHorizontalInsets.right,
+          },
           Platform.OS === "android" &&
             isKanjiWritingPhase &&
             androidKeyboardLift > 0 && {
@@ -713,13 +789,26 @@ export default function ListeningQuestionScreen({
         ]}
         keyboardShouldPersistTaps="always"
         keyboardDismissMode="none"
-        automaticallyAdjustKeyboardInsets={isKanjiWritingPhase}
+        automaticallyAdjustKeyboardInsets={false}
         showsVerticalScrollIndicator={false}
       >
         {(question.example.imageUrl || question.example.audio) && (
           <View testID="listening-media" style={[
             styles.imageContainer,
+            isCompactVerticalListening && {
+              marginBottom: 8,
+            },
+            hasTopRightRailToProtect && {
+              width: "auto",
+              marginRight: insets.right,
+            },
             !question.example.imageUrl && styles.audioOnlyContainer,
+            isDuoCoverPortraitSideRail &&
+              !question.example.imageUrl && {
+                height: 84,
+                justifyContent: "center",
+                marginBottom: 10,
+              },
           ]}>
             {question.example.imageUrl ? (
               <ImmersionKitSceneImage
@@ -772,7 +861,24 @@ export default function ListeningQuestionScreen({
               </TouchableOpacity>
             )}
 
-            <View style={styles.audioControlsOverlay}>
+            <View
+              style={[
+                styles.audioControlsOverlay,
+                !question.example.imageUrl && {
+                  top: 0,
+                },
+                isDuoCoverPortraitSideRail && !question.example.imageUrl && {
+                  top: 20,
+                  left: 0,
+                  right: 0,
+                  justifyContent: "center",
+                },
+                isDuoCoverPortraitSideRail && Boolean(question.example.imageUrl) && {
+                  top: 8,
+                  right: 8,
+                },
+              ]}
+            >
               {shouldShowAudioSpeedControl && isSpeedControlExpanded && (
                 <View style={styles.audioSpeedInlineControl}>
                   <Slider
@@ -841,7 +947,13 @@ export default function ListeningQuestionScreen({
 
         {audioFailed ? <Text accessibilityLiveRegion="polite" style={styles.audioError}>Could not play the clip. Tap Play to retry.</Text> : null}
 
-        <View style={styles.sentenceCard}>
+        <View
+          style={[
+            styles.sentenceCard,
+            isCompactVerticalListening && { padding: 12, marginBottom: 10 },
+            hasTopRightRailToProtect && { marginRight: insets.right },
+          ]}
+        >
           {renderSentence()}
         </View>
 
@@ -849,22 +961,34 @@ export default function ListeningQuestionScreen({
 
       {/* Bottom question area (hidden in kanji writing mode) */}
       {!isKanjiWritingPhase && (
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          keyboardVerticalOffset={Platform.OS === "ios" ? 10 : 0}
+        <View
           style={[
             styles.questionWrapper,
+            isCompactVerticalListening && { paddingBottom: 10 },
             Platform.OS === "android" &&
               questionPhase === "meaning" &&
               androidKeyboardLift > 0 && {
                 paddingBottom: 16 + androidKeyboardLift,
               },
+            {
+              paddingLeft: 16 + bodyHorizontalInsets.left,
+              paddingRight:
+                16 +
+                (questionPhase === "meaning" && hasExpandedTopRightLiveActivity
+                  ? Math.max(bodyHorizontalInsets.right, insets.right)
+                  : bodyHorizontalInsets.right),
+            },
           ]}
         >
           {questionPhase === "kanji" ? (
             /* Vocabulary Multiple Choice Phase */
             <View style={styles.questionSection}>
-              <View style={styles.questionPromptContainer}>
+              <View
+                style={[
+                  styles.questionPromptContainer,
+                  isCompactVerticalListening && { marginBottom: 10 },
+                ]}
+              >
                 <Ionicons name="ear" size={24} color="white" />
                 <Text style={styles.questionPrompt}>
                   Which word did you hear?
@@ -872,7 +996,10 @@ export default function ListeningQuestionScreen({
               </View>
 
               <MultipleChoiceKeyboard
-                style={styles.choicesGrid}
+                style={[
+                  styles.choicesGrid,
+                  isCompactVerticalListening && { marginBottom: 10 },
+                ]}
                 onLayout={handleChoicesGridLayout}
                 questionKey={`${question.id}:${questionPhase}`}
                 enabled={isFocused && !answerFeedback}
@@ -885,6 +1012,7 @@ export default function ListeningQuestionScreen({
                     key={index}
                     style={[
                       styles.choiceButton,
+                      isCompactVerticalListening && { paddingVertical: 12 },
                       { width: choiceButtonWidth },
                       selectedChoiceIndex === index && styles.choiceSelected,
                     ]}
@@ -908,6 +1036,7 @@ export default function ListeningQuestionScreen({
               <TouchableOpacity
                 style={[
                   styles.submitButton,
+                  isCompactVerticalListening && { paddingVertical: 12 },
                   !canSubmitVocabAnswer && styles.submitButtonDisabled,
                 ]}
                 onPress={handleKanjiSubmit}
@@ -969,8 +1098,9 @@ export default function ListeningQuestionScreen({
               </View>
             </View>
           )}
-        </KeyboardAvoidingView>
+        </View>
       )}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -1026,7 +1156,7 @@ const createStyles = (width: number, height: number) => StyleSheet.create({
   },
   scrollContentContainer: {
     paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingTop: 24,
     paddingBottom: 16,
   },
   questionWrapper: {
@@ -1045,8 +1175,9 @@ const createStyles = (width: number, height: number) => StyleSheet.create({
     borderColor: "rgba(255, 255, 255, 0.6)",
   },
   audioOnlyContainer: {
-    height: 42,
+    height: 48,
     borderWidth: 0,
+    justifyContent: "center",
   },
   sceneUnavailable: {
     margin: "auto",
@@ -1081,8 +1212,8 @@ const createStyles = (width: number, height: number) => StyleSheet.create({
   },
   audioControlsOverlay: {
     position: "absolute",
-    top: -12,
-    right: -6,
+    top: -10,
+    right: -4,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
@@ -1310,8 +1441,8 @@ const createStyles = (width: number, height: number) => StyleSheet.create({
   },
   previousItemContainer: {
     position: "absolute",
-    top: -8,
-    left: -8,
+    top: -6,
+    left: -2,
     paddingVertical: 6,
     paddingHorizontal: 10,
     borderRadius: 8,
@@ -1334,8 +1465,8 @@ const createStyles = (width: number, height: number) => StyleSheet.create({
   },
   previousItemIconContainer: {
     position: "absolute",
-    top: -10,
-    right: -10,
+    top: -8,
+    right: -8,
     width: 20,
     height: 20,
     borderRadius: 10,

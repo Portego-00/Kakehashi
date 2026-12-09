@@ -762,6 +762,8 @@ export default function AnimeTranscriptDevScreen() {
           styles.header,
           {
             paddingTop: headerPaddingTop,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
             backgroundColor: theme.headerBackground,
           },
         ]}
@@ -781,7 +783,11 @@ export default function AnimeTranscriptDevScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: Math.max(insets.bottom + 110, 140) },
+          {
+            paddingLeft: 14 + insets.left,
+            paddingRight: 14 + insets.right,
+            paddingBottom: Math.max(insets.bottom + 110, 140),
+          },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -927,6 +933,8 @@ export default function AnimeTranscriptDevScreen() {
         style={[
           styles.stickyFooter,
           {
+            paddingLeft: 14 + insets.left,
+            paddingRight: 14 + insets.right,
             paddingBottom: Math.max(insets.bottom, 10),
             borderTopColor: theme.border,
             backgroundColor: theme.cardBackground,
