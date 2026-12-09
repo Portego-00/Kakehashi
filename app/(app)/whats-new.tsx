@@ -23,6 +23,10 @@ import {
   type PatchNoteChange,
 } from "../../src/data/patchNotes";
 import { useSettingsStore } from "../../src/utils/store";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useTheme } from "../../src/utils/theme";
 
 // Enable LayoutAnimation on Android
@@ -223,6 +227,7 @@ const UpdateSection = ({
 
 export default function WhatsNewScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const { setLastSeenPatchNotesVersion } = useSettingsStore();
   const appVersionLabel = getAppVersionLabel();
   const otaVersionLabel = getOTAVersionLabel();
@@ -284,7 +289,11 @@ export default function WhatsNewScreen() {
       <TouchableOpacity
         style={[
           styles.floatingBackButton,
-          { backgroundColor: theme.cardBackground },
+          {
+            backgroundColor: theme.cardBackground,
+            top: resolveFixedHeaderTopPadding(insets.top, 60, 16),
+            left: 16 + insets.left,
+          },
         ]}
         onPress={() => router.back()}
       >
@@ -295,7 +304,14 @@ export default function WhatsNewScreen() {
       <ScrollView
         ref={scrollViewRef}
         style={styles.content}
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={[
+          styles.contentContainer,
+          {
+            paddingTop: resolveFixedHeaderTopPadding(insets.top, 60, 16),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {/* Hero section */}

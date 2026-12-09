@@ -56,6 +56,11 @@ import {
   VocabularyMatch,
 } from "../../src/utils/textHighlighting";
 import { withAlpha } from "../../src/utils/subjectColors";
+import {
+  clampTooltipPosition,
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useTheme } from "../../src/utils/theme";
 import { useAuthStore } from "../../src/utils/store";
 import {
@@ -98,6 +103,7 @@ function buildGrammarTooltipItem(token: JpdbParsedTokenAnnotation): VocabularyMa
 
 export default function TranslatorScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const router = useRouter();
   const { userData } = useAuthStore();
   const userLevel = userData?.level || 0;
@@ -751,15 +757,18 @@ export default function TranslatorScreen() {
         const tooltipWidth = 280;
         const tooltipEstimatedHeight = 180;
 
-        let left = x + width / 2 - tooltipWidth / 2;
-        left = Math.max(16, Math.min(left, screenWidth - tooltipWidth - 16));
-
-        const spaceBelow = screenHeight - (adjustedY + height);
-        const spaceAbove = adjustedY;
-        const top =
-          spaceBelow >= tooltipEstimatedHeight || spaceBelow > spaceAbove
-            ? adjustedY + height + 8
-            : adjustedY - tooltipEstimatedHeight - 8;
+        const { left, top } = clampTooltipPosition({
+          anchorX: x + width / 2,
+          anchorY: adjustedY + height / 2,
+          tooltipWidth,
+          tooltipHeight: tooltipEstimatedHeight,
+          windowWidth: screenWidth,
+          windowHeight: screenHeight,
+          insets,
+          margin: 16,
+          anchorOffset: height / 2 + 8,
+          preferBelow: true,
+        });
 
         setTooltipPosition({ x: left, y: top, width });
         setSelectedItem(item);
@@ -863,7 +872,7 @@ export default function TranslatorScreen() {
         openTooltipAtAnchor(pageX - 12, pageY - 12, 24, 24, "page");
       }
     },
-    [kanjiMatches, tooltipOpacity, vocabularyMatches]
+    [insets, kanjiMatches, tooltipOpacity, vocabularyMatches]
   );
 
   const handleCloseTooltip = useCallback(() => {
@@ -1204,7 +1213,17 @@ export default function TranslatorScreen() {
     <TouchableWithoutFeedback onPress={Keyboard.dismiss} accessible={false}>
       <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
         {/* Header */}
-        <View style={[styles.header, { backgroundColor: theme.backgroundColor }]}>
+        <View
+          style={[
+            styles.header,
+            {
+              backgroundColor: theme.backgroundColor,
+              paddingTop: resolveFixedHeaderTopPadding(insets.top, 60, 16),
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+            },
+          ]}
+        >
           <TouchableOpacity
             onPress={handleClose}
             style={styles.backButton}
@@ -1225,7 +1244,12 @@ export default function TranslatorScreen() {
         </View>
 
         {/* Language Selector */}
-        <View style={styles.languageSelector}>
+        <View
+          style={[
+            styles.languageSelector,
+            { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+          ]}
+        >
           <TouchableOpacity
             style={[styles.languageButton, { backgroundColor: theme.cardBackground }]}
             activeOpacity={0.7}
@@ -1326,7 +1350,12 @@ export default function TranslatorScreen() {
         ) : null}
 
         {/* Main Content */}
-        <View style={styles.cardsContainer}>
+        <View
+          style={[
+            styles.cardsContainer,
+            { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+          ]}
+        >
           {/* Source Card (Input) */}
           <Animated.View style={[styles.cardWrapper, sourceCardAnimatedStyle]}>
             {/* Fullscreen button - outside card for proper touch handling */}
@@ -1563,7 +1592,16 @@ export default function TranslatorScreen() {
         )}
 
         {/* Translate Button */}
-        <View style={[styles.translateButtonContainer, { backgroundColor: theme.backgroundColor }]}>
+        <View
+          style={[
+            styles.translateButtonContainer,
+            {
+              backgroundColor: theme.backgroundColor,
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+            },
+          ]}
+        >
           <TouchableOpacity
             style={[
               styles.translateButton,

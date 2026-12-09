@@ -9,6 +9,10 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useTheme } from "../../src/utils/theme";
 import {
   getTextHistory,
@@ -21,6 +25,7 @@ import { useSubjectColors } from "../../src/utils/subjectColors";
 
 export default function TextHistoryScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const subjectColors = useSubjectColors();
   const router = useRouter();
   const [history, setHistory] = useState<TextHistoryItem[]>([]);
@@ -85,7 +90,16 @@ export default function TextHistoryScreen() {
       <View
         style={[styles.container, { backgroundColor: theme.backgroundColor }]}
       >
-        <View style={styles.header}>
+        <View
+          style={[
+            styles.header,
+            {
+              paddingTop: resolveFixedHeaderTopPadding(insets.top),
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+            },
+          ]}
+        >
           <TouchableOpacity onPress={handleBack} style={styles.backButton}>
             <Ionicons name="arrow-back" size={24} color={theme.textColor} />
           </TouchableOpacity>
@@ -108,7 +122,16 @@ export default function TextHistoryScreen() {
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
     >
       {/* Header */}
-      <View style={styles.header}>
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={theme.textColor} />
         </TouchableOpacity>
@@ -131,7 +154,16 @@ export default function TextHistoryScreen() {
 
       {/* Content */}
       {history.length === 0 ? (
-        <View style={styles.emptyContainer}>
+        <View
+          style={[
+            styles.emptyContainer,
+            {
+              paddingLeft: 32 + insets.left,
+              paddingRight: 32 + insets.right,
+              paddingBottom: insets.bottom,
+            },
+          ]}
+        >
           <Ionicons
             name="document-text-outline"
             size={64}
@@ -269,7 +301,14 @@ export default function TextHistoryScreen() {
           )}
           showsVerticalScrollIndicator={false}
           style={styles.historyList}
-          contentContainerStyle={styles.historyListContent}
+          contentContainerStyle={[
+            styles.historyListContent,
+            {
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+              paddingBottom: Math.max(16, insets.bottom + 16),
+            },
+          ]}
         />
       )}
     </View>

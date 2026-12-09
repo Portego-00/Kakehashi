@@ -6,10 +6,13 @@ import {
   ActivityIndicator,
   FlatList,
   Keyboard,
+  KeyboardAvoidingView,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,6 +27,7 @@ export default function YouTubeSearchScreen() {
   const { theme } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const textInputRef = useRef<TextInputInstance>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -100,7 +104,12 @@ export default function YouTubeSearchScreen() {
   const renderEmptyState = () => {
     if (isLoading) {
       return (
-        <View style={styles.centerContainer}>
+        <View
+          style={[
+            styles.centerContainer,
+            { paddingLeft: 32 + insets.left, paddingRight: 32 + insets.right },
+          ]}
+        >
           <ActivityIndicator size="large" color={theme.primary} />
           <Text style={[styles.statusText, { color: theme.textSecondary }]}>
             Searching...
@@ -111,7 +120,12 @@ export default function YouTubeSearchScreen() {
 
     if (error) {
       return (
-        <View style={styles.centerContainer}>
+        <View
+          style={[
+            styles.centerContainer,
+            { paddingLeft: 32 + insets.left, paddingRight: 32 + insets.right },
+          ]}
+        >
           <Ionicons name="alert-circle-outline" size={48} color={theme.error} />
           <Text style={[styles.errorText, { color: theme.error }]}>{error}</Text>
           <TouchableOpacity
@@ -126,7 +140,12 @@ export default function YouTubeSearchScreen() {
 
     if (hasSearched && results.length === 0) {
       return (
-        <View style={styles.centerContainer}>
+        <View
+          style={[
+            styles.centerContainer,
+            { paddingLeft: 32 + insets.left, paddingRight: 32 + insets.right },
+          ]}
+        >
           <Ionicons name="videocam-off-outline" size={48} color={theme.textLight} />
           <Text style={[styles.statusText, { color: theme.textSecondary }]}>
             No videos found
@@ -139,7 +158,12 @@ export default function YouTubeSearchScreen() {
     }
 
     return (
-      <View style={styles.centerContainer}>
+      <View
+        style={[
+          styles.centerContainer,
+          { paddingLeft: 32 + insets.left, paddingRight: 32 + insets.right },
+        ]}
+      >
         <Ionicons name="logo-youtube" size={64} color="#FF0000" />
         <Text style={[styles.welcomeText, { color: theme.textColor }]}>
           Secret YouTube
@@ -162,7 +186,16 @@ export default function YouTubeSearchScreen() {
       ]}
     >
       {/* Header */}
-      <View style={styles.header}>
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: insets.top === 0 ? 16 : 12,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <TouchableOpacity
           style={[styles.backButton, { backgroundColor: theme.cardBackground }]}
           onPress={handleBack}
@@ -219,19 +252,31 @@ export default function YouTubeSearchScreen() {
       </View>
 
       {/* Content */}
-      {results.length > 0 ? (
-        <FlatList
-          data={results}
-          renderItem={renderVideo}
-          keyExtractor={(item) => item.videoId}
-          contentContainerStyle={styles.listContent}
-          keyboardShouldPersistTaps="handled"
-          onScrollBeginDrag={handleScrollBeginDrag}
-          showsVerticalScrollIndicator={false}
-        />
-      ) : (
-        renderEmptyState()
-      )}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        enabled={windowHeight <= 700 || windowWidth >= 600}
+      >
+        {results.length > 0 ? (
+          <FlatList
+            data={results}
+            renderItem={renderVideo}
+            keyExtractor={(item) => item.videoId}
+            contentContainerStyle={[
+              styles.listContent,
+              {
+                paddingLeft: 16 + insets.left,
+                paddingRight: 16 + insets.right,
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            onScrollBeginDrag={handleScrollBeginDrag}
+            showsVerticalScrollIndicator={false}
+          />
+        ) : (
+          renderEmptyState()
+        )}
+      </KeyboardAvoidingView>
     </View>
   );
 }

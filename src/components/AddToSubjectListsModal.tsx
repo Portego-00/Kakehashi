@@ -2,7 +2,9 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +13,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
 import { useTheme } from "../utils/theme";
 import {
   addSubjectsToLists,
@@ -44,6 +47,7 @@ export default function AddToSubjectListsModal({
   onSaved,
 }: AddToSubjectListsModalProps) {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const [lists, setLists] = useState<SubjectList[]>([]);
   const [selectedListIds, setSelectedListIds] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(false);
@@ -216,7 +220,11 @@ export default function AddToSubjectListsModal({
       animationType="slide"
       onRequestClose={onClose}
     >
-      <View style={styles.overlay}>
+      <KeyboardAvoidingView
+        behavior="padding"
+        enabled={Platform.OS === "ios"}
+        style={styles.overlay}
+      >
         <Pressable
           accessibilityLabel="Close add to lists modal"
           accessibilityRole="button"
@@ -226,7 +234,13 @@ export default function AddToSubjectListsModal({
         <View
           style={[
             styles.container,
-            { backgroundColor: theme.cardBackground, borderColor: theme.border },
+            {
+              backgroundColor: theme.cardBackground,
+              borderColor: theme.border,
+              paddingLeft: 18 + insets.left,
+              paddingRight: 18 + insets.right,
+              paddingBottom: Math.max(24, insets.bottom + 16),
+            },
           ]}
         >
           <View style={styles.header}>
@@ -372,7 +386,7 @@ export default function AddToSubjectListsModal({
             </TouchableOpacity>
           </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

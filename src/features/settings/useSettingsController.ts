@@ -381,7 +381,23 @@ export function useSettingsController() {
   const isRunningOnMacFromIOS = isIOSOnMac();
   const insets = useSafeAreaInsets();
   const sheetHorizontalPadding = 12;
-  const sheetBottomPadding = 12;
+  const sheetBottomPadding =
+    Platform.OS === "ios" ? Math.max(12, insets.bottom + 12) : 12;
+  const sheetOverlayInsetsStyle = useMemo(
+    () =>
+      Platform.OS === "ios"
+        ? {
+            paddingLeft: sheetHorizontalPadding + insets.left,
+            paddingRight: sheetHorizontalPadding + insets.right,
+            paddingTop: Math.max(insets.top + 8, 12),
+            paddingBottom: sheetBottomPadding,
+          }
+        : {
+            paddingHorizontal: sheetHorizontalPadding,
+            paddingBottom: sheetBottomPadding,
+          },
+    [insets.left, insets.right, insets.top, sheetBottomPadding],
+  );
   const answerStopPreviewImageHeight = Math.min(
     540,
     Math.max(360, windowHeight * 0.55),
@@ -3181,6 +3197,7 @@ export function useSettingsController() {
     setVoiceReviewAnswersEnabled,
     sheetBottomPadding,
     sheetHorizontalPadding,
+    sheetOverlayInsetsStyle,
     showAddSynonymButton,
     showAnswerStopDetailsPreview,
     showAnswerStopSubjectDetails,

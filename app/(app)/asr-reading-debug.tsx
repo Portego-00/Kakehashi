@@ -22,6 +22,10 @@ import {
 } from "../../src/utils/answerChecker";
 import { getAllSubjects } from "../../src/utils/cache";
 import { fontStyles } from "../../src/utils/fonts";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useAuthStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 
@@ -91,6 +95,7 @@ function matchesJapaneseAnswer(input: string, expected: string): boolean {
 
 export default function AsrReadingDebugScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const { userData } = useAuthStore();
   const router = useRouter();
 
@@ -816,7 +821,16 @@ export default function AsrReadingDebugScreen() {
         style={[styles.container, { backgroundColor: theme.backgroundColor }]}
       >
         <StatusBar style={theme.statusBarStyle} />
-        <View style={styles.header}>
+        <View
+          style={[
+            styles.header,
+            {
+              paddingTop: resolveFixedHeaderTopPadding(insets.top),
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+            },
+          ]}
+        >
           <TouchableOpacity
             onPress={() => router.back()}
             style={styles.backButton}
@@ -828,7 +842,16 @@ export default function AsrReadingDebugScreen() {
             ASR Reading Debug
           </Text>
         </View>
-        <View style={styles.centeredContent}>
+        <View
+          style={[
+            styles.centeredContent,
+            {
+              paddingLeft: 24 + insets.left,
+              paddingRight: 24 + insets.right,
+              paddingBottom: insets.bottom,
+            },
+          ]}
+        >
           <Ionicons name="lock-closed-outline" size={36} color={theme.error} />
           <Text style={[styles.lockedTitle, { color: theme.textColor }]}>
             Access Restricted
@@ -845,7 +868,16 @@ export default function AsrReadingDebugScreen() {
     <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
       <StatusBar style={theme.statusBarStyle} />
 
-      <View style={styles.header}>
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <TouchableOpacity
           onPress={() => router.back()}
           style={styles.backButton}
@@ -858,7 +890,16 @@ export default function AsrReadingDebugScreen() {
         </Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: Math.max(24, insets.bottom + 16),
+          },
+        ]}
+      >
         <View
           style={[
             styles.section,

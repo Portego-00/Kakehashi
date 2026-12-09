@@ -4,14 +4,15 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  Dimensions,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { clampTooltipPosition } from "../../../src/utils/safe-area";
 import { useSharedValue, withTiming } from "react-native-reanimated";
 import {
   CaptionCue,
@@ -42,8 +43,8 @@ export default function MuxPlayerScreen() {
     trackId?: string;
   }>();
 
-  const { width } = Dimensions.get("window");
-  const videoHeight = (width * 9) / 16;
+  const { width, height: screenHeight } = useWindowDimensions();
+  const videoHeight = (Math.max(0, width - insets.left - insets.right) * 9) / 16;
 
   const streamUrl = muxService.getStreamUrl(params.playbackId);
   const player = useVideoPlayer(streamUrl, (videoPlayer) => {
@@ -160,49 +161,45 @@ export default function MuxPlayerScreen() {
       );
       if (item && event?.nativeEvent) {
         setTooltipReady(false);
-        tooltipOpacity.value = 0;
+        tooltipOpacity.set(0);
 
         const { pageX, pageY } = event.nativeEvent;
-        const screenWidth = Dimensions.get("window").width;
-        const screenHeight = Dimensions.get("window").height;
+        const screenWidth = width;
         const tooltipWidth = 280;
         const tooltipEstimatedHeight = 180;
 
-        // Center tooltip horizontally on the tap position
-        let left = pageX - tooltipWidth / 2;
-        left = Math.max(16, Math.min(left, screenWidth - tooltipWidth - 16));
-
-        // Position below the tap by default, or above if not enough space
-        const spaceBelow = screenHeight - pageY;
-        let top: number;
-
-        if (spaceBelow >= tooltipEstimatedHeight + 20) {
-          // Position below the tap
-          top = pageY + 20;
-        } else {
-          // Position above the tap
-          top = pageY - tooltipEstimatedHeight - 10;
-        }
+        const { left, top } = clampTooltipPosition({
+          anchorX: pageX,
+          anchorY: pageY,
+          tooltipWidth,
+          tooltipHeight: tooltipEstimatedHeight,
+          windowWidth: screenWidth,
+          windowHeight: screenHeight,
+          insets,
+          margin: 16,
+          anchorOffset: 20,
+          preferBelow: true,
+        });
 
         setTooltipPosition({ x: left, y: top, width: 0 });
         setSelectedItem(item);
         setSelectedSurfaceText(surfaceText);
         requestAnimationFrame(() => {
           setTooltipReady(true);
-          tooltipOpacity.value = withTiming(1, { duration: 200 });
+          tooltipOpacity.set(withTiming(1, { duration: 200 }));
         });
       }
     },
-    [vocabularyMatches, kanjiMatches]
+    [vocabularyMatches, kanjiMatches, width, screenHeight, insets, tooltipOpacity]
   );
 
   const handleCloseTooltip = useCallback(() => {
-    tooltipOpacity.value = 0;
+    tooltipOpacity.set(0);
     setTooltipReady(false);
     setSelectedItem(null);
     setSelectedSurfaceText(null);
     setTooltipPosition(null);
-  }, []);
+  }, [tooltipOpacity]);
 
   const handleViewDetails = useCallback(() => {
     if (selectedItem) {
@@ -264,7 +261,16 @@ export default function MuxPlayerScreen() {
       ]}
     >
       {/* Header */}
-      <View style={styles.header}>
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: insets.top === 0 ? 16 : 12,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <TouchableOpacity
           style={[styles.backButton, { backgroundColor: theme.cardBackground }]}
           onPress={handleBack}
@@ -283,7 +289,17 @@ export default function MuxPlayerScreen() {
       </View>
 
       {/* Video Player */}
-      <View style={[styles.playerContainer, { height: videoHeight }]}>
+      <View
+        style={[
+          styles.playerContainer,
+          {
+            width: undefined,
+            height: videoHeight,
+            marginLeft: insets.left,
+            marginRight: insets.right,
+          },
+        ]}
+      >
         <VideoView
           player={player}
           style={styles.video}
@@ -297,7 +313,11 @@ export default function MuxPlayerScreen() {
         <View
           style={[
             styles.currentCaptionContainer,
-            { backgroundColor: theme.cardBackground },
+            {
+              backgroundColor: theme.cardBackground,
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+            },
           ]}
         >
           {isLoadingCaptions ? (
@@ -320,7 +340,15 @@ export default function MuxPlayerScreen() {
 
       {/* Caption Transcript */}
       {params.trackId && captions.length > 0 && (
-        <View style={styles.transcriptContainer}>
+        <View
+          style={[
+            styles.transcriptContainer,
+            {
+              paddingLeft: insets.left,
+              paddingRight: insets.right,
+            },
+          ]}
+        >
           <Text style={[styles.transcriptTitle, { color: theme.textSecondary }]}>
             Transcript
           </Text>

@@ -12,8 +12,13 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
+import {
+  resolveReviewOverlayTopAnchor,
+  useOptionalSafeAreaInsets,
+} from "@/src/utils/safe-area";
 import ReviewQuestionScreen from "../../src/components/ReviewQuestionScreen";
 import ReviewResultsScreen from "../../src/components/ReviewResultsScreen";
 import { useSession } from "../../src/contexts/AuthContext";
@@ -129,6 +134,8 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
   const { apiToken } = useAuthStore();
   const { isLoading: isAuthLoading } = useSession();
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const { dashboardData, refreshLessonsAndReviews, refreshRecentMistakes } =
     useDashboardData();
   // Use a ref so loadReviews can read the latest dashboard data without
@@ -3100,8 +3107,21 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
       return null;
     }
 
+    // Mirrors ReviewQuestionScreen's header across Duo Cover, Unfolded Portrait
+    // inline header, split-screen, and standard phones.
+    const { floatingTop: badgeTop } = resolveReviewOverlayTopAnchor(
+      insets,
+      windowWidth,
+      windowHeight,
+    );
     return (
-      <View style={styles.pendingSyncBadgeContainer} pointerEvents="none">
+      <View
+        style={[
+          styles.pendingSyncBadgeContainer,
+          { top: badgeTop, left: insets.left, right: insets.right, alignItems: "center" },
+        ]}
+        pointerEvents="none"
+      >
         <View
           style={[
             styles.pendingSyncBadge,

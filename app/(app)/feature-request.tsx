@@ -1,6 +1,7 @@
 import type { ScrollViewInstance, TextInputInstance } from "react-native";
 import React, { useState, useRef } from "react";
 import {
+  KeyboardAvoidingView,
   View,
   Text,
   StyleSheet,
@@ -8,17 +9,20 @@ import {
   Alert,
   TouchableOpacity,
   ScrollView,
-  KeyboardAvoidingView,
-  Platform,
   Keyboard,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useTheme } from "../../src/utils/theme";
 
 export default function FeatureRequestScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [message, setMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -118,11 +122,21 @@ export default function FeatureRequestScreen() {
   return (
     <KeyboardAvoidingView 
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <StatusBar style={theme.statusBarStyle} />
       
-      <View style={[styles.header, { backgroundColor: theme.cardBackground, borderBottomColor: theme.border }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.cardBackground,
+            borderBottomColor: theme.border,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top, 60, 16),
+            paddingLeft: 20 + insets.left,
+            paddingRight: 20 + insets.right,
+          },
+        ]}
+      >
         <TouchableOpacity onPress={handleClose} style={styles.closeButton}>
           <Ionicons name="close" size={28} color={theme.textColor} />
         </TouchableOpacity>
@@ -143,7 +157,10 @@ export default function FeatureRequestScreen() {
       <ScrollView 
         ref={scrollViewRef}
         style={styles.content} 
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={[
+          styles.contentContainer,
+          { paddingLeft: 20 + insets.left, paddingRight: 20 + insets.right },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >

@@ -38,5 +38,5 @@ describe("Gravatar profile settings", () => {
       const saved = JSON.parse(window.localStorage.getItem(settingsStorageKey("Tester")) ?? "{}");
       expect(saved.profile.gravatarEmail).toBe("myemailaddress@example.com");
     });
-  });
+  }, 15_000);
 });

@@ -12,6 +12,9 @@ import {
   Animated,
   FlatList,
   Image,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -21,8 +24,9 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { resolveFixedHeaderTopPadding } from "../utils/safe-area";
 import { SvgXml } from "react-native-svg";
-import { GlassButton } from "../components/GlassButton";
+import { GlassButton, getHeaderGlassIconColor } from "../components/GlassButton";
 import { useDashboardData } from "../hooks/useDashboardData";
 import {
   createDefaultSearchFilters,
@@ -172,7 +176,7 @@ export default function SubjectSearchScreen({
   const router = useRouter();
   const params = useLocalSearchParams<{ query?: string }>();
   const usesNativeTabSearch = supportsNativeTabs() && !forceInlineSearchBar;
-  const { width } = useWindowDimensions();
+  const { width, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const isWideLayout = width - insets.left - insets.right > 768;
   const containerStyle = [
@@ -217,7 +221,7 @@ export default function SubjectSearchScreen({
   const headerSearchQuery =
     typeof params.query === "string" ? params.query : "";
   const showInlineSearchBar = forceInlineSearchBar || !usesNativeTabSearch;
-  const headerIconColor = theme.isDark ? theme.headerText : "#000000";
+  const headerIconColor = getHeaderGlassIconColor(theme);
   const activeFilterCount =
     Number(filters.types.size !== 4) +
     Number(filters.srsStages.size !== 10) +
@@ -872,42 +876,70 @@ export default function SubjectSearchScreen({
 
   // Show cache missing state
   if (isCacheMissing && !isRebuildingCache) {
+    const isCompactViewport = windowHeight <= 700;
     return (
       <View
         style={containerStyle}
       >
-        <View style={styles.cacheErrorContainer}>
-          <Ionicons
-            name="warning-outline"
-            size={64}
-            color={theme.textSecondary}
-          />
-          <Text style={[styles.cacheErrorTitle, { color: theme.textColor }]}>
-            Search Data Missing
-          </Text>
-          <Text
-            style={[styles.cacheErrorMessage, { color: theme.textSecondary }]}
-          >
-            The search data has been cleared by your device. This can happen
-            when your device is low on storage or after app updates.
-          </Text>
-          <TouchableOpacity
-            style={[styles.rebuildButton, { backgroundColor: theme.primary }]}
-            onPress={rebuildCache}
-            activeOpacity={0.7}
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <ScrollView
+            contentContainerStyle={[
+              styles.cacheErrorContainer,
+              {
+                flexGrow: 1,
+                paddingTop: isCompactViewport ? Math.max(insets.top, 16) : 0,
+                paddingBottom:
+                  usesNativeTabSearch && isCompactViewport ? 44 : 0,
+              },
+            ]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
           >
             <Ionicons
-              name="refresh"
-              size={20}
-              color="white"
-              style={{ marginRight: 8 }}
+              name="warning-outline"
+              size={isCompactViewport ? 40 : 64}
+              color={theme.textSecondary}
             />
-            <Text style={styles.rebuildButtonText}>Download Search Data</Text>
-          </TouchableOpacity>
-          <Text style={[styles.cacheErrorNote, { color: theme.textLight }]}>
-            This will download all WaniKani subjects to enable offline search.
-          </Text>
-        </View>
+            <Text
+              style={[
+                styles.cacheErrorTitle,
+                isCompactViewport && { marginTop: 8, marginBottom: 6, fontSize: 20 },
+                { color: theme.textColor },
+              ]}
+            >
+              Search Data Missing
+            </Text>
+            <Text
+              style={[
+                styles.cacheErrorMessage,
+                isCompactViewport && { fontSize: 14, lineHeight: 20, marginBottom: 16 },
+                { color: theme.textSecondary },
+              ]}
+            >
+              The search data has been cleared by your device. This can happen
+              when your device is low on storage or after app updates.
+            </Text>
+            <TouchableOpacity
+              style={[styles.rebuildButton, { backgroundColor: theme.primary }]}
+              onPress={rebuildCache}
+              activeOpacity={0.7}
+            >
+              <Ionicons
+                name="refresh"
+                size={20}
+                color="white"
+                style={{ marginRight: 8 }}
+              />
+              <Text style={styles.rebuildButtonText}>Download Search Data</Text>
+            </TouchableOpacity>
+            <Text style={[styles.cacheErrorNote, { color: theme.textLight }]}>
+              This will download all WaniKani subjects to enable offline search.
+            </Text>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </View>
     );
   }
@@ -1046,9 +1078,13 @@ export default function SubjectSearchScreen({
     }
   };
 
+  const resolvedTopPadding =
+    topPadding === 60
+      ? resolveFixedHeaderTopPadding(insets.top, 60, 16)
+      : Math.max(topPadding, insets.top);
   return (
     <View
-      style={[containerStyle, { paddingTop: topPadding }]}
+      style={[containerStyle, { paddingTop: resolvedTopPadding }]}
     >
       {/* Search bar */}
       {showInlineSearchBar ? (

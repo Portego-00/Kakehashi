@@ -813,6 +813,8 @@ export default function TurkishSynonyms() {
           {
             backgroundColor: theme.headerBackground,
             paddingTop: insets.top + 16,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -832,7 +834,11 @@ export default function TurkishSynonyms() {
         </Text>
       </View>
       <FlatList
-        contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
+        contentContainerStyle={{
+          paddingBottom: insets.bottom + 16,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        }}
         ref={listRef}
         data={visibleRows.slice(safePage * pageSize, (safePage + 1) * pageSize)}
         ListFooterComponent={

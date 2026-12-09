@@ -5,12 +5,12 @@ import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useMemo, useRef } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
   Image,
   Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import {
@@ -41,10 +41,8 @@ import { pickBestImage, useRemoteSvg } from "../../src/utils/radicalSvg";
 import { getSubjectTypeColor } from "../../src/utils/subjectColors";
 import { useTheme } from "../../src/utils/theme";
 
-const { width, height } = Dimensions.get("window");
 // Android can hard-crash on extremely large render surfaces (GPU texture/canvas limits).
 // Keep Android at native scale for safety and supersample iOS for crisper zoom.
-const MAX_DIMENSION = Math.max(width, height);
 const SUPERSAMPLE = Platform.OS === "ios" ? 2 : 1;
 const DEFAULT_ZOOM = 1 / SUPERSAMPLE;
 const MIN_VISUAL_ZOOM = 0.5;
@@ -52,18 +50,8 @@ const MAX_VISUAL_ZOOM = Platform.OS === "android" ? 2.5 : 2;
 const MIN_ZOOM_SCALE = MIN_VISUAL_ZOOM / SUPERSAMPLE;
 const MAX_ZOOM_SCALE = MAX_VISUAL_ZOOM / SUPERSAMPLE;
 const BASE_CONNECTION_OPACITY = SUPERSAMPLE > 1 ? 0.45 : 0.2;
-const BASE_GRAPH_CANVAS_PADDING =
-  Platform.OS === "android"
-    ? Math.min(MAX_DIMENSION * 0.6, 1200)
-    : MAX_DIMENSION * 2;
-const GRAPH_CANVAS_PADDING =
-  BASE_GRAPH_CANVAS_PADDING;
-const GRAPH_CANVAS_WIDTH = width + GRAPH_CANVAS_PADDING * 2;
-const GRAPH_CANVAS_HEIGHT = height + GRAPH_CANVAS_PADDING * 2;
 
 // Constants for layout
-const CENTER_X = GRAPH_CANVAS_PADDING + width / 2;
-const CENTER_Y = GRAPH_CANVAS_PADDING + height / 2;
 const INNER_ORBIT_RADIUS = 100 * SUPERSAMPLE;
 const OUTER_ORBIT_RADIUS = 180 * SUPERSAMPLE;
 const READING_ANCHOR_RADIUS = 210 * SUPERSAMPLE;
@@ -105,7 +93,19 @@ export default function ConstellationScreen() {
   const { dashboardData } = useDashboardData();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const topControlsOffset = Math.max(insets.top + 10, 60);
+  const { width, height } = useWindowDimensions();
+  const maxDimension = Math.max(width, height);
+  const graphCanvasPadding =
+    Platform.OS === "android"
+      ? Math.min(maxDimension * 0.6, 1200)
+      : maxDimension * 2;
+  const graphCanvasWidth = width + graphCanvasPadding * 2;
+  const graphCanvasHeight = height + graphCanvasPadding * 2;
+  const safeWidth = Math.max(1, width - insets.left - insets.right);
+  const centerX = graphCanvasPadding + insets.left + safeWidth / 2;
+  const centerY = graphCanvasPadding + height / 2;
+  const initialZoom = height <= 700 ? DEFAULT_ZOOM * 0.72 : DEFAULT_ZOOM;
+  const topControlsOffset = insets.top <= 0 ? 16 : Math.max(insets.top + 10, 60);
 
   // Local state for subjects fetched on-demand (not in dashboard data)
   const [fetchedSubjects, setFetchedSubjects] = React.useState<Subject[]>([]);
@@ -150,8 +150,8 @@ export default function ConstellationScreen() {
   const translateY = useSharedValue(0);
   const panStartX = useSharedValue(0);
   const panStartY = useSharedValue(0);
-  const zoomScale = useSharedValue(DEFAULT_ZOOM);
-  const pinchStartScale = useSharedValue(DEFAULT_ZOOM);
+  const zoomScale = useSharedValue(initialZoom);
+  const pinchStartScale = useSharedValue(initialZoom);
   const pinchStartTranslateX = useSharedValue(0);
   const pinchStartTranslateY = useSharedValue(0);
   const pinchStartFocalX = useSharedValue(0);
@@ -298,8 +298,8 @@ export default function ConstellationScreen() {
     // Center Node (Current Subject)
     const centerNode: Node = {
       id: subject.id,
-      x: CENTER_X,
-      y: CENTER_Y,
+      x: centerX,
+      y: centerY,
       type: "center",
       data: subject,
     };
@@ -312,8 +312,8 @@ export default function ConstellationScreen() {
 
     components.forEach((comp, index) => {
       const angle = (index / components.length) * 2 * Math.PI;
-      const x = CENTER_X + INNER_ORBIT_RADIUS * Math.cos(angle);
-      const y = CENTER_Y + INNER_ORBIT_RADIUS * Math.sin(angle);
+      const x = centerX + INNER_ORBIT_RADIUS * Math.cos(angle);
+      const y = centerY + INNER_ORBIT_RADIUS * Math.sin(angle);
 
       const node: Node = {
         id: comp.id,
@@ -356,8 +356,8 @@ export default function ConstellationScreen() {
         const angle =
           (index / Math.max(nonClusteredAmalgamations.length, 1)) * 2 * Math.PI +
           Math.PI / 4;
-        const x = CENTER_X + OUTER_ORBIT_RADIUS * Math.cos(angle);
-        const y = CENTER_Y + OUTER_ORBIT_RADIUS * Math.sin(angle);
+        const x = centerX + OUTER_ORBIT_RADIUS * Math.cos(angle);
+        const y = centerY + OUTER_ORBIT_RADIUS * Math.sin(angle);
 
         const node: Node = {
           id: amal.id,
@@ -396,8 +396,8 @@ export default function ConstellationScreen() {
       const anchor: ReadingAnchor = {
         reading: readingEntry.reading,
         angle,
-        x: CENTER_X + dynamicAnchorRadius * Math.cos(angle),
-        y: CENTER_Y + dynamicAnchorRadius * Math.sin(angle),
+        x: centerX + dynamicAnchorRadius * Math.cos(angle),
+        y: centerY + dynamicAnchorRadius * Math.sin(angle),
       };
       readingAnchors.push(anchor);
       readingAnchorsByReading.set(readingEntry.normalizedReading, anchor);
@@ -509,7 +509,7 @@ export default function ConstellationScreen() {
     });
 
     return { nodes, connections, readingAnchors };
-  }, [subject, allSubjects]); // Updated dependency
+  }, [subject, allSubjects, centerX, centerY]); // Updated dependency
 
   const animatedContainerStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
@@ -591,7 +591,7 @@ export default function ConstellationScreen() {
         <TouchableOpacity
           style={[
             styles.backButton,
-            { position: "absolute", top: topControlsOffset, left: 20 },
+            { position: "absolute", top: topControlsOffset, left: 20 + insets.left },
           ]}
           onPress={handleBack}
         >
@@ -610,7 +610,10 @@ export default function ConstellationScreen() {
       <View style={[styles.container, { backgroundColor: "#0f0f13" }]}>
         {/* Deep dark space background */}
         <TouchableOpacity
-          style={[styles.backButton, { top: topControlsOffset }]}
+          style={[
+            styles.backButton,
+            { top: topControlsOffset, marginLeft: 20 + insets.left, alignSelf: "flex-start" },
+          ]}
           onPress={handleBack}
         >
           <Ionicons name="arrow-back" size={24} color="white" />
@@ -636,7 +639,16 @@ export default function ConstellationScreen() {
         <StatusBar style="light" />
 
         {/* Header - Absolute positioned with safe area */}
-        <View style={[styles.header, { top: topControlsOffset }]}>
+        <View
+          style={[
+            styles.header,
+            {
+              top: topControlsOffset,
+              left: 20 + insets.left,
+              right: 20 + insets.right,
+            },
+          ]}
+        >
           <TouchableOpacity style={styles.iconButton} onPress={handleBack}>
             <Ionicons name="arrow-back" size={26} color="white" />
           </TouchableOpacity>
@@ -654,11 +666,20 @@ export default function ConstellationScreen() {
         <GestureDetector gesture={constellationGesture}>
           <View style={styles.gestureSurface}>
             <Animated.View
-              style={[styles.graphContainer, animatedContainerStyle]}
+              style={[
+                styles.graphContainer,
+                {
+                  left: -graphCanvasPadding,
+                  top: -graphCanvasPadding,
+                  width: graphCanvasWidth,
+                  height: graphCanvasHeight,
+                },
+                animatedContainerStyle,
+              ]}
             >
               <Svg
-                height={GRAPH_CANVAS_HEIGHT}
-                width={GRAPH_CANVAS_WIDTH}
+                height={graphCanvasHeight}
+                width={graphCanvasWidth}
                 style={StyleSheet.absoluteFill}
               >
                 {/* Connections */}
@@ -706,7 +727,17 @@ export default function ConstellationScreen() {
         </GestureDetector>
 
         {/* Legend / Info */}
-        <View style={[styles.footer, { bottom: insets.bottom + 20 }]}>
+        <View
+          style={[
+            styles.footer,
+            {
+              width: undefined,
+              left: insets.left,
+              right: insets.right,
+              bottom: insets.bottom + 20,
+            },
+          ]}
+        >
           <Text style={styles.footerText}>
             {subject.object.toUpperCase()} • {subject.data.meanings[0].meaning}
           </Text>
@@ -936,10 +967,6 @@ const styles = StyleSheet.create({
   },
   graphContainer: {
     position: "absolute",
-    left: -GRAPH_CANVAS_PADDING,
-    top: -GRAPH_CANVAS_PADDING,
-    width: GRAPH_CANVAS_WIDTH,
-    height: GRAPH_CANVAS_HEIGHT,
   },
   gestureSurface: {
     flex: 1,

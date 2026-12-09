@@ -5,6 +5,7 @@ import { useSharedValue, withTiming } from "react-native-reanimated";
 import { VocabularyTooltip } from "../../components/VocabularyTooltip";
 import { getAllSubjects } from "../../utils/cache";
 import { fontStyles } from "../../utils/fonts";
+import { clampTooltipPosition, useOptionalSafeAreaInsets } from "../../utils/safe-area";
 import {
   findVocabularyMatchesWithJpdbFirstPass,
   getHighlightSegments,
@@ -31,6 +32,7 @@ export function InspectableJapaneseText({
 }) {
   const { theme } = useTheme();
   const { width, height } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
   const [matches, setMatches] = useState<AnyMatch[]>([]);
   const [selectedItem, setSelectedItem] = useState<AnyMatch | null>(null);
   const [selectedSurfaceText, setSelectedSurfaceText] = useState<string | null>(
@@ -79,24 +81,28 @@ export function InspectableJapaneseText({
       const pageY = Number(event?.nativeEvent?.pageY);
       if (!Number.isFinite(pageX) || !Number.isFinite(pageY)) return;
 
-      const tooltipWidth = Math.min(280, width - 32);
+      const safeWidth = Math.max(240, width - insets.left - insets.right);
+      const tooltipWidth = Math.min(280, safeWidth - 32);
       const estimatedHeight = 205;
-      const left = Math.max(
-        16,
-        Math.min(pageX - tooltipWidth / 2, width - tooltipWidth - 16),
-      );
-      const spaceBelow = height - pageY;
-      const top =
-        spaceBelow >= estimatedHeight + 24
-          ? pageY + 16
-          : Math.max(16, pageY - estimatedHeight - 16);
+      const { left, top } = clampTooltipPosition({
+        anchorX: pageX,
+        anchorY: pageY,
+        tooltipWidth,
+        tooltipHeight: estimatedHeight,
+        windowWidth: width,
+        windowHeight: height,
+        insets,
+        margin: 16,
+        anchorOffset: 16,
+        preferBelow: true,
+      });
 
       setSelectedItem(match);
       setSelectedSurfaceText(surfaceText);
       setPosition({ x: left, y: top, width: 24 });
       opacity.value = withTiming(1, { duration: 150 });
     },
-    [height, opacity, width],
+    [height, insets, opacity, width],
   );
 
   const viewDetails = useCallback(() => {

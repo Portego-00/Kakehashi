@@ -9,12 +9,13 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
-  Dimensions,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { resolveFixedHeaderTopPadding, useOptionalSafeAreaInsets } from "@/src/utils/safe-area";
 import { azureTranslatorService } from "../../src/utils/azureTranslator";
 import { useSubjectColors, withAlpha } from "../../src/utils/subjectColors";
 import { useTheme } from "../../src/utils/theme";
@@ -23,6 +24,8 @@ type SearchMode = "japanese" | "english";
 
 export default function SpeechSearchScreen() {
   const { theme } = useTheme();
+  const { width: screenWidth } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
   const subjectColors = useSubjectColors();
   const router = useRouter();
   const [isRecognizing, setIsRecognizing] = useState(false);
@@ -582,7 +585,15 @@ export default function SpeechSearchScreen() {
       >
         {/* Header */}
         <View
-          style={[styles.header, { backgroundColor: theme.backgroundColor }]}
+          style={[
+            styles.header,
+            {
+              backgroundColor: theme.backgroundColor,
+              paddingTop: resolveFixedHeaderTopPadding(insets.top),
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+            },
+          ]}
         >
           <TouchableOpacity
             onPress={handleClose}
@@ -596,7 +607,16 @@ export default function SpeechSearchScreen() {
           </Text>
         </View>
 
-        <View style={styles.permissionContainer}>
+        <View
+          style={[
+            styles.permissionContainer,
+            {
+              paddingLeft: 20 + insets.left,
+              paddingRight: 20 + insets.right,
+              paddingBottom: 20 + insets.bottom,
+            },
+          ]}
+        >
           <View
             style={[
               styles.permissionContent,
@@ -633,8 +653,6 @@ export default function SpeechSearchScreen() {
     );
   }
 
-  const screenWidth = Dimensions.get("window").width;
-
   return (
     <Animated.View
       style={[
@@ -643,7 +661,17 @@ export default function SpeechSearchScreen() {
       ]}
     >
       {/* Header */}
-      <View style={[styles.header, { backgroundColor: theme.backgroundColor }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <TouchableOpacity
           onPress={handleClose}
           style={styles.backButton}
@@ -666,7 +694,16 @@ export default function SpeechSearchScreen() {
       </View>
 
       {/* Main Content */}
-      <View style={styles.content}>
+      <View
+        style={[
+          styles.content,
+          {
+            paddingLeft: 24 + insets.left,
+            paddingRight: 24 + insets.right,
+            paddingBottom: Math.max(24, insets.bottom + 12),
+          },
+        ]}
+      >
         {/* Mode Selection */}
         <View style={styles.modeContainer}>
           <View

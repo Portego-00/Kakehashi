@@ -255,7 +255,7 @@ export default function CustomVocabularyHub({ packId }: { packId?: string } = {}
     keyboardShouldPersistTaps: "handled" as const,
     keyboardDismissMode: "on-drag" as const,
     style: { backgroundColor: theme.backgroundColor },
-    contentContainerStyle: { paddingHorizontal: 16, paddingBottom: insets.bottom + 24, flexGrow: 1 },
+    contentContainerStyle: { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: insets.bottom + 24, flexGrow: 1 },
     ListHeaderComponent: header,
     ListEmptyComponent: <View style={styles.empty}><Text selectable style={[styles.description, { color: theme.textSecondary }]}>{normalizedQuery ? "No matches. Try another word or meaning." : filter === 1 ? "Choose a pack from All packs to start learning." : "No words to show."}</Text></View>,
     refreshControl: <RefreshControl refreshing={pullRefreshing} onRefresh={() => { void pullToRefresh(); }} tintColor={colors.vocabulary} />,

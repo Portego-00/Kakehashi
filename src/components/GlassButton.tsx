@@ -26,6 +26,20 @@ interface GlassButtonProps extends Pick<TouchableOpacityProps, "disabled" | "acc
   variant?: "colored" | "light";
 }
 
+/**
+ * Returns the icon color for a GlassButton rendered over a colored header:
+ * dark glyphs over iOS Liquid Glass in light mode, and `headerText` (white)
+ * in dark mode or on translucent fallback buttons (Android and iOS < 26).
+ */
+export function getHeaderGlassIconColor(theme: {
+  isDark: boolean;
+  headerText: string;
+}): string {
+  return Platform.OS === "ios" && isLiquidGlassAvailable() && !theme.isDark
+    ? "#000000"
+    : theme.headerText;
+}
+
 export function GlassButton({
   iconName,
   children,

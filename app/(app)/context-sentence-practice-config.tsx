@@ -45,6 +45,10 @@ import KeyboardManager, {
 import type { ContextSentencePracticeConfig } from "../../src/types/contextSentencePractice";
 import type { ListeningSolutionMode } from "../../src/types/listening";
 import { parseSelectedListIds } from "../../src/utils/extraStudySubjectLists";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useAuthStore, useSettingsStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 
@@ -188,6 +192,7 @@ const sanitizeConfig = (rawConfig: Partial<Config>, userLevel: number): Config =
 
 export default function ContextSentencePracticeConfigScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const { userData } = useAuthStore();
   const {
     autoSwitchKeyboard,
@@ -504,7 +509,17 @@ export default function ContextSentencePracticeConfigScreen() {
     <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}> 
       <StatusBar style={theme.statusBarStyle} />
 
-      <View style={[styles.header, { backgroundColor: theme.backgroundColor }]}> 
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <TouchableOpacity
           onPress={() => router.back()}
           style={styles.backButton}
@@ -515,7 +530,17 @@ export default function ContextSentencePracticeConfigScreen() {
         <Text style={[styles.headerTitle, { color: theme.textColor }]}>Context Sentences</Text>
       </View>
 
-      <ScrollView style={styles.content} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: Math.max(32, insets.bottom + 24),
+          },
+        ]}
+      >
         <View style={[styles.sectionElevated, { backgroundColor: theme.cardBackground }]}> 
           <View style={styles.sectionHeaderRow}>
             <Ionicons
@@ -1229,7 +1254,13 @@ export default function ContextSentencePracticeConfigScreen() {
       <View
         style={[
           styles.stickyFooter,
-          { backgroundColor: theme.cardBackground, shadowColor: "#000" },
+          {
+            backgroundColor: theme.cardBackground,
+            shadowColor: "#000",
+            paddingLeft: 22 + insets.left,
+            paddingRight: 22 + insets.right,
+            paddingBottom: Math.max(insets.bottom + 12, 28),
+          },
         ]}
       >
         <TouchableOpacity

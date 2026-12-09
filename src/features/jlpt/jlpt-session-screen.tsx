@@ -23,6 +23,7 @@ import {
   SafeAreaView,
   useSafeAreaInsets,
 } from "react-native-safe-area-context";
+import { resolveBottomActionPadding } from "../../utils/safe-area";
 import { useActivityTracking } from "../../hooks/useActivityTracking";
 import MultipleChoiceKeyboard from "../../components/multiple-choice-keyboard";
 import { azureSpeechService } from "../../utils/azureSpeech";
@@ -568,10 +569,20 @@ export function JlptSessionScreen() {
   return (
     <SafeAreaView
       style={[styles.safeArea, { backgroundColor: theme.backgroundColor }]}
-      edges={["top", "bottom"]}
+      edges={["top"]}
     >
       <StatusBar style={theme.statusBarStyle} />
-      <View style={[styles.header, { borderBottomColor: theme.border }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            borderBottomColor: theme.border,
+            paddingTop: insets.top === 0 ? 12 : 7,
+            paddingLeft: 14 + insets.left,
+            paddingRight: 14 + insets.right,
+          },
+        ]}
+      >
         <View style={styles.headerTop}>
           <Pressable
             accessibilityLabel="Pause and exit"
@@ -649,7 +660,13 @@ export function JlptSessionScreen() {
 
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={styles.questionContent}
+        contentContainerStyle={[
+          styles.questionContent,
+          {
+            paddingLeft: 18 + insets.left,
+            paddingRight: 18 + insets.right,
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
         testID="jlpt-question-scroll"
       >
@@ -1054,7 +1071,9 @@ export function JlptSessionScreen() {
         style={[
           styles.footer,
           {
-            paddingBottom: Math.max(insets.bottom, 10),
+            paddingLeft: 14 + insets.left,
+            paddingRight: 14 + insets.right,
+            paddingBottom: resolveBottomActionPadding(insets.bottom, 10),
             borderTopColor: theme.border,
             backgroundColor: theme.backgroundColor,
           },

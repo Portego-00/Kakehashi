@@ -34,7 +34,10 @@ jest.mock("@react-native-segmented-control/segmented-control", () => {
   const { Pressable, Text, View } = jest.requireActual("react-native");
   return function MockSegmentedControl({ values, onChange }: { values: string[]; onChange: (event: unknown) => void }) { return React.createElement(View, {}, values.map((value, index) => React.createElement(Pressable, { key: value, onPress: () => onChange({ nativeEvent: { selectedSegmentIndex: index } }) }, React.createElement(Text, {}, value)))); };
 });
-jest.mock("../../src/components/GlassButton", () => ({ GlassButton: () => null }));
+jest.mock("../../src/components/GlassButton", () => ({
+  GlassButton: () => null,
+  getHeaderGlassIconColor: (theme: { headerText?: string }) => theme?.headerText ?? "#fff",
+}));
 jest.mock("../../src/components/IncompleteLevelsProgress", () => () => null);
 jest.mock("../../src/components/LevelProgress", () => () => null);
 jest.mock("../../src/features/level-goals/level-goal-panel", () => ({ LevelGoalPanel: () => null }));

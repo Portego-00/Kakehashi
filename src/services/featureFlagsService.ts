@@ -37,6 +37,7 @@ interface UserOverridesCache {
 const DEFAULT_FLAGS: Record<string, boolean> = {
   show_songs_tab: true,
   cache_management: true, // Default true until Supabase overrides it
+  adaptive_duo_review_layout: true,
 };
 
 type FlagChangeListener = (flags: Record<string, boolean>) => void;

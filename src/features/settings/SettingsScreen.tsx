@@ -350,13 +350,15 @@ function SettingsScreenContent() {
               {
                 borderBottomColor: theme.border,
                 backgroundColor: theme.backgroundColor,
-                paddingLeft: insets.left,
-                paddingRight: insets.right,
+                paddingLeft: insets.left > 0 ? insets.left + 16 : 0,
+                paddingRight: insets.right > 0 ? insets.right + 16 : 0,
+                overflow: "hidden",
               },
             ]}
           >
             <ScrollView
               ref={sectionChipScrollViewRef}
+              style={{ overflow: "hidden" }}
               onLayout={(event) =>
                 setSectionChipBarWidth(event.nativeEvent.layout.width)
               }
@@ -446,7 +448,11 @@ function SettingsScreenContent() {
                   260,
                 );
               }}
-              contentContainerStyle={{ paddingBottom: settingsBottomPadding }}
+              contentContainerStyle={{
+                paddingBottom: settingsBottomPadding,
+                paddingLeft: insets.left,
+                paddingRight: insets.right,
+              }}
             >
               {sections}
             </ScrollView>
@@ -461,6 +467,8 @@ function SettingsScreenContent() {
                 automaticallyAdjustKeyboardInsets
                 contentContainerStyle={{
                   padding: 14,
+                  paddingLeft: 14 + insets.left,
+                  paddingRight: 14 + insets.right,
                   paddingBottom: settingsBottomPadding,
                 }}
               >

@@ -1,3 +1,4 @@
+import { useInlineTopRightStatusHeaderPadding } from "@/src/utils/safe-area";
 import { Ionicons } from "@expo/vector-icons";
 import SegmentedControl from '@react-native-segmented-control/segmented-control';
 import { router } from "expo-router";
@@ -22,7 +23,10 @@ import Animated, {
     withSpring,
     withTiming,
 } from "react-native-reanimated";
-import { GlassButton } from "../../../src/components/GlassButton";
+import {
+  getHeaderGlassIconColor,
+  GlassButton,
+} from "../../../src/components/GlassButton";
 import IncompleteLevelsProgress from "../../../src/components/IncompleteLevelsProgress";
 import { LevelGoalPanel } from "../../../src/features/level-goals/level-goal-panel";
 import LevelProgress from "../../../src/components/LevelProgress";
@@ -67,6 +71,11 @@ export default function ProgressTab() {
   const { theme } = useTheme();
   const subjectColors = useSubjectColors();
   const { width, height } = useWindowDimensions();
+  const inlineHeaderPadding = useInlineTopRightStatusHeaderPadding(
+    insets,
+    width,
+    height,
+  );
   const {
     dashboardData,
     isLoading,
@@ -408,14 +417,18 @@ export default function ProgressTab() {
     }
   };
 
-  const headerIconColor = theme.isDark ? theme.headerText : '#000000';
+  const headerIconColor = getHeaderGlassIconColor(theme);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
       <StatusBar style={theme.statusBarStyle} />
       <View style={[
         styles.header,
-        { backgroundColor: theme.headerBackground, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+        {
+          backgroundColor: theme.headerBackground,
+          paddingLeft: 16 + insets.left,
+          ...inlineHeaderPadding,
+        },
       ]}>
         <View style={styles.headerOverlay} />
         <View style={styles.headerContent}>

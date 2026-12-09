@@ -273,6 +273,8 @@ export default function AnimeTranscriptDevHistoryScreen({
           styles.header,
           {
             paddingTop: Math.max(insets.top + 8, 20),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -446,7 +448,15 @@ export default function AnimeTranscriptDevHistoryScreen({
           ))}
         </View>
       ) : history.length === 0 ? (
-        <View style={styles.emptyWrap}>
+        <View
+          style={[
+            styles.emptyWrap,
+            {
+              paddingLeft: 28 + insets.left,
+              paddingRight: 28 + insets.right,
+            },
+          ]}
+        >
           <Ionicons name="videocam-outline" size={56} color={theme.textSecondary} />
           <Text style={[styles.emptyTitle, { color: theme.textColor }]}>No videos yet</Text>
           <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>Your imported videos and subtitles will appear here.</Text>
@@ -466,7 +476,11 @@ export default function AnimeTranscriptDevHistoryScreen({
           stickySectionHeadersEnabled={false}
           contentContainerStyle={[
             styles.listContent,
-            { paddingBottom: Math.max(insets.bottom + 24, 30) },
+            {
+              paddingLeft: 14 + insets.left,
+              paddingRight: 14 + insets.right,
+              paddingBottom: Math.max(insets.bottom + 24, 30),
+            },
           ]}
           ListHeaderComponent={
             <View style={styles.listHeaderWrap}>

@@ -69,8 +69,16 @@ class KeyboardManager: NSObject {
   // MARK: - First responder lookup
 
   private static func findFirstResponderTextField() -> UITextField? {
-    let keyWindow = UIApplication.shared.connectedScenes
+    // Prefer the foreground-active UIWindowScene first: on multi-display / foldable
+    // devices (e.g. iPhone Duo cover <-> inner display transitions), an inactive scene
+    // can transiently keep isKeyWindow == true and shadow the active display's UITextField.
+    let windowScenes = UIApplication.shared.connectedScenes
       .compactMap { $0 as? UIWindowScene }
+    let activeKeyWindow = windowScenes
+      .filter { $0.activationState == .foregroundActive }
+      .flatMap { $0.windows }
+      .first { $0.isKeyWindow }
+    let keyWindow = activeKeyWindow ?? windowScenes
       .flatMap { $0.windows }
       .first { $0.isKeyWindow }
     return findTextField(in: keyWindow)

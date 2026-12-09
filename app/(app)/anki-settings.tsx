@@ -15,6 +15,10 @@ import {
   View,
 } from "react-native";
 import { AnkiDroidExportSettingsButton } from "../../src/components/AnkiDroidExportButton";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useSettingsStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 
@@ -28,6 +32,7 @@ const ANKI_SCOPE_OPTIONS: { value: AnkiScope; label: string }[] = [
 
 export default function AnkiSettingsScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const {
     ankiDroidExportEnabled,
     setAnkiDroidExportEnabled,
@@ -74,6 +79,9 @@ export default function AnkiSettingsScreen() {
           styles.header,
           {
             backgroundColor: theme.backgroundColor,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -95,7 +103,14 @@ export default function AnkiSettingsScreen() {
 
       <ScrollView
         style={styles.content}
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={[
+          styles.contentContainer,
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: Math.max(28, insets.bottom + 16),
+          },
+        ]}
       >
         <View
           style={[

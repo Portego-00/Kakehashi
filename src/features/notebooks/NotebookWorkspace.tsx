@@ -319,7 +319,7 @@ function AuthorizedNotebookWorkspace({ showBackButton }: { showBackButton: boole
       </ScrollView>
     </>}
     <Modal visible={!!sheet} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setSheet(null)}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: theme.cardBackground }} edges={["top", "bottom"]}>
+      <SafeAreaView style={{ flex: 1, backgroundColor: theme.cardBackground }} edges={["top", "bottom", "left", "right"]}>
         <View style={[styles.navigation, { borderBottomColor: theme.border, paddingLeft: 20 }]}>
           <Text numberOfLines={1} accessibilityRole="header" style={{ flex: 1, fontSize: 18, fontWeight: "600", color: theme.textColor }}>{sheet?.type === "create" ? "New page" : sheet?.type === "trash" ? "Trash" : sheet?.type === "move" ? "Move page" : sheet?.type === "icon" ? "Page icon" : sheetPage?.title || "Untitled"}</Text>
           {busy ? <ActivityIndicator color={theme.textSecondary} /> : null}

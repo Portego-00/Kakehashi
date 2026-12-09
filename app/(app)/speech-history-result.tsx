@@ -24,11 +24,16 @@ import {
   useSubjectColors,
   withAlpha,
 } from "../../src/utils/subjectColors";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useTheme } from "../../src/utils/theme";
 import { type SpeechHistoryItem, formatHistoryTimestamp } from '../../src/utils/searchHistory';
 
 export default function SpeechHistoryResultScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const subjectColors = useSubjectColors();
   const kanjiTextColor = getReadableTextColor(subjectColors.kanji);
   const vocabularyTextColor = getReadableTextColor(subjectColors.vocabulary);
@@ -445,7 +450,17 @@ export default function SpeechHistoryResultScreen() {
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
     >
       {/* Header */}
-      <View style={[styles.header, { backgroundColor: theme.backgroundColor }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top, 60, 16),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <TouchableOpacity 
           onPress={handleClose} 
           style={styles.backButton}
@@ -475,6 +490,10 @@ export default function SpeechHistoryResultScreen() {
       <ScrollView
         ref={scrollViewRef}
         style={styles.content}
+        contentContainerStyle={{
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        }}
         showsVerticalScrollIndicator={false}
       >
         {/* Timestamp Section */}

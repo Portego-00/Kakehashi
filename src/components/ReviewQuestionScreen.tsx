@@ -1,4 +1,3 @@
-import type { TextInputInstance, ViewInstance } from "react-native";
 import { scheduleIdleTask } from "../utils/scheduleIdleTask";
 import { showStudyMaterialPermissionAlert } from "../utils/study-material-permission-alert";
 import { useLearningDisplay } from "../features/translation-packages/display";
@@ -7,36 +6,39 @@ import { Audio, type AudioSound } from "@/src/utils/expoAvCompat";
 import { BlurView } from "expo-blur";
 import * as Haptics from "@/src/utils/haptics";
 import { router, useFocusEffect } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import {
   ExpoSpeechRecognitionModule,
   useSpeechRecognitionEvent,
 } from "expo-speech-recognition";
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   AppState,
   type GestureResponderEvent,
   Keyboard,
   KeyboardAvoidingView,
-  type KeyboardEvent,
-  type LayoutChangeEvent,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  type TextInputInstance,
   type TextInputKeyPressEvent,
   type TextInputSubmitEditingEvent,
   TouchableOpacity,
   useWindowDimensions,
   View,
+  type ViewInstance,
 } from "react-native";
 import Animated, {
   Easing,
   LinearTransition,
   SlideInDown,
   SlideOutDown,
+  cancelAnimation,
   interpolate,
   useAnimatedStyle,
   useSharedValue,
@@ -45,6 +47,16 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  resolveBottomActionPadding,
+  resolveReviewOverlayTopAnchor,
+} from "../utils/safe-area";
+import {
+  FOLDABLE_LAYOUT_METRICS,
+  getIosDuoPosture,
+  IPHONE_DUO_METRICS,
+} from "../utils/foldable-posture";
+import { useSystemOcclusion } from "../utils/system-occlusion";
 import { SvgXml } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import AudioSessionManager from "../modules/AudioSessionManager";
@@ -104,6 +116,8 @@ import {
   tryStartQuestionSubmission,
 } from "../utils/reviewSubmissionGuard";
 import { useAuthStore, useSettingsStore } from "../utils/store";
+import { normalizeAppTextSizeScale } from "../utils/appTextSize";
+import { useFeatureFlag } from "../hooks/useFeatureFlags";
 import { buildReviewPausedUiStyles } from "../utils/reviewPausedUiScale";
 import { useTheme } from "../utils/theme";
 import {
@@ -112,7 +126,23 @@ import {
 } from "../utils/review-multiple-choice";
 import KanjiDetails from "./KanjiDetails";
 import ReviewAnswerChoices from "./review-answer-choices";
-import ReviewKeyboardAvoidingView, { IOS_SUSPICIOUS_KEYBOARD_HEIGHT_RATIO } from "./ReviewKeyboardAvoidingView";
+import ReviewKeyboardAvoidingView from "./ReviewKeyboardAvoidingView";
+import {
+  ReviewKeyboardContext,
+  type ReviewKeyboardInfo,
+} from "../contexts/ReviewKeyboardContext";
+import { useReviewKeyboardLayout } from "../hooks/useReviewKeyboardLayout";
+import { IOS_SUSPICIOUS_KEYBOARD_HEIGHT_RATIO } from "../utils/keyboard-frame";
+import {
+  FLOATING_REVIEW_TOOL_BUTTON_COVER_SIZE,
+  FLOATING_REVIEW_TOOL_BUTTON_SIZE,
+  resolveReviewFloatingToolsLayout,
+  resolveReviewPausedDetailsHeight,
+  resolveReviewRetryOverlayLayout,
+  resolveReviewRightRailReclaim,
+  REVIEW_ANSWER_INPUT_HEIGHT,
+  REVIEW_TOP_STATUS_POPUP_OFFSET,
+} from "../utils/review-layout";
 import ReviewPromptCharacters from "./ReviewPromptCharacters";
 import RadicalDetails from "./RadicalDetails";
 import SrsLevelIcon, { type SrsLevelName } from "./SrsLevelIcon";
@@ -130,16 +160,17 @@ import {
 import { parseFormattedNote } from "../utils/note-formatting";
 import { getNoteVisualEditorRunsSignature } from "./note-visual-editor-model";
 
-const ANSWER_INPUT_HEIGHT = 52;
+const ANSWER_INPUT_HEIGHT = REVIEW_ANSWER_INPUT_HEIGHT;
 const ANDROID_AUTOFOCUS_DELAY_MS = 200;
 const ANKI_REVEAL_DURATION_MS = 200;
 const SKIP_CUE_VISIBLE_MS = 2000;
-const SRS_CARD_WIDTH = 170;
-const SRS_CARD_COMPACT_WIDTH = 138;
 const SRS_CARD_SIDE_OFFSET = 18;
-const TOP_STATUS_POPUP_OFFSET = 138;
+const TOP_STATUS_POPUP_OFFSET = REVIEW_TOP_STATUS_POPUP_OFFSET;
 const PAUSED_SHORTCUT_GUARD_MS = 300;
 const ANSWERED_ITEM_RADICAL_SIZE = 34;
+const ANSWERED_ITEM_BOX_HEIGHT = 65;
+const ANSWERED_ITEM_ESTIMATED_HALF_WIDTH = 48;
+const FALLBACK_REVIEW_KEYBOARD_CONTEXT = React.createContext<ReviewKeyboardInfo | null>(null);
 const BUTTONLESS_TAP_MOVE_TOLERANCE_PX = 14;
 const BUTTONLESS_SWIPE_TRIGGER_PX = 56;
 const BUTTONLESS_VERTICAL_DOMINANCE_RATIO = 1.2;
@@ -147,12 +178,8 @@ const VOCABULARY_AUDIO_MAX_PLAYBACK_MS = 15000;
 const DARK_MODE_MEANING_BANNER_BG = "#b8b8b8";
 const DARK_MODE_MEANING_BANNER_TEXT = "#1f1f1f";
 const DARK_MODE_READING_BANNER_BG = "#2b2b2b";
-const FLOATING_REVIEW_TOOL_BUTTON_SIZE = 40;
 const FLOATING_REVIEW_TOOL_BUTTON_RADIUS = FLOATING_REVIEW_TOOL_BUTTON_SIZE / 2;
-const FLOATING_REVIEW_TOOL_BUTTON_TOP_WITH_WRAP_UP = 184;
-const FLOATING_REVIEW_TOOL_BUTTON_TOP_WITHOUT_WRAP_UP = 140;
-const FLOATING_REVIEW_TOOL_BUTTON_GAP = 8;
-const FLOATING_REVIEW_TOOL_BUTTON_RIGHT = 16;
+const FLOATING_REVIEW_TOOL_BUTTON_COVER_RADIUS = FLOATING_REVIEW_TOOL_BUTTON_COVER_SIZE / 2;
 
 type QuestionType = "meaning" | "reading";
 
@@ -1064,6 +1091,11 @@ export default function ReviewQuestionScreen({
   const isPronunciationAnswerQuestion = questionType === "reading" || isCustomKanaAudioQuestion;
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const noteModalInsets = useSafeAreaInsets();
+  const systemOcclusion = useSystemOcclusion(
+    noteModalInsets,
+    windowWidth,
+    windowHeight,
+  );
   const { apiToken, userData } = useAuthStore();
   const {
     reviewMultipleChoiceEnabled,
@@ -1102,6 +1134,7 @@ export default function ReviewQuestionScreen({
     reviewAnimatePreviousQuestion,
     reviewSearchButtonEnabled,
     hideReviewWrapUpButton,
+    showVocabularyFrequency,
     reviewAnswerRevealScale,
     reviewCorrectionButtonScale,
     allowMarkingCorrectAnswersWrong,
@@ -1111,23 +1144,80 @@ export default function ReviewQuestionScreen({
     reviewInputFontScale,
     srsProgressionCardDisplayMode,
     visuallySimilarKanjiSource,
+    appTextSizeScale,
   } = useSettingsStore();
+  const normalizedAppTextScale = normalizeAppTextSizeScale(appTextSizeScale);
   const { theme } = useTheme();
+  const adaptiveDuoReviewLayout = useFeatureFlag("adaptive_duo_review_layout");
+  // Floor at 240pt so typography scaling doesn't collapse on narrow split-screen panes.
+  const safeContentWidth = Math.max(
+    240,
+    windowWidth - noteModalInsets.left - noteModalInsets.right,
+  );
+  const duoPosture = getIosDuoPosture(
+    noteModalInsets,
+    windowWidth,
+    windowHeight,
+    systemOcclusion,
+  );
+  const {
+    headerTopPadding: reviewHeaderTopPadding,
+    headerBottom: reviewHeaderBottom,
+    isDuoCoverPortraitSideRail,
+    isDuoUnfoldedPortraitInlineHeader,
+    inlineHeaderPadding: duoUnfoldedInlineHeaderPadding,
+  } = resolveReviewOverlayTopAnchor(
+    noteModalInsets,
+    windowWidth,
+    windowHeight,
+    systemOcclusion.topRightHeaderOcclusionWidth,
+  );
+  const duoCoverProgressBarTopOffset = isDuoCoverPortraitSideRail ? 8 : 0;
   const reviewPromptCharacterSize = useMemo(
-    () => Math.min(windowWidth * 0.25, 120) * reviewCharacterFontScale,
-    [reviewCharacterFontScale, windowWidth],
+    () => Math.min(safeContentWidth * 0.25, 120) * reviewCharacterFontScale,
+    [reviewCharacterFontScale, safeContentWidth],
   );
   const reviewAnswerInputFontSize = useMemo(
-    () => Math.min(windowWidth * 0.045, 18) * reviewInputFontScale,
-    [reviewInputFontScale, windowWidth],
+    () => Math.min(safeContentWidth * 0.045, 18) * reviewInputFontScale,
+    [reviewInputFontScale, safeContentWidth],
   );
+  // Avoid compounding a second paused reveal/button multiplier on top of
+  // StyleSheet's global font scaling when appTextSizeScale is already >=1.2x,
+  // so the Incorrect card and Paused Details buttons never wrap mid-word or
+  // cover the prompt on either Duo Cover or standard tall iPhones.
+  const compactPausedScaleCap =
+    windowHeight <= 720
+      ? normalizedAppTextScale >= 1.2
+        ? 1.0
+        : normalizedAppTextScale > 1
+          ? 1.1
+          : 1.2
+      : normalizedAppTextScale >= 1.2
+        ? 1.05
+        : normalizedAppTextScale > 1
+          ? 1.25
+          : 1.45;
+  const effectivePausedRevealScale = adaptiveDuoReviewLayout
+    ? Math.min(reviewAnswerRevealScale ?? 1, compactPausedScaleCap)
+    : (reviewAnswerRevealScale ?? 1);
+  const effectivePausedButtonScale = adaptiveDuoReviewLayout
+    ? Math.min(reviewCorrectionButtonScale ?? 1, compactPausedScaleCap)
+    : (reviewCorrectionButtonScale ?? 1);
   const pausedUi = useMemo(
     () =>
       buildReviewPausedUiStyles(
-        reviewAnswerRevealScale,
-        reviewCorrectionButtonScale,
+        effectivePausedRevealScale,
+        effectivePausedButtonScale,
       ),
-    [reviewAnswerRevealScale, reviewCorrectionButtonScale],
+    [effectivePausedRevealScale, effectivePausedButtonScale],
+  );
+  const pausedScaleExtraHeight = Math.round(
+    Math.max(
+      0,
+      Math.max(effectivePausedRevealScale, effectivePausedButtonScale) - 1,
+    ) *
+      210 +
+      Math.max(0, normalizedAppTextScale - 1) * 115,
   );
   const canMarkCorrectAnswerWrong = allowMarkingCorrectAnswersWrong === true;
   const effectiveShowAnswerStopSubjectDetails = showAnswerStopSubjectDetails;
@@ -1218,6 +1308,7 @@ export default function ReviewQuestionScreen({
   const pausedShortcutInputRef = useRef<TextInputInstance | null>(null);
   const ankiShortcutInputRef = useRef<TextInputInstance | null>(null);
   const [showRetryFeedback, setShowRetryFeedback] = useState(false);
+  const retryShakeTokenRef = useRef(0);
   const [answerFeedback, setAnswerFeedback] = useState<
     "correct" | "incorrect" | "close" | null
   >(null);
@@ -1292,21 +1383,87 @@ export default function ReviewQuestionScreen({
   const [voiceInterimTranscript, setVoiceInterimTranscript] = useState("");
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [skipCueText, setSkipCueText] = useState<string | null>(null);
-  const [androidKeyboardHeight, setAndroidKeyboardHeight] = useState(0);
-  const [iosKeyboardVisible, setIosKeyboardVisible] = useState(false);
-  const [iosKeyboardAvoidingEnabled, setIosKeyboardAvoidingEnabled] = useState(true);
-  const [androidQuestionLayoutHeight, setAndroidQuestionLayoutHeight] = useState(0);
+  const mountedRef = useRef(true);
+  const promptScrollViewRef = useRef<{ scrollTo?: (opts: { y: number; animated?: boolean }) => void } | null>(null);
+  const windowDimsRef = useRef({ width: windowWidth, height: windowHeight });
+  useLayoutEffect(() => {
+    windowDimsRef.current = { width: windowWidth, height: windowHeight };
+  }, [windowWidth, windowHeight]);
+  const stopVoiceRecognitionRef = useRef<() => void>(() => {});
   const buttonlessGestureContainerRef = useRef<ViewInstance | null>(null);
   const buttonlessGestureBoundsRef = useRef({ left: 0, width: windowWidth });
-  const androidBaselineQuestionHeightRef = useRef(0);
-  const interfaceIdiom = (
-    Platform.constants as { interfaceIdiom?: string } | undefined
-  )?.interfaceIdiom;
-  const isIpadOrMacFormFactor =
-    Platform.OS === "ios" &&
-    ((Platform as any).isPad === true ||
-      interfaceIdiom === "pad" ||
-      interfaceIdiom === "mac");
+  const optionalReviewKeyboard = useContext(
+    ReviewKeyboardContext ?? FALLBACK_REVIEW_KEYBOARD_CONTEXT,
+  );
+  const [retryObservedKeyboardState, setRetryObservedKeyboardState] = useState<{
+    key: string;
+    height: number;
+  }>({ key: "", height: 0 });
+  const clearRetryObservedKeyboardHeight = useCallback(() => {
+    setRetryObservedKeyboardState((prev) =>
+      prev.height === 0 && prev.key === "" ? prev : { key: "", height: 0 },
+    );
+  }, []);
+  const {
+    activeKeyboardHeight,
+    iosKeyboardVisible,
+    iosKeyboardAvoidingEnabled,
+    iosKeyboardAvoidingEnabledRef,
+    androidKeyboardHeight,
+    postureKey,
+    isIpadOrMacFormFactor,
+    shouldUseDockedKeyboardBudget,
+    stableDockedKeyboardHeight,
+    dockedKeyboardInset,
+    syncAndroidKeyboardMetrics,
+  } = useReviewKeyboardLayout({
+    windowWidth,
+    windowHeight,
+    bottomInset: noteModalInsets.bottom,
+    useDockedBudget: !effectiveAnkiCardMode && !audioPrompt,
+    onKeyboardStateChange: clearRetryObservedKeyboardHeight,
+    onAppBackground: () => stopVoiceRecognitionRef.current(),
+    mountedRef,
+  });
+  const retryObservedKeyboardHeight =
+    retryObservedKeyboardState.key === postureKey
+      ? retryObservedKeyboardState.height
+      : 0;
+  const readLiveControllerKeyboardHeight = useCallback(() => {
+    if (
+      Platform.OS !== "ios" ||
+      !optionalReviewKeyboard ||
+      !iosKeyboardAvoidingEnabledRef.current
+    ) {
+      return 0;
+    }
+    const raw = Math.round(optionalReviewKeyboard.height.value ?? 0);
+    const maxHeight = Math.round(
+      Math.max(1, windowDimsRef.current.height) * IOS_SUSPICIOUS_KEYBOARD_HEIGHT_RATIO,
+    );
+    return Number.isFinite(raw) && raw > 0 && raw < maxHeight ? raw : 0;
+  }, [optionalReviewKeyboard, iosKeyboardAvoidingEnabledRef]);
+  const dismissRetryFeedback = useCallback(() => {
+    retryShakeTokenRef.current += 1;
+    clearRetryObservedKeyboardHeight();
+    setShowRetryFeedback(false);
+  }, [clearRetryObservedKeyboardHeight]);
+  const revealRetryFeedbackForToken = useCallback(
+    (token: number) => {
+      if (mountedRef.current && retryShakeTokenRef.current === token) {
+        const { width: currentWidth, height: currentHeight } = windowDimsRef.current;
+        const currentPostureKey = `${Math.round(currentWidth)}x${Math.round(currentHeight)}`;
+        const nextKbHeight = readLiveControllerKeyboardHeight();
+        setRetryObservedKeyboardState((prev) =>
+          prev.key === currentPostureKey && prev.height === nextKbHeight
+            ? prev
+            : { key: currentPostureKey, height: nextKbHeight },
+        );
+        setShowRetryFeedback(true);
+      }
+    },
+    [readLiveControllerKeyboardHeight],
+  );
   const latestVoiceResultsRef = useRef<
     { transcript: string; confidence: number }[]
   >([]);
@@ -1327,7 +1484,6 @@ export default function ReviewQuestionScreen({
   );
   const buttonlessGestureStartRef = useRef({ x: 0, y: 0 });
   const buttonlessGestureDeltaRef = useRef({ dx: 0, dy: 0 });
-  const mountedRef = useRef(true);
   const suppressSubmitUntilRef = useRef(0);
   const vocabularyAudioSoundRef = useRef<AudioSound | null>(null);
   const vocabularyAudioRequestIdRef = useRef(0);
@@ -1490,130 +1646,15 @@ export default function ReviewQuestionScreen({
   ]);
 
   useEffect(() => {
-    if (Platform.OS !== "ios") return;
-
-    const handleKeyboardDidShow = (event: KeyboardEvent) => {
-      const endCoordinates = event.endCoordinates;
-      const boundedWindowHeight = Math.max(1, Math.round(windowHeight));
-      const reportedHeight = Math.max(0, Math.round(endCoordinates?.height ?? 0));
-      const reportedScreenY = Number.isFinite(endCoordinates?.screenY)
-        ? Math.round(endCoordinates.screenY)
-        : boundedWindowHeight - reportedHeight;
-      const inferredHeight = Math.max(0, boundedWindowHeight - reportedScreenY);
-      const effectiveHeight = Math.max(reportedHeight, inferredHeight);
-      const isSuspiciousKeyboardFrame =
-        (reportedHeight > 0 && reportedScreenY <= 1) ||
-        effectiveHeight >=
-          Math.round(boundedWindowHeight * IOS_SUSPICIOUS_KEYBOARD_HEIGHT_RATIO);
-
-      if (isSuspiciousKeyboardFrame) {
-        // Some iOS + external keyboard combinations report a full-screen frame.
-        // Disable keyboard avoidance so content doesn't collapse to the top.
-        setIosKeyboardVisible(false);
-        setIosKeyboardAvoidingEnabled(false);
-        return;
-      }
-
-      setIosKeyboardVisible(true);
-      setIosKeyboardAvoidingEnabled(true);
-    };
-
-    const handleKeyboardDidHide = () => {
-      setIosKeyboardVisible(false);
-      setIosKeyboardAvoidingEnabled(true);
-    };
-
-    const showSubscription = Keyboard.addListener(
-      "keyboardDidShow",
-      handleKeyboardDidShow,
-    );
-    const frameSubscription = Keyboard.addListener(
-      "keyboardDidChangeFrame",
-      handleKeyboardDidShow,
-    );
-    const hideSubscription = Keyboard.addListener(
-      "keyboardDidHide",
-      handleKeyboardDidHide,
-    );
-
-    return () => {
-      showSubscription.remove();
-      frameSubscription.remove();
-      hideSubscription.remove();
-    };
-  }, [windowHeight]);
-
-  useEffect(() => {
-    if (Platform.OS !== "android") return;
-
-    const handleKeyboardDidShow = (event: KeyboardEvent) => {
-      const nextHeight = Math.max(0, Math.round(event.endCoordinates?.height ?? 0));
-      setAndroidKeyboardHeight(nextHeight);
-    };
-
-    const handleKeyboardDidHide = () => {
-      setAndroidKeyboardHeight(0);
-    };
-
-    const showSubscription = Keyboard.addListener(
-      "keyboardDidShow",
-      handleKeyboardDidShow,
-    );
-    const hideSubscription = Keyboard.addListener(
-      "keyboardDidHide",
-      handleKeyboardDidHide,
-    );
-
-    return () => {
-      showSubscription.remove();
-      hideSubscription.remove();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (Platform.OS !== "android") return;
-    if (androidKeyboardHeight > 0 || androidQuestionLayoutHeight <= 0) return;
-    androidBaselineQuestionHeightRef.current = Math.max(
-      androidBaselineQuestionHeightRef.current,
-      androidQuestionLayoutHeight,
-    );
-  }, [androidKeyboardHeight, androidQuestionLayoutHeight]);
-
-  const handleQuestionContainerLayout = (event: LayoutChangeEvent) => {
-    if (Platform.OS !== "android") return;
-    const nextHeight = Math.round(event.nativeEvent.layout.height);
-    setAndroidQuestionLayoutHeight((currentHeight) =>
-      currentHeight === nextHeight ? currentHeight : nextHeight,
-    );
-  };
-
-  const syncAndroidKeyboardMetrics = () => {
-    if (Platform.OS !== "android") return;
-
-    const syncMetrics = () => {
-      if (!mountedRef.current) return;
-      const keyboardMetrics = Keyboard.metrics();
-      const measuredHeight = Math.max(
-        0,
-        Math.round(keyboardMetrics?.height ?? 0),
-      );
-      if (measuredHeight > 0) {
-        setAndroidKeyboardHeight(measuredHeight);
-      }
-    };
-
-    requestAnimationFrame(syncMetrics);
-    setTimeout(syncMetrics, 120);
-  };
+    promptScrollViewRef.current?.scrollTo?.({ y: 0, animated: false });
+  }, [windowWidth, windowHeight]);
 
   // Previous answered item tracking
   const [previousAnswerItem, setPreviousAnswerItem] =
     useState<PreviousAnswerItem | null>(null);
 
   // Animation values - migrated to Reanimated useSharedValue
-  const boxPositionX = useSharedValue(0);
-  const boxPositionY = useSharedValue(0);
-  const boxScale = useSharedValue(1);
+  const boxProgress = useSharedValue(1);
   const boxOpacity = useSharedValue(0);
   const shakeAnimation = useSharedValue(0);
   const feedbackOpacity = useSharedValue(0);
@@ -1830,7 +1871,12 @@ export default function ReviewQuestionScreen({
   const PromptScrollView = effectiveAnkiCardMode ? Animated.ScrollView : ScrollView;
   const shouldShowReviewItemMetadataInLayout =
     subjectJLPTLevel !== null ||
-    (shouldShowReviewItemMetadata && !isContextHintVisible);
+    (shouldShowReviewItemMetadata &&
+      (!isContextHintVisible ||
+        (adaptiveDuoReviewLayout &&
+          !effectiveAnkiCardMode &&
+          isLandscape &&
+          safeContentWidth >= 700)));
   const shouldShowAnkiReviewItemMetadata =
     effectiveAnkiCardMode &&
     (shouldShowReviewItemMetadata || subjectJLPTLevel !== null);
@@ -2368,7 +2414,7 @@ export default function ReviewQuestionScreen({
     setAnswerResult(null);
     setRetryCount(0);
     setNavigatingToDetail(false);
-    setShowRetryFeedback(false);
+    dismissRetryFeedback();
     setAnkiAnswerRevealed(false);
     setAnkiRevealQuestionKey(null);
     setIsPausedOnWrong(false);
@@ -2415,6 +2461,7 @@ export default function ReviewQuestionScreen({
   }, [
     cancelVoiceRecognition,
     currentQuestionKey,
+    dismissRetryFeedback,
     isVoiceReviewEnabled,
     effectiveAnkiCardMode,
     usesMultipleChoice,
@@ -2429,6 +2476,7 @@ export default function ReviewQuestionScreen({
   const startVoiceRecognitionRef = useRef(startVoiceRecognition);
   useLayoutEffect(() => {
     startVoiceRecognitionRef.current = startVoiceRecognition;
+    stopVoiceRecognitionRef.current = stopVoiceRecognition;
   });
 
   useLayoutEffect(() => {
@@ -2441,13 +2489,6 @@ export default function ReviewQuestionScreen({
     }
   }, [isVoiceReviewEnabled, isScreenFocused, navigatingToDetail, effectiveAnkiCardMode,
     usesMultipleChoice, canListenForVoiceAnswer, stopVoiceRecognition, cancelVoiceRecognition]);
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "background") stopVoiceRecognition();
-    });
-    return () => subscription.remove();
-  }, [stopVoiceRecognition]);
 
   useEffect(() => {
     if (!voiceSessionEnabled || !canListenForVoiceAnswer) return;
@@ -2636,7 +2677,10 @@ export default function ReviewQuestionScreen({
   };
 
   const animateShake = () => {
-    // Reset shake animation
+    // Reset shake animation and mint a token so typing or changing questions
+    // during the 350ms shake cancels showing a stale retry warning.
+    const shakeToken = retryShakeTokenRef.current + 1;
+    retryShakeTokenRef.current = shakeToken;
     shakeAnimation.value = 0;
 
     // Create a sequence of small movements to create a shake effect using Reanimated
@@ -2648,8 +2692,8 @@ export default function ReviewQuestionScreen({
       withTiming(5, { duration: 50 }),
       withTiming(-5, { duration: 50 }),
       withTiming(0, { duration: 50 }, (finished) => {
-        if (finished && mountedRef.current) {
-          scheduleOnRN(setShowRetryFeedback, true);
+        if (finished) {
+          scheduleOnRN(revealRetryFeedbackForToken, shakeToken);
         }
       }),
     );
@@ -2660,35 +2704,25 @@ export default function ReviewQuestionScreen({
   };
 
   const animateAnsweredItemBox = () => {
-    const topMargin = 130; // Keep the scaled preview clear of long question text
-    const targetX = -(windowWidth / 2); // Move left
-    const targetY = -(windowHeight / 2) + topMargin; // Move up
-    const targetScale = 0.6;
-
-    // Reset animation values to starting position (center of screen)
-    boxPositionX.value = 0;
-    boxPositionY.value = 0;
-    boxScale.value = 1;
+    cancelAnimation(boxProgress);
     boxOpacity.value = 1;
 
     if (!reviewAnimatePreviousQuestion) {
-      boxPositionX.value = targetX;
-      boxPositionY.value = targetY;
-      boxScale.value = targetScale;
+      boxProgress.value = 1;
       return;
     }
 
-    // Animate the box from center to top left using Reanimated (runs in parallel by default)
-    boxPositionX.value = withTiming(targetX, { duration: 600 });
-    boxPositionY.value = withTiming(targetY, { duration: 600 });
-    boxScale.value = withTiming(targetScale, { duration: 600 });
+    // Animate the box from the subject prompt center (progress=0) to its corner anchor (progress=1).
+    // Layout/orientation/fold changes only move the corner anchor and never replay this animation.
+    boxProgress.value = 0;
+    boxProgress.value = withTiming(1, { duration: 600 });
   };
 
   useEffect(() => {
-    if (mixedPrevious || previousAnswerItem) animateAnsweredItemBox();
+    if (mixedPrevious) animateAnsweredItemBox();
     // Mixed answers arrive independently of this provider's own submissions.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mixedPrevious, reviewAnimatePreviousQuestion, windowWidth, windowHeight]);
+  }, [mixedPrevious]);
 
   const handleAnswerChange = (text: string) => {
     if (!reviewActiveRef.current) return;
@@ -2702,10 +2736,18 @@ export default function ReviewQuestionScreen({
         setAnswered(false);
         setAnswerResult(null);
       }
+      const previousText = userAnswerRef.current;
       userAnswerRef.current = text;
-      // Hide retry feedback when user starts typing again
-      if (showRetryFeedback) {
-        setShowRetryFeedback(false);
+      // Invalidate any in-flight shake reveal and hide retry feedback as soon as
+      // the user types non-empty text (or deletes non-empty text). Ignore empty
+      // change events emitted by post-shake clearInput() after userAnswerRef is cleared.
+      if (text.length > 0) {
+        retryShakeTokenRef.current += 1;
+        if (showRetryFeedback) {
+          dismissRetryFeedback();
+        }
+      } else if (previousText.length > 0 && showRetryFeedback) {
+        dismissRetryFeedback();
       }
     }
   };
@@ -3479,7 +3521,7 @@ export default function ReviewQuestionScreen({
     setAnswered(false);
     setAnswerResult(null);
     setRetryCount(0);
-    setShowRetryFeedback(false);
+    dismissRetryFeedback();
     setAnkiAnswerRevealed(false);
     setAnkiRevealQuestionKey(null);
     setIsPausedOnWrong(false);
@@ -3534,7 +3576,7 @@ export default function ReviewQuestionScreen({
     setAnswered(false);
     setAnswerResult(null);
     setRetryCount(0);
-    setShowRetryFeedback(false);
+    dismissRetryFeedback();
     resetInputFeedback();
     if (kanaInputRef.current?.clearInput) {
       kanaInputRef.current.clearInput();
@@ -3586,7 +3628,7 @@ export default function ReviewQuestionScreen({
     setAnswered(false);
     setAnswerResult(null);
     setRetryCount(0);
-    setShowRetryFeedback(false);
+    dismissRetryFeedback();
     resetInputFeedback();
     if (kanaInputRef.current?.clearInput) {
       kanaInputRef.current.clearInput();
@@ -3618,7 +3660,7 @@ export default function ReviewQuestionScreen({
     setWrongAnswerText(null);
     setCloseAnswerText(null);
     setRetryCount(0);
-    setShowRetryFeedback(false);
+    dismissRetryFeedback();
     resetInputFeedback();
     if (kanaInputRef.current?.clearInput) {
       kanaInputRef.current.clearInput();
@@ -4051,6 +4093,7 @@ export default function ReviewQuestionScreen({
       style={[
         styles.pausedDetailsActionButton,
         pausedUi.buttons.detailsButton,
+        isShortLandscapeReview && { minHeight: 30, paddingVertical: 5 },
         { borderColor: `${color}55`, backgroundColor: `${color}22` },
         disabled && styles.pausedActionDisabled,
       ]}
@@ -4059,7 +4102,12 @@ export default function ReviewQuestionScreen({
       activeOpacity={0.78}
     >
       <Ionicons name={iconName} size={pausedUi.buttons.detailsIconSize} color={color} />
-      <Text style={[styles.pausedDetailsActionButtonText, pausedUi.buttons.detailsText, { color }]}>
+      <Text
+        numberOfLines={2}
+        adjustsFontSizeToFit
+        minimumFontScale={0.82}
+        style={[styles.pausedDetailsActionButtonText, pausedUi.buttons.detailsText, { color }]}
+      >
         {label}
       </Text>
     </TouchableOpacity>
@@ -4172,6 +4220,7 @@ export default function ReviewQuestionScreen({
       <View
         style={[
           styles.pausedDetailsCorrectAnswer,
+          isShortLandscapeReview && { paddingVertical: 4, marginTop: 5 },
           {
             borderColor: `${accentColor}66`,
             backgroundColor: `${accentColor}16`,
@@ -4228,16 +4277,19 @@ export default function ReviewQuestionScreen({
       transparent
       animationType="fade"
       onRequestClose={closeStudyMaterialNoteModal}
+      statusBarTranslucent
     >
       <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={[
           styles.studyMaterialNoteModalOverlay,
           {
             paddingTop: Math.max(16, noteModalInsets.top),
-            paddingBottom: 16 + androidKeyboardLift,
+            paddingLeft: Math.max(16, noteModalInsets.left),
+            paddingRight: Math.max(16, noteModalInsets.right),
+            paddingBottom: resolveBottomActionPadding(noteModalInsets.bottom, 16),
           },
         ]}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <View
           style={[
@@ -4276,6 +4328,7 @@ export default function ReviewQuestionScreen({
             containerStyle={styles.studyMaterialNoteEditor}
             style={[
               styles.studyMaterialNoteInput,
+              windowHeight <= 700 && { minHeight: 72 },
               {
                 borderColor: theme.border,
                 color: theme.textColor,
@@ -4384,7 +4437,7 @@ export default function ReviewQuestionScreen({
     setAnswered(false);
     setAnswerResult(null);
     setRetryCount(0);
-    setShowRetryFeedback(false);
+    dismissRetryFeedback();
     resetInputFeedback();
     if (kanaInputRef.current?.clearInput) {
       kanaInputRef.current.clearInput();
@@ -4992,29 +5045,88 @@ export default function ReviewQuestionScreen({
     else handleAnkiAnswerButton(true);
   };
 
-  const canToggleJitaiFont =
+  const useCompactFloatingOffsets =
+    noteModalInsets.top <= 0 || windowHeight <= 520;
+  const isPausedSubjectDetailsActive =
+    effectiveShowAnswerStopSubjectDetails &&
+    (isPausedOnWrong || isPausedOnCloseAnswer || isPausedOnCorrect) &&
+    !effectiveAnkiCardMode;
+  const sessionCanToggleJitaiFont =
     jitaiEnabled &&
     !audioPrompt &&
     !overridePromptText &&
     Boolean(subject.data.characters);
+  const canToggleJitaiFont = sessionCanToggleJitaiFont;
   const isUsingDefaultJitaiFont =
     !jitaiCycleAllFonts && jitaiFontCycleIndex % 2 === 1;
-  const showReviewSearchButton = reviewSearchButtonEnabled && !isLessonFlow;
-  const showWrapUpButton =
-    isWrapUpAvailable && !isLessonFlow && !isWrapUpMode && !hideReviewWrapUpButton;
-  const showWrapUpIndicator = isWrapUpMode && !isLessonFlow;
-  const hasFloatingWrapUpPill = showWrapUpButton || showWrapUpIndicator;
-  const floatingToolButtonsTop = hasFloatingWrapUpPill
-    ? FLOATING_REVIEW_TOOL_BUTTON_TOP_WITH_WRAP_UP
-    : FLOATING_REVIEW_TOOL_BUTTON_TOP_WITHOUT_WRAP_UP;
-  const floatingSearchButtonTop = floatingToolButtonsTop;
-  const floatingSearchButtonRight = FLOATING_REVIEW_TOOL_BUTTON_RIGHT;
-  const floatingJitaiButtonTop = floatingToolButtonsTop;
-  const floatingJitaiButtonRight =
-    FLOATING_REVIEW_TOOL_BUTTON_RIGHT +
-    (showReviewSearchButton
-      ? FLOATING_REVIEW_TOOL_BUTTON_SIZE + FLOATING_REVIEW_TOOL_BUTTON_GAP
-      : 0);
+  const sessionShowReviewSearchButton =
+    reviewSearchButtonEnabled && !isLessonFlow;
+  const showReviewSearchButton = sessionShowReviewSearchButton;
+  const sessionShowWrapUpButton =
+    isWrapUpAvailable &&
+    !isLessonFlow &&
+    !isWrapUpMode &&
+    !hideReviewWrapUpButton;
+  const showWrapUpButton = sessionShowWrapUpButton;
+  const sessionShowWrapUpIndicator = isWrapUpMode && !isLessonFlow;
+  const showWrapUpIndicator = sessionShowWrapUpIndicator;
+  const sessionHasFloatingWrapUpPill =
+    sessionShowWrapUpButton || sessionShowWrapUpIndicator;
+  const sessionHasFloatingToolButtonsRow =
+    sessionShowReviewSearchButton || sessionCanToggleJitaiFont;
+  const hasFloatingWrapUpPill =
+    !isPausedSubjectDetailsActive && sessionHasFloatingWrapUpPill;
+  const hasFloatingToolButtonsRow =
+    !isPausedSubjectDetailsActive && sessionHasFloatingToolButtonsRow;
+  // On Duo Cover Portrait with a right-side status cutout, idle Focus/Clock/Wi-Fi end
+  // at y=174pt centered ~48pt from the right edge, whereas an active Live Activity
+  // expands the vertical Dynamic Island + pushed Clock/5G ring down to y=264.3pt.
+  // Dock [🏳 Wrap Up] above [Aa]/[🔍] underneath Wi-Fi ONLY when idle (no Live Activity
+  // expanding the rail), no open Context Hint or Paused Details sheet, and the docked
+  // stack clears the unified lower answer chrome (including tall Japanese keyboards) by >=8pt.
+  // Otherwise automatically dock them cleanly left of the 84pt Dynamic Island rail.
+  const questionContainerTopPadding = 16;
+  const questionContainerBaseBottomPadding = Platform.OS === "ios" ? 0 : 16;
+  const isPausedForDock =
+    isPausedOnWrong || isPausedOnCloseAnswer || isPausedOnCorrect;
+  const {
+    extraWrapUpTextHeight,
+    underWifiToolsBottom,
+    sessionIsDuoCoverUnderWifiTools,
+    isDuoCoverUnderWifiTools,
+    floatingWrapUpTop,
+    floatingTopPopupOffset,
+    floatingOverlayRight,
+    floatingToolButtonsTop,
+    floatingToolButtonSize,
+    floatingSearchButtonRight,
+    floatingSearchButtonTop,
+    floatingJitaiButtonRight,
+    floatingJitaiButtonTop,
+  } = resolveReviewFloatingToolsLayout({
+    insets: noteModalInsets,
+    windowHeight,
+    duoPosture,
+    systemOcclusion,
+    adaptiveDuoReviewLayout,
+    reviewHeaderBottom,
+    normalizedAppTextScale,
+    dockedKeyboardInset,
+    pausedScaleExtraHeight,
+    effectiveAnkiCardMode,
+    isContextHintVisible,
+    isPausedWithDetailsSheet:
+      isPausedForDock &&
+      effectiveShowAnswerStopSubjectDetails &&
+      pausedDetailsSheetVisible &&
+      !effectiveAnkiCardMode,
+    sessionHasFloatingWrapUpPill,
+    sessionHasFloatingToolButtonsRow,
+    sessionShowReviewSearchButton,
+    sessionCanToggleJitaiFont,
+    useCompactFloatingOffsets,
+    questionContainerBaseBottomPadding,
+  });
   const directAnkiPartOfSpeechValues = useMemo(() => {
     const partsOfSpeech = (
       subject.data as {
@@ -5461,18 +5573,6 @@ export default function ReviewQuestionScreen({
     };
   });
 
-  // Animation style for the answered item box
-  const answeredItemBoxStyle = useAnimatedStyle(() => {
-    return {
-      transform: [
-        { translateX: boxPositionX.value },
-        { translateY: boxPositionY.value },
-        { scale: boxScale.value },
-      ],
-      opacity: boxOpacity.value,
-    };
-  });
-
   // Animation style for progress bar
   const progressBarStyle = useAnimatedStyle(() => {
     "worklet";
@@ -5579,15 +5679,6 @@ export default function ReviewQuestionScreen({
   const shouldAnimatePausedDetailsLayout =
     effectiveShowAnswerStopSubjectDetails &&
     (Platform.OS !== "ios" || effectiveAnkiCardMode || isPausedOnAnswer);
-  const pausedSubjectDetailsPanelHeight = Math.round(
-    Math.max(
-      240,
-      Math.min(
-        windowHeight * (windowWidth > windowHeight ? 0.5 : 0.48),
-        430,
-      ),
-    ),
-  );
   const pausedDetailsLayoutTransition = LinearTransition.duration(260).easing(
     Easing.out(Easing.cubic),
   );
@@ -5667,52 +5758,259 @@ export default function ReviewQuestionScreen({
       : wrongAnswerText;
   const submitIconName =
     answered || isPausedOnAnswer ? "chevron-forward" : "arrow-forward";
-  const androidAppliedKeyboardResize =
-    Platform.OS === "android" &&
-    androidKeyboardHeight > 0 &&
-    androidBaselineQuestionHeightRef.current > 0
-      ? Math.max(
-          0,
-          androidBaselineQuestionHeightRef.current - androidQuestionLayoutHeight,
-        )
-      : 0;
-  const androidKeyboardFallbackLift =
-    Platform.OS === "android" && androidKeyboardHeight > 0
-      ? Math.max(0, androidKeyboardHeight - androidAppliedKeyboardResize)
-      : 0;
-  const androidKeyboardLift = Math.min(
-    androidKeyboardFallbackLift,
-    Math.round(windowHeight * 0.6),
-  );
   const isLandscape = windowWidth > windowHeight;
-  // A short landscape window has room beside the answer card, but not above
-  // it once the software keyboard is open. Keep both in the same stable pane.
-  const useCompactTypedLayout =
-    Platform.OS === "ios" &&
-    isLandscape &&
-    windowHeight <= 500 &&
-    !effectiveAnkiCardMode &&
-    !hideTypedAnswerInput &&
-    !isPausedOnAnswer &&
-    !audioPrompt;
   const isLargeIPadLandscape =
     Platform.OS === "ios" &&
     Platform.isPad &&
     isLandscape &&
     Math.min(windowWidth, windowHeight) >= 800;
   const shouldOffsetSrsCardToSide = isLargeIPadLandscape && iosKeyboardVisible;
-  const centeredSrsCardLeft = Math.max(
+  // A short landscape window has room beside the answer card, but not above
+  // it once the software keyboard is open. Keep both in the same stable pane
+  // across active typing AND standalone paused answer cards.
+  const isShortLandscapeReview =
+    (Platform.OS === "ios" || Platform.OS === "android") &&
+    isLandscape &&
+    windowHeight <= FOLDABLE_LAYOUT_METRICS.shortLandscapeMaxHeight;
+  const useCompactTypedLayout =
+    isShortLandscapeReview &&
+    !effectiveAnkiCardMode &&
+    !hideTypedAnswerInput &&
+    !shouldShowPausedSubjectDetails &&
+    !audioPrompt;
+  const activeBottomInset = shouldShowPausedSubjectDetails
+    ? 0
+    : noteModalInsets.bottom;
+  // Mirror ReviewKeyboardAvoidingView's iOS paddingBottom (+10pt matches keyboardVerticalOffset).
+  // On iOS, IosReviewKeyboardAvoidingView returns { paddingBottom: 0 } when disabled/closed,
+  // overriding styles.questionContainer's 16pt bottom padding; on Android, 16pt remains.
+  const liveKeyboardInsetForFallback =
+    !shouldUseDockedKeyboardBudget &&
+    !isPausedOnAnswer &&
+    !hideTypedAnswerInput &&
+    !effectiveAnkiCardMode &&
+    activeKeyboardHeight > 0
+      ? Platform.OS === "ios"
+        ? Math.max(0, activeKeyboardHeight - noteModalInsets.bottom + 10)
+        : activeKeyboardHeight
+      : 0;
+  const stableKeyboardInset = shouldUseDockedKeyboardBudget
+    ? dockedKeyboardInset
+    : liveKeyboardInsetForFallback;
+  const paneHeightKeyboardClosed = Math.max(
     0,
-    Math.round((windowWidth - SRS_CARD_WIDTH) / 2 - 16),
+    windowHeight -
+      reviewHeaderBottom -
+      noteModalInsets.bottom -
+      questionContainerTopPadding -
+      questionContainerBaseBottomPadding,
   );
-  const srsCardPositionStyle = shouldOffsetSrsCardToSide
-    ? { right: SRS_CARD_SIDE_OFFSET }
-    : { left: centeredSrsCardLeft };
+  const verticalSpaceAboveDockedKeyboard = Math.max(
+    0,
+    paneHeightKeyboardClosed - stableKeyboardInset,
+  );
+  // Mode-invariant compact layout & metadata-row flags: NEVER branch on isPausedOnAnswer,
+  // hideTypedAnswerInput, or shouldShowPausedSubjectDetails so prompt framing stays locked
+  // across Typed <-> Paused Standalone <-> Paused Details <-> Multiple Choice.
+  const isCompactVerticalReviewLayout =
+    adaptiveDuoReviewLayout &&
+    !effectiveAnkiCardMode &&
+    !useCompactTypedLayout &&
+    (windowHeight <= 720 ||
+      effectivePausedRevealScale > 1.05 ||
+      effectivePausedButtonScale > 1.05 ||
+      normalizedAppTextScale > 1 ||
+      (shouldUseDockedKeyboardBudget &&
+        verticalSpaceAboveDockedKeyboard <= 320));
+  const useCompactMetadataRow =
+    adaptiveDuoReviewLayout &&
+    !effectiveAnkiCardMode &&
+    !useCompactTypedLayout &&
+    (isCompactVerticalReviewLayout ||
+      verticalSpaceAboveDockedKeyboard <= 440);
+  const textScaleReserveFactor =
+    1 + Math.max(0, normalizedAppTextScale - 1) * 0.85;
+  const metadataWrapsTwoRowsAtLargeText =
+    useCompactMetadataRow &&
+    normalizedAppTextScale >= 1.2 &&
+    subjectJLPTLevel !== null &&
+    shouldShowReviewItemMetadata &&
+    safeContentWidth <= 420;
+  // Rendered vertical chrome budgets: single-row wrapping metadata pills (~34pt, or
+  // ~72pt when 3 pills wrap to 2 rows at >=1.2x text scale) vs 3 stacked pills (~104pt),
+  // plus ~44pt when voice-status is active. Retry warnings render as zero-layout-shift
+  // overlays so triggering them never resizes the prompt or shifts the answer bar.
+  const estimatedMetadataHeight = shouldShowReviewItemMetadataInLayout
+    ? Math.round(
+        (useCompactMetadataRow ? 34 : 104) * textScaleReserveFactor,
+      ) + (metadataWrapsTwoRowsAtLargeText ? 38 : 0)
+    : 0;
+  // Reserve the 44pt voice-status slot steadily from Frame 0 whenever iOS voice
+  // reviews are enabled so toggling the microphone or interim transcripts never
+  // resizes or shifts the prompt mid-question.
+  const estimatedExtraAnswerHeight = isVoiceReviewEnabled
+    ? Platform.OS === "ios" ||
+      voiceSessionEnabled ||
+      voiceError ||
+      voiceInterimTranscript
+      ? 44
+      : 0
+    : 0;
+  const estimatedChoiceCount = Math.max(2, answerChoices.length || 4);
+  const estimatedMultipleChoiceChoicesHeight = Math.round(
+    (estimatedChoiceCount * (isCompactVerticalReviewLayout ? 44 : 52) +
+      Math.max(0, estimatedChoiceCount - 1) *
+        (isCompactVerticalReviewLayout ? 6 : 8) +
+      (isCompactVerticalReviewLayout ? 20 : 24)) *
+      (1 + Math.max(0, normalizedAppTextScale - 1) * 0.25),
+  );
+  const estimatedMultipleChoiceCardHeight = Math.round(
+    ((isCompactVerticalReviewLayout ? 36 : 44) +
+      (isCompactVerticalReviewLayout ? 38 : 44)) *
+      (1 + Math.max(0, normalizedAppTextScale - 1) * 0.25),
+  ) + estimatedMultipleChoiceChoicesHeight;
+  const isCompactPausedCardLayout =
+    isPausedOnAnswer && !shouldShowPausedSubjectDetails && windowHeight <= 720;
+  // Single unified prompt band shared across Active Typed, Paused Standalone,
+  // Paused Details Sheet, and Multiple Choice so switching between keyboard and
+  // answer screen produces zero vertical jump (Δy = 0) and zero glyph resize (Δh = 0).
+  const answerBarHeight =
+    (isCompactVerticalReviewLayout ? 36 : 44) + ANSWER_INPUT_HEIGHT;
+  const typedLowerChromeHeight =
+    stableKeyboardInset +
+    answerBarHeight +
+    estimatedMetadataHeight +
+    estimatedExtraAnswerHeight;
+  const pausedStandaloneLowerChromeHeight =
+    (windowHeight <= 720 ? 323 : 384) +
+    pausedScaleExtraHeight +
+    estimatedMetadataHeight;
+  const mcLowerChromeHeight =
+    estimatedMultipleChoiceCardHeight +
+    estimatedMetadataHeight +
+    estimatedExtraAnswerHeight;
+  const hasPausedDetailsExtraActionRow =
+    item.subject.id > 0 &&
+    ((showAddSynonymButton && questionType === "meaning") ||
+      (questionType === "reading" && Boolean(audioPromptReading)));
+  // Include scaled text/button chrome and optional second action rows (+ Synonym
+  // or Replay Audio) so resolveReviewPausedDetailsHeight accurately caps the sheet
+  // below active Dynamic Island / Live Activity occlusion and locked prompts.
+  const pausedDetailsExtraChromeHeight =
+    Math.round(
+      Math.max(0, normalizedAppTextScale - 1) * 135 +
+        Math.max(
+          0,
+          Math.max(effectivePausedRevealScale, effectivePausedButtonScale) - 1,
+        ) *
+          65,
+    ) + (hasPausedDetailsExtraActionRow ? Math.round(52 * textScaleReserveFactor) : 0);
+  const detailsSheetChromeHeight =
+    (isShortLandscapeReview ? 178 : windowHeight <= 720 ? 204 : 244) +
+    pausedDetailsExtraChromeHeight;
+  // On short landscape (height <= 500, e.g., Duo Cover Landscape 678x466 and
+  // iPhone 18 Pro Landscape 874x402), Typed & Paused Standalone use the horizontal
+  // side-by-side compactTypedLayout, so vertically stacked Multiple Choice and
+  // Paused Details must NOT reserve pausedStandaloneLowerChromeHeight (357pt) —
+  // doing so would collapse unifiedPromptBandHeight to 0 and crush prompts to 32pt.
+  const shortLandscapePausedFullPaneHeight = Math.max(
+    0,
+    windowHeight -
+      reviewHeaderBottom -
+      questionContainerTopPadding -
+      questionContainerBaseBottomPadding,
+  );
+  const shortLandscapePausedPromptTarget = Math.max(
+    72,
+    Math.min(92, Math.round(shortLandscapePausedFullPaneHeight * 0.24)),
+  );
+  const shortLandscapePausedPanelHeight = Math.max(
+    64,
+    Math.min(
+      140,
+      shortLandscapePausedFullPaneHeight -
+        detailsSheetChromeHeight -
+        shortLandscapePausedPromptTarget,
+    ),
+  );
+  const shortLandscapeMcHeaderReserve = 36;
+  const shortLandscapeMcDontKnowReserve = 38;
+  const shortLandscapeMcVerticalBudget =
+    paneHeightKeyboardClosed -
+    estimatedMetadataHeight -
+    estimatedExtraAnswerHeight -
+    shortLandscapeMcHeaderReserve -
+    shortLandscapeMcDontKnowReserve -
+    86;
+  const shortLandscapeMcChoicesCap = Math.max(110, shortLandscapeMcVerticalBudget);
+  const shortLandscapeMcLowerChromeHeight =
+    shortLandscapeMcHeaderReserve +
+    Math.min(estimatedMultipleChoiceChoicesHeight, shortLandscapeMcChoicesCap) +
+    shortLandscapeMcDontKnowReserve +
+    estimatedMetadataHeight +
+    estimatedExtraAnswerHeight;
+  const unifiedLowerChromeHeight =
+    isShortLandscapeReview && !useCompactTypedLayout
+      ? shouldShowPausedSubjectDetails
+        ? detailsSheetChromeHeight + shortLandscapePausedPanelHeight
+        : hideTypedAnswerInput && !isPausedOnAnswer
+          ? shortLandscapeMcLowerChromeHeight
+          : Math.max(typedLowerChromeHeight, pausedStandaloneLowerChromeHeight)
+      : Math.max(
+          typedLowerChromeHeight,
+          pausedStandaloneLowerChromeHeight,
+          mcLowerChromeHeight,
+        );
+  const unifiedPromptBandAvailablePaneHeight =
+    isShortLandscapeReview && shouldShowPausedSubjectDetails
+      ? shortLandscapePausedFullPaneHeight
+      : paneHeightKeyboardClosed;
+  const unifiedPromptBandHeight = Math.max(
+    0,
+    unifiedPromptBandAvailablePaneHeight - unifiedLowerChromeHeight,
+  );
+  // Lock the vertical prompt band across Typed, Paused Standalone, and Multiple
+  // Choice (and short <=720pt Paused Details screens) so kanji stays stationary
+  // across keyboard/toast transitions, while letting tall >720pt screens (like
+  // Duo Unfolded Portrait) reclaim vertical space for a full Paused Details body.
+  const useUnifiedPromptBand =
+    !effectiveAnkiCardMode &&
+    !isContextHintVisible &&
+    !useCompactTypedLayout &&
+    !(shouldShowPausedSubjectDetails && windowHeight > 720) &&
+    !audioPrompt &&
+    unifiedPromptBandHeight > 0;
+  const estimatedPromptHeight = useCompactTypedLayout
+    ? verticalSpaceAboveDockedKeyboard
+    : unifiedPromptBandHeight;
+  const isImageRadicalPrompt =
+    subject.object === "radical" &&
+    !subject.data?.characters?.trim() &&
+    Boolean(subject.data?.character_images?.length);
+  const promptCharacterCount = Math.max(
+    Array.from(subject.data?.characters?.trim() ?? "").length,
+    isImageRadicalPrompt ? 1 : 0,
+  );
+  const isVocabularyFrequencyBadgeVisible =
+    Boolean(showVocabularyFrequency) &&
+    !audioPrompt &&
+    !isLessonFlow &&
+    (subject.object === "vocabulary" ||
+      subject.object === "kana_vocabulary");
+  const hasVisiblePreviousAnswerBox =
+    !hidePreviousAnswer && Boolean(previousAnswerItem || mixedPrevious);
   const shouldShowSrsProgressionCard =
     !!srsProgression && srsProgressionCardDisplayMode !== "hidden";
-  const shouldUseCompactSrsProgressionCard =
-    shouldShowSrsProgressionCard &&
-    srsProgressionCardDisplayMode === "compact";
+  // Actual VocabularyFrequencyBadge height is 24pt (8pt marginTop + 16pt line height),
+  // mode-invariant so "#---" never triggers a resize between Typed and Paused screens.
+  const vocabularyFrequencyBadgeReserve =
+    adaptiveDuoReviewLayout &&
+    isVocabularyFrequencyBadgeVisible &&
+    !isContextHintVisible
+      ? Math.round(24 * textScaleReserveFactor)
+      : 0;
+  // Precompute Anki overlay & card budgets before top-clearance/prompt sizing so
+  // Anki front <-> revealed never shrinks or remounts the kanji mid-animation.
   const shouldFullyHideAnkiAnswer =
     ankiHideAnswerCompletely && !isCurrentQuestionAnkiRevealed;
   const showAnkiSkipChip =
@@ -5722,26 +6020,864 @@ export default function ReviewQuestionScreen({
     canReplayAnkiAudio &&
     isCurrentQuestionAnkiRevealed &&
     !effectiveAnkiButtonlessMode;
-  const ankiPreCardOverlayInset =
-    effectiveAnkiCardMode && (shouldShowAnkiReviewItemMetadata || showAnkiSkipChip)
-      ? ankiPreCardOverlayHeight : 0;
+  const willShowAnkiKanjiComposition = Boolean(
+    effectiveAnkiCardMode &&
+      ankiShowKanjiComposition &&
+      subject.object === "vocabulary" &&
+      subject.id > 0,
+  );
+  const willShowAnkiReplayButton = Boolean(
+    effectiveAnkiCardMode &&
+      ankiShowReplayAudioButton &&
+      canReplayAnkiAudio &&
+      !effectiveAnkiButtonlessMode,
+  );
+  const isCompactAnkiViewport = adaptiveDuoReviewLayout && windowHeight <= 720;
+  const ankiSrsTier: "micro" | "compact" | "standard" =
+    windowHeight <= 560 ||
+    (shouldShowAnkiReviewItemMetadata &&
+      Boolean(allowSkippingReviews && onSkip) &&
+      windowHeight <= 720)
+      ? "micro"
+      : windowHeight <= 760
+        ? "compact"
+        : "standard";
+  const hasAnkiPreCardRowItems =
+    shouldShowAnkiReviewItemMetadata || showAnkiSkipChip;
+  const hasAnkiPreCardRowItemsForSizing =
+    shouldShowAnkiReviewItemMetadata || Boolean(allowSkippingReviews && onSkip);
+  const isAnkiCompactPromptSizing =
+    effectiveAnkiCardMode && !isContextHintVisible && !audioPrompt;
+  const shouldClampAnkiPromptHeight =
+    isAnkiCompactPromptSizing ||
+    (effectiveAnkiCardMode && isCurrentQuestionAnkiRevealed && !audioPrompt);
+  const isDuoTopRightRailForAnkiCard =
+    !useCompactTypedLayout &&
+    duoPosture.hasReclaimableRightRail &&
+    systemOcclusion.topRightRailOcclusionBottom > 0;
+  const maxAnkiRevealedContentHeight = Math.min(
+    Math.max(200, Math.round(windowHeight * 0.56)),
+    isDuoTopRightRailForAnkiCard
+      ? Math.max(
+          200,
+          windowHeight -
+            noteModalInsets.bottom -
+            Math.ceil(systemOcclusion.topRightRailOcclusionBottom) -
+            44 -
+            20,
+        )
+      : Number.POSITIVE_INFINITY,
+  );
+  const ankiBannerHeight = isCompactAnkiViewport ? 36 : 44;
+  const ankiPrimaryAnswerContentHeight =
+    (isCompactAnkiViewport ? 18 : 44) +
+    (effectiveAnkiGroupQuestions ? 54 : 26);
+  const ankiSupplementaryContentHeight =
+    ankiSupplementaryAnswerRows.length > 0
+      ? (isCompactAnkiViewport ? 6 : 10) +
+        ankiSupplementaryAnswerRows.reduce(
+          (total, row) => total + (row.pitchAccentGraph ? 76 : 34),
+          0,
+        )
+      : 0;
+  const ankiCompositionContentHeight = willShowAnkiKanjiComposition
+    ? isCompactAnkiViewport
+      ? 72
+      : 88
+    : 0;
+  const ankiReplayContentHeight = willShowAnkiReplayButton ? 42 : 0;
+  const ankiButtonsContentHeight = effectiveAnkiButtonlessMode
+    ? 0
+    : isCompactAnkiViewport
+      ? 66
+      : 100;
+  const rawAnkiContentHeight = Math.round(
+    (ankiPrimaryAnswerContentHeight +
+      ankiSupplementaryContentHeight +
+      ankiCompositionContentHeight) *
+      (1 + Math.max(0, normalizedAppTextScale - 1) * 0.85) +
+      ankiReplayContentHeight +
+      ankiButtonsContentHeight *
+        (1 + Math.max(0, normalizedAppTextScale - 1) * 0.45),
+  );
+  const estimatedRevealedAnkiCardHeight =
+    Math.min(maxAnkiRevealedContentHeight, rawAnkiContentHeight) +
+    ankiBannerHeight;
+  const shouldReserveAnkiInlineSrsSlot =
+    effectiveAnkiCardMode &&
+    !isLessonFlow &&
+    srsProgressionCardDisplayMode === "normal" &&
+    !isContextHintVisible &&
+    !useCompactTypedLayout;
+  // Deterministic pre-card row height (never driven by live onLayout state) so
+  // hiding the Skip chip on Anki reveal never bumps kanji fontSize mid-animation.
+  // At appTextSizeScale >= 1.2x with JLPT + Level + SRS badges, chips wrap to
+  // two rows on narrow/cover widths (~78pt), so reserve that height upfront.
+  const ankiPreCardWrapsTwoRows =
+    shouldShowAnkiReviewItemMetadata &&
+    showJLPTLevel &&
+    normalizedAppTextScale >= 1.2 &&
+    safeContentWidth <= 420;
+  const ankiPreCardRowHeightForSizing = hasAnkiPreCardRowItemsForSizing
+    ? Math.round(
+        (ankiPreCardWrapsTwoRows
+          ? 88
+          : normalizedAppTextScale > 1
+            ? 52
+            : shouldShowAnkiReviewItemMetadata && Boolean(allowSkippingReviews && onSkip)
+              ? 44
+              : 38) * textScaleReserveFactor,
+      )
+    : 0;
+  const ankiPreCardOverlayReserveBase = effectiveAnkiCardMode
+    ? ankiPreCardRowHeightForSizing +
+      (shouldReserveAnkiInlineSrsSlot && !shouldOffsetSrsCardToSide
+        ? Math.round(
+            (ankiSrsTier === "micro"
+              ? 44
+              : ankiSrsTier === "compact"
+                ? 52
+                : 62) * textScaleReserveFactor,
+          )
+        : 0)
+    : 0;
+  // Keep top prompt corridor clear on ALL devices/postures whenever floating Wrap Up,
+  // [Aa]/[Search], Previous Answer, or compact top SRS overlays would horizontally
+  // intersect the centered prompt (computed from session-level flags BEFORE SRS tiering).
+  const reclaimPromptRightForClearance =
+    !useCompactTypedLayout &&
+    duoPosture.hasReclaimableRightRail &&
+    !isContextHintVisible;
+  const promptViewportTopY = reviewHeaderBottom + questionContainerTopPadding;
+  const promptCenterX = reclaimPromptRightForClearance
+    ? windowWidth / 2
+    : noteModalInsets.left +
+      (windowWidth - noteModalInsets.left - noteModalInsets.right) / 2;
+  const prelimSrsReserve =
+    !isLessonFlow && srsProgressionCardDisplayMode === "normal"
+      ? Math.round((windowHeight <= 720 ? 30 : 40) * textScaleReserveFactor)
+      : 0;
+  const prelimAnkiOverlayReserve = isContextHintVisible
+    ? (hasAnkiPreCardRowItems
+        ? ankiPreCardOverlayHeight > 0
+          ? ankiPreCardOverlayHeight
+          : Math.max(ankiPreCardRowHeightForSizing, 38)
+        : 0) + 14
+    : ankiPreCardOverlayReserveBase;
+  const prelimPromptHeightForWidth = shouldClampAnkiPromptHeight
+    ? Math.max(
+        isContextHintVisible ? 44 : 72,
+        windowHeight -
+          reviewHeaderBottom -
+          noteModalInsets.bottom -
+          estimatedRevealedAnkiCardHeight -
+          prelimAnkiOverlayReserve -
+          (questionContainerTopPadding + questionContainerBaseBottomPadding),
+      )
+    : Math.max(
+        40,
+        unifiedPromptBandHeight -
+          prelimSrsReserve -
+          vocabularyFrequencyBadgeReserve,
+      );
+  const promptTextScaleMultiplier = isImageRadicalPrompt ? 1 : normalizedAppTextScale;
+  // Unrevealed Anki fronts with open context hints do not height-clamp the prompt
+  // against a docked keyboard or revealed card, so width-based top-tool clearance
+  // uses the full rendered prompt size; revealed Anki prompts use the clamped height.
+  const prelimRenderedCharSize =
+    effectiveAnkiCardMode && !shouldClampAnkiPromptHeight
+      ? contextHintPromptSize * promptTextScaleMultiplier
+      : Math.min(
+          contextHintPromptSize * promptTextScaleMultiplier,
+          Math.max(32, Math.floor((prelimPromptHeightForWidth * 0.92) / 1.45)),
+        );
+  const estimatedPromptRenderedWidth = Math.min(
+    Math.max(120, safeContentWidth - 24),
+    promptCharacterCount * prelimRenderedCharSize,
+  );
+  const useCompactCoverFloatingTools =
+    adaptiveDuoReviewLayout && duoPosture.isCoverPortraitSideRail;
+  const floatingWrapUpEstimatedWidth = useCompactCoverFloatingTools
+    ? Math.ceil((isWrapUpMode ? 92 : 86) * normalizedAppTextScale)
+    : isWrapUpMode
+      ? Math.ceil(186 * normalizedAppTextScale)
+      : Math.ceil(114 * normalizedAppTextScale);
+  // On Duo Cover Portrait, evaluate prompt clearance against the deterministic
+  // left-of-rail tool envelope even while tools are parked under Wi-Fi (0-LA) so
+  // mid-question Dynamic Island expansions (such as the iOS orange microphone
+  // privacy indicator during Dictation or an incoming Live Activity) never flip
+  // coverWrapUpPromptTopPadding or resize/move the prompt.
+  const coverEnvelopeOverlayRight =
+    noteModalInsets.right >= IPHONE_DUO_METRICS.sideRailInsetThreshold
+      ? noteModalInsets.right + 12
+      : 16 + noteModalInsets.right;
+  const coverEnvelopeWrapUpTop = useCompactFloatingOffsets
+    ? reviewHeaderBottom + 10
+    : Math.max(82, reviewHeaderBottom + 10);
+  const coverEnvelopeToolButtonSize = 34;
+  const coverEnvelopeToolRowRight =
+    coverEnvelopeOverlayRight +
+    (sessionCanToggleJitaiFont && sessionShowReviewSearchButton
+      ? coverEnvelopeToolButtonSize + 6
+      : 0);
+  const floatingWrapUpLeftX = sessionHasFloatingWrapUpPill
+    ? useCompactCoverFloatingTools
+      ? windowWidth - coverEnvelopeOverlayRight - floatingWrapUpEstimatedWidth
+      : !sessionIsDuoCoverUnderWifiTools
+        ? windowWidth - floatingOverlayRight - floatingWrapUpEstimatedWidth
+        : windowWidth
+    : windowWidth;
+  const floatingToolRowLeftX = sessionHasFloatingToolButtonsRow
+    ? useCompactCoverFloatingTools
+      ? windowWidth - coverEnvelopeToolRowRight - coverEnvelopeToolButtonSize
+      : !sessionIsDuoCoverUnderWifiTools
+        ? windowWidth -
+          (sessionCanToggleJitaiFont
+            ? floatingJitaiButtonRight
+            : floatingSearchButtonRight) -
+          floatingToolButtonSize
+        : windowWidth
+    : windowWidth;
+  const floatingRow1BottomY = useCompactCoverFloatingTools
+    ? coverEnvelopeWrapUpTop + Math.ceil(30 + extraWrapUpTextHeight)
+    : sessionIsDuoCoverUnderWifiTools
+      ? floatingTopPopupOffset + 46
+      : floatingWrapUpTop + Math.ceil(36 + extraWrapUpTextHeight);
+  const floatingRow2BottomY = useCompactCoverFloatingTools
+    ? (sessionHasFloatingWrapUpPill
+        ? coverEnvelopeWrapUpTop + 38 + extraWrapUpTextHeight
+        : coverEnvelopeWrapUpTop) + coverEnvelopeToolButtonSize
+    : floatingToolButtonsTop + floatingToolButtonSize;
+  const promptHalfWidth = estimatedPromptRenderedWidth / 2;
+  const promptHorizontallyReachesRow2 =
+    sessionHasFloatingToolButtonsRow &&
+    (useCompactCoverFloatingTools || !sessionIsDuoCoverUnderWifiTools) &&
+    promptHalfWidth > Math.max(0, floatingToolRowLeftX - promptCenterX - 8);
+  const promptHorizontallyReachesRow1Base =
+    (sessionHasFloatingWrapUpPill &&
+      (useCompactCoverFloatingTools || !sessionIsDuoCoverUnderWifiTools) &&
+      promptHalfWidth > Math.max(0, floatingWrapUpLeftX - promptCenterX - 8)) ||
+    (hasVisiblePreviousAnswerBox &&
+      promptHalfWidth >
+        Math.max(0, promptCenterX - (noteModalInsets.left + 84) - 8));
+  const shouldReserveTopCompactSrsSlotBase =
+    !isLessonFlow &&
+    !effectiveAnkiCardMode &&
+    !useCompactTypedLayout &&
+    !isContextHintVisible &&
+    srsProgressionCardDisplayMode === "compact";
+  const computeCoverWrapUpPromptTopPadding = (reserveTopCompactSrs: boolean) => {
+    if (
+      !adaptiveDuoReviewLayout ||
+      (effectiveAnkiCardMode && !isAnkiCompactPromptSizing) ||
+      isContextHintVisible ||
+      useCompactTypedLayout ||
+      audioPrompt ||
+      promptCharacterCount < 1
+    ) {
+      return 0;
+    }
+    if (promptHorizontallyReachesRow2) {
+      return Math.max(0, floatingRow2BottomY + 6 - promptViewportTopY);
+    }
+    if (promptHorizontallyReachesRow1Base || reserveTopCompactSrs) {
+      return Math.max(
+        0,
+        (reserveTopCompactSrs
+          ? Math.max(
+              floatingRow1BottomY,
+              floatingTopPopupOffset + Math.ceil(38 * normalizedAppTextScale),
+            )
+          : floatingRow1BottomY) +
+          4 -
+          promptViewportTopY,
+      );
+    }
+    return 0;
+  };
+  const baseCoverWrapUpPromptTopPadding = computeCoverWrapUpPromptTopPadding(
+    shouldReserveTopCompactSrsSlotBase,
+  );
+  const rawBelowWordAfterTopPad = Math.max(
+    0,
+    unifiedPromptBandHeight -
+      baseCoverWrapUpPromptTopPadding -
+      vocabularyFrequencyBadgeReserve,
+  );
+  const rawBelowWordNoPad = Math.max(
+    0,
+    unifiedPromptBandHeight - vocabularyFrequencyBadgeReserve,
+  );
+  // On tight Duo Cover screens where both top floating tools (Row 1 + Row 2) and
+  // large text (>=1.2x) / 2-row metadata leave <105pt after top tool clearance,
+  // route the SRS toast cleanly into the top compact corridor (mode-invariant!).
+  const shouldRouteTightSrsToTopCorridor =
+    adaptiveDuoReviewLayout &&
+    !effectiveAnkiCardMode &&
+    !isContextHintVisible &&
+    !useCompactTypedLayout &&
+    (useCompactCoverFloatingTools || !sessionIsDuoCoverUnderWifiTools) &&
+    sessionHasFloatingWrapUpPill &&
+    sessionHasFloatingToolButtonsRow &&
+    normalizedAppTextScale >= 1.2 &&
+    rawBelowWordAfterTopPad < 105;
+  const shouldReserveTopCompactSrsSlot =
+    shouldReserveTopCompactSrsSlotBase ||
+    (!isLessonFlow &&
+      srsProgressionCardDisplayMode === "normal" &&
+      shouldRouteTightSrsToTopCorridor);
+  const coverWrapUpPromptTopPadding = shouldReserveTopCompactSrsSlot
+    ? computeCoverWrapUpPromptTopPadding(true)
+    : baseCoverWrapUpPromptTopPadding;
+  // Keep normal SRS progression toast below the word on typed, MC, paused, and Anki
+  // screens; reserve top-corridor compact popup for explicit "compact" setting, open
+  // context hints, ultra-short landscape (<=500pt), or extreme tight stacks.
+  const shouldUseCompactSrsProgressionCard =
+    shouldShowSrsProgressionCard &&
+    (srsProgressionCardDisplayMode === "compact" ||
+      isContextHintVisible ||
+      useCompactTypedLayout ||
+      isShortLandscapeReview ||
+      shouldRouteTightSrsToTopCorridor);
+  const srsBelowWordTier: "micro" | "compact" | "standard" =
+    rawBelowWordAfterTopPad < 160 ||
+    (windowHeight <= 720 && rawBelowWordNoPad < 180)
+      ? "micro"
+      : rawBelowWordAfterTopPad < 260
+        ? "compact"
+        : "standard";
+  const shouldRenderBelowWordSrsProgressionCard =
+    shouldShowSrsProgressionCard && !shouldUseCompactSrsProgressionCard;
+  // Pre-reserve the below-word SRS toast slot continuously across Typed, Paused
+  // Standalone, Paused Details, and MC whenever "normal" SRS cards are enabled
+  // so kanji never shifts or resizes on toast pop-in/out or mode transitions.
+  const shouldReserveBelowWordSrsSlot =
+    !isLessonFlow &&
+    srsProgressionCardDisplayMode === "normal" &&
+    !effectiveAnkiCardMode &&
+    !useCompactTypedLayout &&
+    !isShortLandscapeReview &&
+    !isContextHintVisible &&
+    !shouldRouteTightSrsToTopCorridor;
+  const belowWordSrsReserveHeight =
+    (shouldRenderBelowWordSrsProgressionCard || shouldReserveBelowWordSrsSlot) &&
+    !effectiveAnkiCardMode &&
+    !useCompactTypedLayout &&
+    !isShortLandscapeReview &&
+    !isContextHintVisible
+      ? Math.round(
+          (srsBelowWordTier === "micro"
+            ? 30
+            : srsBelowWordTier === "compact"
+              ? 40
+              : 54) * textScaleReserveFactor,
+        ) + (srsBelowWordTier === "standard" ? 10 : 6)
+      : 0;
+  const hasAnkiInlineSrsOverlay =
+    effectiveAnkiCardMode &&
+    shouldShowSrsProgressionCard &&
+    !shouldUseCompactSrsProgressionCard &&
+    Boolean(srsProgression);
+  const ankiInlineSrsReserveHeight =
+    (hasAnkiInlineSrsOverlay || shouldReserveAnkiInlineSrsSlot) &&
+    !shouldOffsetSrsCardToSide
+      ? Math.round(
+          (ankiSrsTier === "micro"
+            ? 44
+            : ankiSrsTier === "compact"
+              ? 52
+              : 62) * textScaleReserveFactor,
+        )
+      : 0;
+  const ankiPreCardOverlayInset = effectiveAnkiCardMode
+    ? (hasAnkiPreCardRowItems
+        ? Math.max(ankiPreCardOverlayHeight, ankiPreCardRowHeightForSizing, 38)
+        : 0) + ankiInlineSrsReserveHeight
+    : 0;
+  // For scrollable Anki + open context hints, clip PromptScrollView right
+  // above the measured overlay row height (instead of the worst-case 2-row
+  // sizing budget) so revealed 1-row metadata never wastes ~55pt of dead space.
+  const ankiContextScrollBottomInset = effectiveAnkiCardMode
+    ? (hasAnkiPreCardRowItems
+        ? ankiPreCardOverlayHeight > 0
+          ? ankiPreCardOverlayHeight
+          : Math.max(ankiPreCardRowHeightForSizing, 38)
+        : 0) + ankiInlineSrsReserveHeight
+    : 0;
+  const ankiPreCardOverlayInsetForSizing = effectiveAnkiCardMode
+    ? ankiPreCardRowHeightForSizing + ankiInlineSrsReserveHeight
+    : 0;
   const ankiPreCardOverlayJustification =
     shouldShowAnkiReviewItemMetadata && showAnkiSkipChip
       ? "space-between"
       : showAnkiSkipChip
         ? "flex-end"
         : "flex-start";
+  // On wide foldable landscape screens (e.g., Duo Unfolded Landscape 951x669),
+  // place the kanji/Translate column beside the context sentences card so the
+  // card stays roomy even with the keyboard up and expands when dismissed.
+  const isWideFoldableSideContextHint =
+    adaptiveDuoReviewLayout &&
+    isContextHintVisible &&
+    !effectiveAnkiCardMode &&
+    !useCompactTypedLayout &&
+    !isPausedOnAnswer &&
+    !hideTypedAnswerInput &&
+    isLandscape &&
+    safeContentWidth >= 700;
+  // Reserve top clearance whenever open context sentences top-align the prompt
+  // (`characterWrapperWithOpenHint`), including Anki mode (where PR #152 also
+  // pairs Jitai toggling with open vocabulary context hints). Clear Row 2
+  // ([Aa]/[Search]) whenever the estimated prompt width reaches it horizontally
+  // (or when a wide foldable side-by-side context column spans the right half).
+  const openContextHintTopPadding = isContextHintVisible
+    ? isDuoCoverUnderWifiTools
+      ? shouldUseCompactSrsProgressionCard && srsProgression
+        ? Math.max(56, Math.ceil(52 * normalizedAppTextScale))
+        : hasVisiblePreviousAnswerBox
+          ? 48
+          : 8
+      : hasFloatingToolButtonsRow &&
+          (promptHorizontallyReachesRow2 || isWideFoldableSideContextHint)
+        ? Math.max(
+            hasFloatingWrapUpPill ? 74 : 44,
+            floatingRow2BottomY + 6 - promptViewportTopY,
+          )
+        : hasFloatingWrapUpPill ||
+            hasFloatingToolButtonsRow ||
+            hasVisiblePreviousAnswerBox ||
+            (shouldUseCompactSrsProgressionCard && srsProgression)
+          ? Math.max(
+              44,
+              (shouldUseCompactSrsProgressionCard && srsProgression
+                ? Math.max(
+                    floatingRow1BottomY,
+                    floatingTopPopupOffset +
+                      Math.ceil(38 * normalizedAppTextScale),
+                  )
+                : floatingRow1BottomY) +
+                4 -
+                promptViewportTopY,
+            )
+          : 8
+    : 0;
+  const ankiRevealedAvailablePromptHeight =
+    shouldClampAnkiPromptHeight
+      ? Math.max(
+          isContextHintVisible ? 44 : 72,
+          windowHeight -
+            reviewHeaderBottom -
+            noteModalInsets.bottom -
+            estimatedRevealedAnkiCardHeight -
+            (isContextHintVisible
+              ? ankiContextScrollBottomInset + 14
+              : ankiPreCardOverlayInsetForSizing) -
+            Math.max(coverWrapUpPromptTopPadding, openContextHintTopPadding) -
+            (questionContainerTopPadding + questionContainerBaseBottomPadding),
+        )
+      : Number.POSITIVE_INFINITY;
+  const pausedSubjectDetailsPanelHeight = resolveReviewPausedDetailsHeight({
+    windowWidth,
+    windowHeight,
+    insets: noteModalInsets,
+    duoPosture,
+    systemOcclusion,
+    adaptiveDuoReviewLayout,
+    isShortLandscapeReview,
+    shortLandscapePausedPanelHeight,
+    reviewHeaderBottom,
+    sessionIsDuoCoverUnderWifiTools,
+    useUnifiedPromptBand,
+    promptViewportTopY,
+    unifiedPromptBandHeight,
+    belowWordSrsReserveHeight,
+    detailsSheetChromeHeight,
+    openContextHintReserveHeight: isContextHintVisible
+      ? openContextHintTopPadding + Math.round(92 * textScaleReserveFactor)
+      : 0,
+  });
+  const pausedDetailsAvailablePromptHeight = Math.max(
+    64,
+    windowHeight -
+      reviewHeaderBottom -
+      noteModalInsets.bottom -
+      detailsSheetChromeHeight -
+      pausedSubjectDetailsPanelHeight -
+      coverWrapUpPromptTopPadding -
+      vocabularyFrequencyBadgeReserve -
+      belowWordSrsReserveHeight -
+      (questionContainerTopPadding + questionContainerBaseBottomPadding),
+  );
+  // Compute prompt height purely from deterministic precomputed budgets (never from
+  // live-animating PromptScrollView onLayout frames) so keyboard pop-up/dismiss
+  // and Paused Answer transitions never shrink or bounce kanji mid-flight.
+  const availablePromptHeight =
+    !effectiveAnkiCardMode && !audioPrompt
+      ? shouldShowPausedSubjectDetails &&
+        windowHeight > 720 &&
+        !useCompactTypedLayout
+        ? pausedDetailsAvailablePromptHeight
+        : Math.max(
+            0,
+            estimatedPromptHeight -
+              coverWrapUpPromptTopPadding -
+              vocabularyFrequencyBadgeReserve -
+              belowWordSrsReserveHeight,
+          )
+      : shouldClampAnkiPromptHeight
+        ? ankiRevealedAvailablePromptHeight
+        : Number.POSITIVE_INFINITY;
+  // Convert available box height into an unscaled font size using the measured CJK
+  // glyph line-box ratio (1.45 * fontSize) while accounting for StyleSheet's global
+  // appTextSizeScale preprocessor, keeping glyphs cleanly inside the locked box.
+  // Image-only SVG radicals render via <SvgXml width={size} height={size}> which is
+  // NOT scaled by the Text fontSize preprocessor, so keep promptTextScaleMultiplier = 1.
+  const heightConstrainedPromptSize = Number.isFinite(availablePromptHeight)
+    ? Math.max(
+        Math.round(32 / promptTextScaleMultiplier),
+        Math.floor(
+          (availablePromptHeight * (promptTextScaleMultiplier > 1 ? 0.88 : 0.92)) /
+            ((isImageRadicalPrompt ? 1.15 : 1.45) * promptTextScaleMultiplier),
+        ),
+      )
+    : contextHintPromptSize;
+  const baselinePromptCharacterSize = useCompactTypedLayout
+    ? Math.min(contextHintPromptSize, 64)
+    : contextHintPromptSize;
+  // Apply height clamping on short/compact viewports (<=720pt, landscape, tight
+  // precomputed keyboard space), Anki cards, or whenever text/character scaling
+  // would exceed the available vertical box.
+  const needsCompactHeightClamp =
+    useCompactTypedLayout ||
+    isCompactVerticalReviewLayout ||
+    windowHeight <= 720 ||
+    isLandscape ||
+    shouldClampAnkiPromptHeight ||
+    promptTextScaleMultiplier > 1 ||
+    (Number.isFinite(availablePromptHeight) &&
+      contextHintPromptSize *
+        promptTextScaleMultiplier *
+        (isImageRadicalPrompt ? 1.15 : 1.45) >
+        availablePromptHeight);
+  const isCompactShortContextHint =
+    isContextHintVisible &&
+    (windowHeight <= 720 ||
+      (stableKeyboardInset > 0 && verticalSpaceAboveDockedKeyboard <= 440)) &&
+    !effectiveAnkiCardMode;
+  const isContextHintKeyboardDownExpanded =
+    isCompactShortContextHint &&
+    activeKeyboardHeight === 0 &&
+    !isPausedOnAnswer &&
+    !hideTypedAnswerInput;
+  const contextHintKeyboardCap =
+    isContextHintVisible && !effectiveAnkiCardMode
+      ? isWideFoldableSideContextHint
+        ? Math.round(58 / normalizedAppTextScale)
+        : isCompactShortContextHint
+          ? Math.round(
+              (shouldUseCompactSrsProgressionCard && srsProgression ? 34 : 38) /
+                normalizedAppTextScale,
+            )
+          : normalizedAppTextScale > 1
+            ? Math.round(52 / normalizedAppTextScale)
+            : stableKeyboardInset > 0 && verticalSpaceAboveDockedKeyboard <= 540
+              ? 48
+              : Number.POSITIVE_INFINITY
+      : Number.POSITIVE_INFINITY;
+  const effectivePromptCharacterSize = (() => {
+    const rawSize = !adaptiveDuoReviewLayout
+      ? baselinePromptCharacterSize
+      : useCompactTypedLayout
+        ? Math.min(contextHintPromptSize, 64, heightConstrainedPromptSize)
+        : (!effectiveAnkiCardMode || shouldClampAnkiPromptHeight) && needsCompactHeightClamp
+          ? Math.min(contextHintPromptSize, heightConstrainedPromptSize)
+          : contextHintPromptSize;
+    const compactAnkiDetailCap =
+      shouldClampAnkiPromptHeight &&
+      windowHeight <= 720 &&
+      (willShowAnkiKanjiComposition || currentAnkiKanjiComposition.length > 0)
+        ? Math.round(52 / normalizedAppTextScale)
+        : Number.POSITIVE_INFINITY;
+    return Math.min(rawSize, contextHintKeyboardCap, compactAnkiDetailCap);
+  })();
+  const renderedPromptGlyphHeight = Math.ceil(
+    effectivePromptCharacterSize *
+      promptTextScaleMultiplier *
+      (isImageRadicalPrompt ? 1.15 : 1.45),
+  );
+  const estimatedPromptTopY =
+    promptViewportTopY +
+    coverWrapUpPromptTopPadding +
+    Math.max(
+      0,
+      ((Number.isFinite(availablePromptHeight)
+        ? availablePromptHeight
+        : estimatedPromptHeight) -
+        renderedPromptGlyphHeight) /
+        2,
+    );
+  const answeredItemTopMargin =
+    noteModalInsets.top <= 0 || windowHeight <= 520
+      ? reviewHeaderBottom + (isDuoCoverPortraitSideRail ? 9 : 7)
+      : Math.max(130, reviewHeaderBottom + 4); // Keep the scaled preview clear of header and question text
+  const answeredItemLeft = noteModalInsets.left;
+  const answeredItemEstimatedHalfWidth = (() => {
+    if (mixedPrevious) {
+      const charCount = Math.max(1, Array.from(mixedPrevious.title.trim()).length);
+      return Math.min(200, Math.max(80, charCount * 22 + 24)) / 2;
+    }
+    if (previousAnswerItem) {
+      const isRadicalImg =
+        previousAnswerItem.subject.object === "radical" &&
+        !previousAnswerItem.subject.data?.characters?.trim();
+      const charCount = Math.max(
+        1,
+        Array.from(previousAnswerItem.characters?.trim() ?? "").length,
+      );
+      return (isRadicalImg ? 80 : Math.min(200, Math.max(80, charCount * 30 + 24))) / 2;
+    }
+    return ANSWERED_ITEM_ESTIMATED_HALF_WIDTH;
+  })();
+  const answeredItemPromptCenterX = useCompactTypedLayout
+    ? noteModalInsets.left +
+      16 +
+      Math.max(0, windowWidth - noteModalInsets.left - noteModalInsets.right - 48) / 6
+    : promptCenterX;
+  const answeredItemPromptCenterY = (() => {
+    if (audioPrompt) {
+      return Math.min(
+        windowHeight * 0.42,
+        promptViewportTopY + Math.max(60, estimatedPromptHeight / 2),
+      );
+    }
+    if (useCompactTypedLayout) {
+      return promptViewportTopY + Math.max(40, verticalSpaceAboveDockedKeyboard / 2);
+    }
+    const rawCenterY = estimatedPromptTopY + renderedPromptGlyphHeight / 2;
+    return Math.min(
+      Math.max(answeredItemTopMargin + ANSWERED_ITEM_BOX_HEIGHT / 2, rawCenterY),
+      windowHeight * 0.45,
+    );
+  })();
+  const answeredItemStartOffsetX = Math.max(
+    0,
+    answeredItemPromptCenterX - answeredItemEstimatedHalfWidth - answeredItemLeft,
+  );
+  const answeredItemStartOffsetY = Math.max(
+    0,
+    answeredItemPromptCenterY - ANSWERED_ITEM_BOX_HEIGHT / 2 - answeredItemTopMargin,
+  );
+  // Animation style for the answered item box
+  const answeredItemBoxStyle = useAnimatedStyle(() => {
+    const remaining = 1 - boxProgress.value;
+    return {
+      transform: [
+        { translateX: remaining === 0 ? 0 : answeredItemStartOffsetX * remaining },
+        { translateY: remaining === 0 ? 0 : answeredItemStartOffsetY * remaining },
+        { scale: 1 - 0.4 * boxProgress.value },
+      ],
+      opacity: boxOpacity.value,
+    };
+  }, [answeredItemStartOffsetX, answeredItemStartOffsetY]);
+  const shouldPlaceSkipCueBelowWord =
+    Boolean(skipCueText) &&
+    !effectiveAnkiCardMode &&
+    !isContextHintVisible &&
+    !useCompactTypedLayout &&
+    !shouldRenderBelowWordSrsProgressionCard &&
+    estimatedPromptTopY < floatingTopPopupOffset + 42;
+  const promptOverflowsUnifiedBand =
+    useUnifiedPromptBand &&
+    availablePromptHeight < renderedPromptGlyphHeight;
+  const compactContextHintAvailableHeight =
+    estimatedPromptHeight +
+    (Platform.OS !== "ios" &&
+    activeKeyboardHeight > 0 &&
+    activeKeyboardHeight < stableDockedKeyboardHeight
+      ? stableDockedKeyboardHeight - activeKeyboardHeight
+      : 0);
+  // When the keyboard is dismissed on typed reviews, let the context hint card
+  // expand into the open vertical space above the answer bar while keeping the
+  // kanji size and vertical anchor invariant.
+  const keyboardDownPaneForContextHint = Math.max(
+    0,
+    paneHeightKeyboardClosed -
+      answerBarHeight -
+      estimatedMetadataHeight -
+      estimatedExtraAnswerHeight,
+  );
+  const effectiveContextHintPaneHeight = isContextHintKeyboardDownExpanded
+    ? keyboardDownPaneForContextHint
+    : compactContextHintAvailableHeight;
+  const compactContextHintScrollMaxHeight = isWideFoldableSideContextHint
+    ? Math.max(
+        110,
+        Math.floor(
+          effectiveContextHintPaneHeight -
+            openContextHintTopPadding -
+            24,
+        ),
+      )
+    : Math.max(
+        48,
+        Math.min(
+          isContextHintKeyboardDownExpanded
+            ? 320
+            : displayedContextSentencesHint.length > 1
+              ? 84
+              : 96,
+          Math.floor(
+            effectiveContextHintPaneHeight -
+              openContextHintTopPadding -
+              Math.ceil(effectivePromptCharacterSize * normalizedAppTextScale * 1.32) -
+              (isVocabularyFrequencyBadgeVisible
+                ? Math.round(24 * textScaleReserveFactor)
+                : 0) -
+              (shouldShowContextHintControls ? 48 : 12) -
+              20,
+          ),
+        ),
+      );
+  const multipleChoiceMaxHeight = (() => {
+    const headerReserve = isCompactVerticalReviewLayout ? 36 : 44;
+    const dontKnowReserve = isCompactVerticalReviewLayout ? 38 : 44;
+    const minPromptReserve =
+      (isCompactVerticalReviewLayout ? 86 : 120) +
+      belowWordSrsReserveHeight +
+      vocabularyFrequencyBadgeReserve;
+    const verticalBudget =
+      windowHeight -
+      reviewHeaderBottom -
+      activeBottomInset -
+      (questionContainerTopPadding + questionContainerBaseBottomPadding) -
+      estimatedMetadataHeight -
+      headerReserve -
+      dontKnowReserve -
+      minPromptReserve;
+    return Math.max(
+      useCompactTypedLayout ||
+        windowHeight <= FOLDABLE_LAYOUT_METRICS.shortLandscapeMaxHeight
+        ? Math.max(110, verticalBudget)
+        : isCompactVerticalReviewLayout
+          ? Math.ceil(236 * (1 + Math.max(0, normalizedAppTextScale - 1) * 0.25))
+          : Math.ceil(272 * (1 + Math.max(0, normalizedAppTextScale - 1) * 0.35)),
+      verticalBudget,
+    );
+  })();
+  const {
+    reclaimPortraitRightSafeArea,
+    reclaimAnswerRightSafeArea,
+    rightRailObstacleBottom,
+    reviewMetadataNeedsRightRailClearance,
+    srsBelowWordNeedsRightRailClearance,
+    reclaimAnkiCardRightSafeArea,
+    ankiMetadataNeedsRightRailClearance,
+    srsAnkiNeedsRightRailClearance,
+    reclaimPromptRightSafeArea,
+    duoCoverPromptHorizontalPadding,
+    srsTopPopupLeftInset,
+    srsTopPopupRightInset,
+  } = resolveReviewRightRailReclaim({
+    windowWidth,
+    windowHeight,
+    safeContentWidth,
+    insets: noteModalInsets,
+    duoPosture,
+    systemOcclusion,
+    useCompactTypedLayout,
+    isPausedOnAnswer,
+    shouldShowPausedSubjectDetails,
+    hideTypedAnswerInput,
+    activeBottomInset,
+    pausedSubjectDetailsPanelHeight,
+    detailsSheetChromeHeight,
+    pausedScaleExtraHeight,
+    questionContainerBaseBottomPadding,
+    estimatedMultipleChoiceCardHeight,
+    estimatedExtraAnswerHeight,
+    stableKeyboardInset,
+    answerBarHeight,
+    estimatedMetadataHeight,
+    belowWordSrsReserveHeight,
+    sessionIsDuoCoverUnderWifiTools,
+    underWifiToolsBottom,
+    isCurrentQuestionAnkiRevealed,
+    estimatedRevealedAnkiCardHeight,
+    hasAnkiPreCardRowItems: Boolean(hasAnkiPreCardRowItems),
+    ankiPreCardOverlayHeight,
+    isContextHintVisible,
+    sessionHasFloatingWrapUpPill,
+    hasVisiblePreviousAnswerBox,
+    normalizedAppTextScale,
+  });
+  const activeRetryFeedbackMessage =
+    showRetryFeedback &&
+    answerResult &&
+    !isPausedOnAnswer &&
+    !hideTypedAnswerInput &&
+    !effectiveAnkiCardMode
+      ? getAnswerFeedback(answerResult, questionType)
+      : null;
+  const {
+    isCompactRetryFeedback,
+    retryFeedbackFontSize,
+    retryFeedbackLineHeight,
+    retryFeedbackPaddingVertical,
+    retryFeedbackPaddingHorizontal,
+    retryFeedbackMarginBottom,
+    retryFeedbackNeedsRightRailClearance,
+    retryFeedbackPillMaxWidth,
+    shouldShowRetryFeedbackBelowWord,
+    shouldShowRetryFeedbackBannerOverlay,
+    retryFeedbackBannerOverlayRightInset,
+  } = resolveReviewRetryOverlayLayout({
+    activeRetryFeedbackMessage,
+    windowWidth,
+    windowHeight,
+    safeContentWidth,
+    insets: noteModalInsets,
+    normalizedAppTextScale,
+    isCompactVerticalReviewLayout,
+    useCompactTypedLayout,
+    isContextHintVisible,
+    audioPrompt: Boolean(audioPrompt),
+    srsBelowWordTier,
+    iosKeyboardAvoidingEnabled,
+    activeKeyboardHeight,
+    retryObservedKeyboardHeight,
+    activeBottomInset,
+    questionContainerBaseBottomPadding,
+    estimatedMetadataHeight,
+    estimatedExtraAnswerHeight,
+    reclaimAnswerRightSafeArea,
+    rightRailObstacleBottom,
+    overridePromptText: Boolean(overridePromptText),
+    isImageRadicalPrompt,
+    effectivePromptCharacterSize,
+    estimatedPromptTopY,
+    renderedPromptGlyphHeight,
+    isVocabularyFrequencyBadgeVisible,
+    vocabularyFrequencyBadgeReserve,
+  });
 
-  const renderReviewMetadata = (inRow = false) => {
+  const renderReviewMetadata = (inRow = false, clearRightRail = false) => {
     const showLevelAndSrs =
-      shouldShowReviewItemMetadata && (inRow || !isContextHintVisible);
+      shouldShowReviewItemMetadata &&
+      (inRow || !isContextHintVisible || isWideFoldableSideContextHint);
     if (!showLevelAndSrs && subjectJLPTLevel === null) {
       return null;
     }
 
     return (
       <View
-        style={[styles.reviewMetadataStack, inRow && styles.reviewMetadataStackInRow]}
+        style={[
+          styles.reviewMetadataStack,
+          ((!inRow && useCompactMetadataRow) ||
+            (inRow && (windowHeight <= 720 || safeContentWidth >= 320))) &&
+            styles.reviewMetadataStackCompactRow,
+          inRow && styles.reviewMetadataStackInRow,
+          clearRightRail && { paddingRight: noteModalInsets.right },
+        ]}
         pointerEvents="none"
       >
         <JLPTLevelChip level={subjectJLPTLevel} />
@@ -5756,6 +6892,123 @@ export default function ReviewQuestionScreen({
           <Text style={styles.reviewMetadataText}>{reviewSrsStageInfo.label}</Text>
         </View>}
       </View>
+    );
+  };
+
+  const renderSrsProgressionToastCard = (
+    tier: "micro" | "compact" | "standard" | "topCompact",
+    clearRightRail = false,
+  ) => {
+    if (!srsProgression) {
+      return null;
+    }
+
+    const isMicro = tier === "micro";
+    const isCompactTier = tier === "compact" || tier === "topCompact";
+    const intervalText =
+      srsProgression.newStage >= 9
+        ? "🔥 Burned!"
+        : tier === "standard" || tier === "compact"
+          ? `Next: ${srsProgression.nextReviewInterval}`
+          : srsProgression.nextReviewInterval;
+    const maxToastWidth = clearRightRail
+      ? Math.max(
+          160,
+          Math.min(
+            safeContentWidth - 24,
+            windowWidth - 2 * (noteModalInsets.right + 8),
+          ),
+        )
+      : Math.max(200, safeContentWidth - 24);
+
+    return (
+      <TouchableOpacity
+        testID={`srs-progression-card-${tier}`}
+        style={[
+          styles.srsProgressionCardInline,
+          isMicro
+            ? styles.srsProgressionCardMicro
+            : isCompactTier
+              ? styles.srsProgressionCardCompact
+              : styles.srsProgressionCardStandard,
+          {
+            maxWidth: maxToastWidth,
+            backgroundColor: srsProgression.isCorrect ? "#4caf50" : "#f44336",
+          },
+        ]}
+        onPress={onSRSCardDismiss}
+        activeOpacity={0.8}
+      >
+        <View
+          style={[
+            styles.srsCardContent,
+            isMicro
+              ? styles.srsCardContentMicro
+              : isCompactTier
+                ? styles.srsCardContentCompact
+                : null,
+          ]}
+        >
+          <View
+            style={[
+              styles.srsIconContainer,
+              isMicro
+                ? styles.srsIconContainerMicro
+                : isCompactTier
+                  ? styles.srsIconContainerCompact
+                  : null,
+            ]}
+          >
+            <SrsLevelIcon
+              level={srsProgression.newLevel}
+              size={isMicro ? 12 : isCompactTier ? 15 : 18}
+              color="white"
+            />
+          </View>
+          {isMicro ? (
+            <View style={[styles.srsArrowAndLevel, styles.srsTextContainerCentered]}>
+              <Ionicons
+                name={srsProgression.isCorrect ? "arrow-up" : "arrow-down"}
+                size={10}
+                color="white"
+              />
+              <Text
+                style={[styles.srsCardLevel, styles.srsCardLevelMicro]}
+                numberOfLines={1}
+              >
+                {`${srsProgression.newLevel} · ${intervalText}`}
+              </Text>
+            </View>
+          ) : (
+            <View style={[styles.srsTextContainer, styles.srsTextContainerCentered]}>
+              <View style={styles.srsArrowAndLevel}>
+                <Ionicons
+                  name={srsProgression.isCorrect ? "arrow-up" : "arrow-down"}
+                  size={isCompactTier ? 11 : 12}
+                  color="white"
+                />
+                <Text
+                  style={[
+                    styles.srsCardLevel,
+                    isCompactTier && styles.srsCardLevelCompact,
+                  ]}
+                >
+                  {srsProgression.newLevel}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.srsNextReview,
+                  isCompactTier && styles.srsNextReviewCompact,
+                ]}
+                numberOfLines={1}
+              >
+                {intervalText}
+              </Text>
+            </View>
+          )}
+        </View>
+      </TouchableOpacity>
     );
   };
 
@@ -5791,7 +7044,7 @@ export default function ReviewQuestionScreen({
       <Text
         style={[
           styles.placeholderText,
-          { fontSize: Math.min(windowWidth * 0.09, 36) },
+          { fontSize: Math.min(safeContentWidth * 0.09, 36) },
           overridePromptUsesJapaneseFont && fontStyles.japaneseText,
           reviewPromptTextColor ? { color: reviewPromptTextColor } : undefined,
         ]}
@@ -5802,7 +7055,7 @@ export default function ReviewQuestionScreen({
       </Text>
       {!!overridePromptSubtext && (
         <Text
-          style={[styles.placeholderSubtext, { fontSize: Math.min(windowWidth * 0.05, 18) }]}
+          style={[styles.placeholderSubtext, { fontSize: Math.min(safeContentWidth * 0.05, 18) }]}
           numberOfLines={3}
           adjustsFontSizeToFit
         >
@@ -5821,9 +7074,194 @@ export default function ReviewQuestionScreen({
         ? promptFont
         : undefined;
 
+    const contextHintControls = shouldShowContextHintControls ? (
+      <View style={styles.contextHintButtonRow}>
+        {shouldShowContextHintToggle && (
+          <TouchableOpacity
+            style={styles.contextHintButton}
+            onPress={handleContextHintToggle}
+            activeOpacity={0.7}
+          >
+            <Ionicons
+              name={showContextHint ? "chevron-up" : "help-circle-outline"}
+              size={18}
+              color="rgba(255, 255, 255, 0.8)"
+            />
+            <Text style={styles.contextHintButtonText}>
+              {showContextHint ? "Hide Hint" : "Show Context Hint"}
+            </Text>
+          </TouchableOpacity>
+        )}
+
+        {isContextHintVisible && canToggleContextHintTranslations && (
+          <TouchableOpacity
+            style={styles.contextHintButton}
+            onPress={() =>
+              setShowContextHintTranslations((current) => !current)
+            }
+            activeOpacity={0.7}
+          >
+            <Ionicons
+              name={
+                showContextHintTranslations
+                  ? "eye-off-outline"
+                  : "language-outline"
+              }
+              size={18}
+              color="rgba(255, 255, 255, 0.8)"
+            />
+            <Text style={styles.contextHintButtonText}>
+              {showContextHintTranslations ? "Hide Translation" : "Translate"}
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    ) : null;
+
+    const useCompactHintTypography =
+      isCompactShortContextHint &&
+      !isContextHintKeyboardDownExpanded &&
+      !isWideFoldableSideContextHint;
+    const contextHintCard = isContextHintVisible ? (
+      <View
+        testID="context-hint-card"
+        style={[
+          styles.contextHintContent,
+          isWideFoldableSideContextHint && {
+            marginTop: 0,
+            maxWidth: "100%",
+          },
+          !isWideFoldableSideContextHint &&
+            isCompactShortContextHint && {
+              marginTop: isContextHintKeyboardDownExpanded ? 10 : 4,
+              maxWidth: isLandscape ? Math.min(560, safeContentWidth - 32) : "100%",
+            },
+        ]}
+      >
+        {(() => {
+          const HintContentContainer = isCompactShortContextHint
+            ? ScrollView
+            : View;
+          const hintInnerStyle = [
+            styles.contextHintContentInner,
+            useCompactHintTypography && {
+              paddingHorizontal: 10,
+              paddingVertical: 6,
+            },
+          ];
+          return (
+            <HintContentContainer
+              {...(isCompactShortContextHint
+                ? {
+                    testID: "context-hint-scroll",
+                    nestedScrollEnabled: true,
+                    showsVerticalScrollIndicator: true,
+                    style: { maxHeight: compactContextHintScrollMaxHeight },
+                    contentContainerStyle: hintInnerStyle,
+                  }
+                : { style: hintInnerStyle })}
+            >
+              {displayedContextSentencesHint.map((sentence, index) => (
+                <View
+                  key={`${index}-${sentence.ja ?? ""}-${sentence.en ?? ""}`}
+                  style={[
+                    styles.contextHintSentenceGroup,
+                    isCompactShortContextHint && {
+                      marginBottom:
+                        index === displayedContextSentencesHint.length - 1
+                          ? 0
+                          : useCompactHintTypography
+                            ? 8
+                            : 10,
+                    },
+                  ]}
+                >
+                  {!!sentence.ja && (
+                    <Text
+                      selectable
+                      style={[
+                        styles.contextHintSentence,
+                        styles.contextHintSentenceJapanese,
+                        fontStyles.japaneseText,
+                        fontFamily && { fontFamily, fontWeight: "400" },
+                        useCompactHintTypography && {
+                          fontSize: 12,
+                          lineHeight: 16,
+                        },
+                      ]}
+                    >
+                      <Text>• </Text>
+                      {renderContextHintJapaneseSentence(sentence.ja, !!fontFamily)}
+                    </Text>
+                  )}
+                  {shouldShowContextHintTranslations && !!sentence.en && (
+                    <Text
+                      selectable
+                      style={[
+                        styles.contextHintSentence,
+                        useCompactHintTypography && {
+                          fontSize: 11,
+                          lineHeight: 15,
+                        },
+                      ]}
+                    >
+                      • {sentence.en}
+                    </Text>
+                  )}
+                  {shouldShowContextHintTranslations &&
+                    !!sentence.ja &&
+                    !!sentence.en && (
+                      <AnkiDroidExportButton
+                        japanese={sentence.ja}
+                        english={sentence.en}
+                        compact
+                        style={styles.contextHintAnkiButton}
+                      />
+                    )}
+                </View>
+              ))}
+            </HintContentContainer>
+          );
+        })()}
+      </View>
+    ) : null;
+
+    if (isWideFoldableSideContextHint && hasContextHint) {
+      return (
+        <View
+          testID="wide-foldable-context-row"
+          style={styles.wideFoldableContextRow}
+        >
+          <View style={styles.wideFoldableContextPromptCol}>
+            <View style={styles.characterContainer}>{prompt}</View>
+            {!audioPrompt &&
+              !isLessonFlow &&
+              (subject.object === "vocabulary" ||
+                subject.object === "kana_vocabulary") && (
+                <VocabularyFrequencyBadge subject={subject} />
+              )}
+            {contextHintControls && (
+              <View style={{ marginTop: 10 }}>{contextHintControls}</View>
+            )}
+          </View>
+          <View style={styles.wideFoldableContextHintCol}>
+            {contextHintCard}
+          </View>
+        </View>
+      );
+    }
+
     return (
       <>
-        <View style={styles.characterContainer}>
+        <View
+          style={[
+            styles.characterContainer,
+            isDuoCoverUnderWifiTools &&
+              isContextHintVisible && {
+                paddingHorizontal: duoCoverPromptHorizontalPadding,
+              },
+          ]}
+        >
           {prompt}
         </View>
 
@@ -5836,100 +7274,25 @@ export default function ReviewQuestionScreen({
 
         {/* Context Hint - review mode can show Japanese text immediately. */}
         {hasContextHint && (
-          <View style={styles.contextHintContainer}>
-            {shouldShowContextHintControls && (
-              <View style={styles.contextHintButtonRow}>
-                {shouldShowContextHintToggle && (
-                  <TouchableOpacity
-                    style={styles.contextHintButton}
-                    onPress={handleContextHintToggle}
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons
-                      name={
-                        showContextHint ? "chevron-up" : "help-circle-outline"
-                      }
-                      size={18}
-                      color="rgba(255, 255, 255, 0.8)"
-                    />
-                    <Text style={styles.contextHintButtonText}>
-                      {showContextHint ? "Hide Hint" : "Show Context Hint"}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-
-                {isContextHintVisible && canToggleContextHintTranslations && (
-                  <TouchableOpacity
-                    style={styles.contextHintButton}
-                    onPress={() =>
-                      setShowContextHintTranslations((current) => !current)
-                    }
-                    activeOpacity={0.7}
-                  >
-                    <Ionicons
-                      name={
-                        showContextHintTranslations
-                          ? "eye-off-outline"
-                          : "language-outline"
-                      }
-                      size={18}
-                      color="rgba(255, 255, 255, 0.8)"
-                    />
-                    <Text style={styles.contextHintButtonText}>
-                      {showContextHintTranslations
-                        ? "Hide Translation"
-                        : "Translate"}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              </View>
-            )}
-
-            {isContextHintVisible && (
-              <View style={styles.contextHintContent}>
-                <View style={styles.contextHintContentInner}>
-                  {displayedContextSentencesHint.map((sentence, index) => (
-                    <View
-                      key={`${index}-${sentence.ja ?? ""}-${sentence.en ?? ""}`}
-                      style={styles.contextHintSentenceGroup}
-                    >
-                      {!!sentence.ja && (
-                        <Text
-                          selectable
-                          style={[
-                            styles.contextHintSentence,
-                            styles.contextHintSentenceJapanese,
-                            fontStyles.japaneseText,
-                            fontFamily && { fontFamily, fontWeight: "400" },
-                          ]}
-                        >
-                          <Text>• </Text>
-                          {renderContextHintJapaneseSentence(sentence.ja, !!fontFamily)}
-                        </Text>
-                      )}
-                      {shouldShowContextHintTranslations && !!sentence.en && (
-                        <Text
-                          selectable
-                          style={styles.contextHintSentence}
-                        >
-                          • {sentence.en}
-                        </Text>
-                      )}
-                      {shouldShowContextHintTranslations &&
-                        !!sentence.ja &&
-                        !!sentence.en && (
-                          <AnkiDroidExportButton
-                            japanese={sentence.ja}
-                            english={sentence.en}
-                            compact
-                            style={styles.contextHintAnkiButton}
-                          />
-                        )}
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
+          <View
+            style={[
+              styles.contextHintContainer,
+              !isCompactShortContextHint && { flexShrink: 0 },
+              isDuoCoverUnderWifiTools && {
+                alignSelf: "stretch",
+                paddingHorizontal: 16,
+                ...(isCompactShortContextHint ? { marginTop: 14 } : null),
+              },
+              !isDuoCoverUnderWifiTools &&
+                isCompactShortContextHint && {
+                  alignSelf: "stretch",
+                  paddingHorizontal: 0,
+                  marginTop: 4,
+                },
+            ]}
+          >
+            {contextHintControls}
+            {contextHintCard}
           </View>
         )}
       </>
@@ -5949,21 +7312,54 @@ export default function ReviewQuestionScreen({
     };
   });
 
+  const safeAreaReclaimsRightRail =
+    reclaimPortraitRightSafeArea && noteModalInsets.right > 0;
+
+  // On iOS Fabric, claiming JS responder on an ancestor of PromptScrollView
+  // sets ancestor.isJSResponder = YES, causing RCTScrollViewComponentView
+  // ._shouldDisableScrollInteraction to block native UIScrollView panning.
+  // When open context sentences make PromptScrollView scrollable before Anki
+  // reveal, defer tap-to-reveal to a child Pressable inside PromptScrollView
+  // so vertical drags scroll freely while taps still reveal the card.
+  const deferPreRevealTapToPromptContent =
+    effectiveAnkiCardMode &&
+    !isCurrentQuestionAnkiRevealed &&
+    isContextHintVisible &&
+    !ankiWrongOptionsVisible &&
+    !navigatingToDetail;
+
   return (
     <SafeAreaView
+      testID="review-safe-area"
       style={[styles.container, { backgroundColor: getBackgroundColor() }]}
       edges={
         shouldShowPausedSubjectDetails
-          ? ["left", "right"]
-          : ["left", "right", "bottom"]
+          ? safeAreaReclaimsRightRail
+            ? ["left"]
+            : ["left", "right"]
+          : safeAreaReclaimsRightRail
+            ? ["left", "bottom"]
+            : ["left", "right", "bottom"]
       }
     >
+      <StatusBar style={theme.statusBarStyle} />
       {/* Stats Header */}
       <View
         style={[
           styles.statsHeader,
           {
-            paddingTop: Platform.OS === "ios" ? noteModalInsets.top + 10 : 60,
+            paddingTop: reviewHeaderTopPadding,
+            ...(duoUnfoldedInlineHeaderPadding !== null
+              ? {
+                  paddingRight: duoUnfoldedInlineHeaderPadding.paddingRight,
+                  paddingBottom: Math.max(
+                    10,
+                    reviewHeaderBottom - reviewHeaderTopPadding - 44,
+                  ),
+                }
+              : safeAreaReclaimsRightRail
+                ? { paddingRight: 16 + noteModalInsets.right }
+                : null),
           },
         ]}
       >
@@ -5999,7 +7395,20 @@ export default function ReviewQuestionScreen({
       </View>
 
       {/* Animated Progress bar */}
-      <View style={styles.progressBarContainer}>
+      <View
+        testID="review-progress-bar-track"
+        style={[
+          styles.progressBarContainer,
+          isDuoCoverPortraitSideRail && {
+            marginTop: duoCoverProgressBarTopOffset,
+          },
+          safeAreaReclaimsRightRail && {
+            width: undefined,
+            alignSelf: "stretch",
+            marginRight: noteModalInsets.right,
+          },
+        ]}
+      >
         <Animated.View style={[styles.progressBar, progressBarStyle]} />
       </View>
 
@@ -6007,6 +7416,9 @@ export default function ReviewQuestionScreen({
         <View
           style={[
             styles.permissionWarningBanner,
+            safeAreaReclaimsRightRail && {
+              marginRight: 16 + noteModalInsets.right,
+            },
             {
               backgroundColor: theme.isDark
                 ? "rgba(255, 193, 7, 0.2)"
@@ -6049,13 +7461,30 @@ export default function ReviewQuestionScreen({
       {/* Floating Wrap Up Button - positioned below header */}
       {showWrapUpButton && showFloatingReviewTools && (
         <TouchableOpacity
-          style={styles.floatingWrapUpButton}
+          style={[
+            styles.floatingWrapUpButton,
+            (isDuoCoverUnderWifiTools || useCompactCoverFloatingTools) &&
+              styles.floatingWrapUpButtonCover,
+            { top: floatingWrapUpTop, right: floatingOverlayRight },
+          ]}
           onPress={onWrapUp}
           accessibilityLabel={`Wrap up after ${wrapUpTargetSubjects} more subjects. ${remainingSubjectsCount} subjects remaining.`}
         >
           <View style={styles.floatingWrapUpButtonInner} />
-          <Ionicons name="flag" size={18} color="white" />
-          <Text style={styles.floatingWrapUpButtonText}>Wrap Up</Text>
+          <Ionicons
+            name="flag"
+            size={isDuoCoverUnderWifiTools || useCompactCoverFloatingTools ? 14 : 18}
+            color="white"
+          />
+          <Text
+            style={[
+              styles.floatingWrapUpButtonText,
+              (isDuoCoverUnderWifiTools || useCompactCoverFloatingTools) &&
+                styles.floatingWrapUpButtonTextCover,
+            ]}
+          >
+            Wrap Up
+          </Text>
         </TouchableOpacity>
       )}
 
@@ -6063,20 +7492,37 @@ export default function ReviewQuestionScreen({
         <TouchableOpacity
           style={[
             styles.floatingReviewToolButton,
+            (isDuoCoverUnderWifiTools || useCompactCoverFloatingTools) &&
+              styles.floatingReviewToolButtonCover,
             { top: floatingSearchButtonTop, right: floatingSearchButtonRight },
           ]}
           onPress={handleOpenReviewSearch}
           accessibilityLabel="Open search"
         >
-          <View style={styles.floatingReviewToolButtonInner} />
-          <Ionicons name="search" size={18} color="white" />
+          <View
+            style={[
+              styles.floatingReviewToolButtonInner,
+              (isDuoCoverUnderWifiTools || useCompactCoverFloatingTools) &&
+                styles.floatingReviewToolButtonInnerCover,
+            ]}
+          />
+          <Ionicons
+            name="search"
+            size={isDuoCoverUnderWifiTools || useCompactCoverFloatingTools ? 16 : 18}
+            color="white"
+          />
         </TouchableOpacity>
       )}
 
       {/* Floating Wrap Up Mode Toggle */}
       {showWrapUpIndicator && showFloatingReviewTools && (
         <TouchableOpacity
-          style={styles.floatingWrapUpIndicator}
+          style={[
+            styles.floatingWrapUpIndicator,
+            (isDuoCoverUnderWifiTools || useCompactCoverFloatingTools) &&
+              styles.floatingWrapUpButtonCover,
+            { top: floatingWrapUpTop, right: floatingOverlayRight },
+          ]}
           onPress={onWrapUp}
           disabled={!onWrapUp}
           activeOpacity={0.75}
@@ -6084,17 +7530,42 @@ export default function ReviewQuestionScreen({
           accessibilityLabel={`Exit wrap up mode. ${remainingSubjectsCount} subjects remaining.`}
         >
           <View style={styles.floatingWrapUpIndicatorInner} />
-          <Ionicons name="flag" size={18} color="#ffd700" />
-          <Text style={styles.floatingWrapUpIndicatorText}>
-            Wrapping Up ({remainingSubjectsCount} left)
+          <Ionicons
+            name="flag"
+            size={isDuoCoverUnderWifiTools || useCompactCoverFloatingTools ? 14 : 18}
+            color="#ffd700"
+          />
+          <Text
+            style={[
+              styles.floatingWrapUpIndicatorText,
+              (isDuoCoverUnderWifiTools || useCompactCoverFloatingTools) &&
+                styles.floatingWrapUpButtonTextCover,
+            ]}
+            numberOfLines={1}
+          >
+            {isDuoCoverUnderWifiTools || useCompactCoverFloatingTools
+              ? `${remainingSubjectsCount} left`
+              : `Wrapping Up (${remainingSubjectsCount} left)`}
           </Text>
         </TouchableOpacity>
       )}
 
-      {skipCueText && (
+      {skipCueText && !shouldPlaceSkipCueBelowWord && (
         <Animated.View
+          testID="skip-cue-top-container"
           pointerEvents="none"
-          style={[styles.skipCueContainer, skipCueStyle]}
+          style={[
+            styles.skipCueContainer,
+            {
+              top: floatingTopPopupOffset,
+              left:
+                reclaimPromptRightSafeArea && safeContentWidth > 430
+                  ? Math.max(noteModalInsets.left, noteModalInsets.right)
+                  : noteModalInsets.left,
+              right: noteModalInsets.right,
+            },
+            skipCueStyle,
+          ]}
         >
           <View
             style={[
@@ -6128,45 +7599,19 @@ export default function ReviewQuestionScreen({
 
       {shouldUseCompactSrsProgressionCard && srsProgression && (
         <Animated.View
-          style={[styles.srsTopPopupContainer, srsCardStyle]}
+          testID="srs-top-popup-container"
+          style={[
+            styles.srsTopPopupContainer,
+            {
+              top: floatingTopPopupOffset,
+              left: srsTopPopupLeftInset,
+              right: srsTopPopupRightInset,
+            },
+            srsCardStyle,
+          ]}
           pointerEvents="box-none"
         >
-          <TouchableOpacity
-            style={[
-              styles.srsProgressionCardInline,
-              styles.srsProgressionCardCompact,
-              {
-                backgroundColor: srsProgression.isCorrect
-                  ? "#4caf50"
-                  : "#f44336",
-              },
-            ]}
-            onPress={onSRSCardDismiss}
-            activeOpacity={0.8}
-          >
-            <View style={[styles.srsCardContent, styles.srsCardContentCompact]}>
-              <View style={[styles.srsIconContainer, styles.srsIconContainerCompact]}>
-                <SrsLevelIcon level={srsProgression.newLevel} size={18} color="white" />
-              </View>
-              <View style={styles.srsTextContainer}>
-                <View style={styles.srsArrowAndLevel}>
-                  <Ionicons
-                    name={srsProgression.isCorrect ? "arrow-up" : "arrow-down"}
-                    size={11}
-                    color="white"
-                  />
-                  <Text style={[styles.srsCardLevel, styles.srsCardLevelCompact]}>
-                    {srsProgression.newLevel}
-                  </Text>
-                </View>
-                <Text style={[styles.srsNextReview, styles.srsNextReviewCompact]} numberOfLines={1}>
-                  {srsProgression.newStage >= 9
-                    ? "🔥 Burned!"
-                    : srsProgression.nextReviewInterval}
-                </Text>
-              </View>
-            </View>
-          </TouchableOpacity>
+          {renderSrsProgressionToastCard("topCompact")}
         </Animated.View>
       )}
 
@@ -6174,6 +7619,8 @@ export default function ReviewQuestionScreen({
         <TouchableOpacity
           style={[
             styles.floatingReviewToolButton,
+            (isDuoCoverUnderWifiTools || useCompactCoverFloatingTools) &&
+              styles.floatingReviewToolButtonCover,
             { top: floatingJitaiButtonTop, right: floatingJitaiButtonRight },
           ]}
           onPress={() =>
@@ -6191,10 +7638,16 @@ export default function ReviewQuestionScreen({
                 : "Switch to default font for this question"
           }
         >
-          <View style={styles.floatingReviewToolButtonInner} />
+          <View
+            style={[
+              styles.floatingReviewToolButtonInner,
+              (isDuoCoverUnderWifiTools || useCompactCoverFloatingTools) &&
+                styles.floatingReviewToolButtonInnerCover,
+            ]}
+          />
           <Ionicons
             name={isUsingDefaultJitaiFont ? "shuffle" : "text"}
-            size={18}
+            size={isDuoCoverUnderWifiTools || useCompactCoverFloatingTools ? 16 : 18}
             color="white"
           />
         </TouchableOpacity>
@@ -6202,7 +7655,7 @@ export default function ReviewQuestionScreen({
 
       {/* Previous Answered Item Box */}
       {!hidePreviousAnswer && (mixedPrevious ? (
-        <Animated.View style={[styles.answeredItemBox, { top: windowHeight / 2, left: windowWidth / 2 }, answeredItemBoxStyle]} accessibilityLabel={`Previous ${mixedPrevious.source === "bunpro" ? "Bunpro" : "WaniKani"} answer: ${mixedPrevious.title}, ${mixedPrevious.correct ? "correct" : "incorrect"}`}>
+        <Animated.View testID="previous-answer-flying-box" style={[styles.answeredItemBox, { top: answeredItemTopMargin, left: answeredItemLeft }, answeredItemBoxStyle]} accessibilityLabel={`Previous ${mixedPrevious.source === "bunpro" ? "Bunpro" : "WaniKani"} answer: ${mixedPrevious.title}, ${mixedPrevious.correct ? "correct" : "incorrect"}`}>
           <View style={[styles.answeredItemBoxTouchable, { backgroundColor: mixedPrevious.source === "bunpro" ? "#cc5b5d" : theme.primary }]}>
             <Text numberOfLines={2} style={{ color: "white", fontSize: 18, textAlign: "center" }}>{mixedPrevious.title}</Text>
             <View style={[styles.answeredItemStatusIndicator, { backgroundColor: mixedPrevious.correct ? "#4caf50" : "#f44336" }]}>
@@ -6211,7 +7664,7 @@ export default function ReviewQuestionScreen({
           </View>
         </Animated.View>
       ) : previousAnswerItem && (
-        <Animated.View style={[styles.answeredItemBox, { top: windowHeight / 2, left: windowWidth / 2 }, answeredItemBoxStyle]}>
+        <Animated.View testID="previous-answer-flying-box" style={[styles.answeredItemBox, { top: answeredItemTopMargin, left: answeredItemLeft }, answeredItemBoxStyle]}>
           <TouchableOpacity
             style={[
               styles.answeredItemBoxTouchable,
@@ -6261,6 +7714,11 @@ export default function ReviewQuestionScreen({
             style={[
               styles.previousAnswerMenu,
               {
+                top:
+                  noteModalInsets.top <= 0 || windowHeight <= 520
+                    ? reviewHeaderBottom + 67
+                    : Math.max(190, reviewHeaderBottom + 60),
+                left: 8 + noteModalInsets.left,
                 backgroundColor: theme.cardBackground,
                 borderColor: theme.border,
               },
@@ -6323,19 +7781,32 @@ export default function ReviewQuestionScreen({
         )}
 
       <ReviewKeyboardAvoidingView
-        style={styles.questionContainer}
+        style={[
+          styles.questionContainer,
+          { paddingHorizontal: 0 },
+          (Platform.OS === "ios" || shouldShowPausedSubjectDetails) && {
+            paddingBottom: 0,
+          },
+        ]}
         bottomInset={shouldShowPausedSubjectDetails ? 0 : noteModalInsets.bottom}
         windowHeight={windowHeight}
         behavior={
-          Platform.OS === "ios" && iosKeyboardAvoidingEnabled
+          Platform.OS === "ios" &&
+          iosKeyboardAvoidingEnabled &&
+          (!isPausedOnAnswer || (shouldUsePausedSubjectDetailsMode && !pausedDetailsSheetVisible))
             ? "padding"
-            : Platform.OS === "android"
+            : Platform.OS === "android" &&
+                (!isPausedOnAnswer || (shouldUsePausedSubjectDetailsMode && !pausedDetailsSheetVisible))
               ? "height"
               : undefined
         }
-        enabled={Platform.OS !== "ios" || iosKeyboardAvoidingEnabled}
+        enabled={
+          (Platform.OS !== "ios" || iosKeyboardAvoidingEnabled) &&
+          (!isPausedOnAnswer || (shouldUsePausedSubjectDetailsMode && !pausedDetailsSheetVisible)) &&
+          !hideTypedAnswerInput &&
+          !effectiveAnkiCardMode
+        }
         keyboardVerticalOffset={Platform.OS === "ios" ? 10 : 0}
-        onLayout={handleQuestionContainerLayout}
       >
         <Animated.View
           ref={buttonlessGestureContainerRef}
@@ -6350,6 +7821,7 @@ export default function ReviewQuestionScreen({
           onStartShouldSetResponder={() =>
             effectiveAnkiCardMode &&
             !ankiWrongOptionsVisible &&
+            !deferPreRevealTapToPromptContent &&
             (!isCurrentQuestionAnkiRevealed || effectiveAnkiButtonlessMode) &&
             !navigatingToDetail &&
             !pendingAnkiSubmitCallbackRef.current
@@ -6391,7 +7863,36 @@ export default function ReviewQuestionScreen({
           ]}
         >
         {/* Character display (or overridden prompt) */}
+        <Animated.View
+          testID="review-prompt-host"
+          layout={effectiveAnkiCardMode ? ankiLayoutTransition : undefined}
+          style={[
+            styles.characterScrollView,
+            styles.ankiPromptOverlayHost,
+            {
+              marginLeft: 16,
+              marginRight: useCompactTypedLayout
+                ? 0
+                : 16 +
+                  (safeAreaReclaimsRightRail && !reclaimPromptRightSafeArea
+                    ? noteModalInsets.right
+                    : 0),
+            },
+            useCompactTypedLayout && styles.compactTypedPrompt,
+            ankiWrongOptionsVisible && { display: "none" },
+            useContentSizedAnkiCard && styles.ankiContentSizedPrompt,
+            useContentSizedAnkiCard && isContextHintVisible && styles.ankiContextHintPrompt,
+            useContentSizedAnkiCard && ankiPreCardOverlayInset > 0 && { minHeight: 120 + ankiPreCardOverlayInset },
+            isCompactPausedCardLayout && { minHeight: 108 },
+            hideTypedAnswerInput && !isPausedOnAnswer && { minHeight: isCompactVerticalReviewLayout ? 84 : Math.max(110, windowHeight * 0.17) },
+            isCompactShortContextHint && {
+              marginBottom: isDuoCoverUnderWifiTools ? 0 : 4,
+            },
+          ]}
+        >
         <PromptScrollView
+          testID="review-prompt-scroll"
+          ref={promptScrollViewRef as any}
           key={currentQuestionKey}
           layout={effectiveAnkiCardMode ? ankiLayoutTransition : undefined}
           style={[
@@ -6400,43 +7901,350 @@ export default function ReviewQuestionScreen({
             ankiWrongOptionsVisible && { display: "none" },
             useContentSizedAnkiCard && styles.ankiContentSizedPrompt,
             useContentSizedAnkiCard && isContextHintVisible && styles.ankiContextHintPrompt,
-            useContentSizedAnkiCard && ankiPreCardOverlayInset > 0 && { minHeight: 120 + ankiPreCardOverlayInset },
-            hideTypedAnswerInput && !isPausedOnAnswer && { minHeight: Math.max(110, windowHeight * 0.17) },
+            useContentSizedAnkiCard &&
+              ankiPreCardOverlayInset > 0 &&
+              !isContextHintVisible && { minHeight: 120 + ankiPreCardOverlayInset },
+            // When open context sentences make the Anki prompt scrollable, end
+            // the ScrollView frame above the absolute-positioned metadata/Skip
+            // row so scrolled context cards never bleed underneath those pills.
+            effectiveAnkiCardMode &&
+              isContextHintVisible &&
+              ankiContextScrollBottomInset > 0 && {
+                marginBottom: ankiContextScrollBottomInset + 4,
+              },
+            isCompactPausedCardLayout && { minHeight: 108 },
+            hideTypedAnswerInput && !isPausedOnAnswer && { minHeight: isCompactVerticalReviewLayout ? 84 : Math.max(110, windowHeight * 0.17) },
           ]}
           contentContainerStyle={[
             styles.characterWrapper,
+            // Lock the vertical prompt band across Typed, Paused Standalone,
+            // Paused Details (including 320ms reveal handoff), and Multiple Choice
+            // so kanji stays at exact steady-state (y, size) across every transition.
+            useUnifiedPromptBand && {
+              flexGrow: 0,
+              minHeight: unifiedPromptBandHeight,
+            },
+            useCompactTypedLayout &&
+              !isContextHintVisible &&
+              verticalSpaceAboveDockedKeyboard > 0 && {
+                flexGrow: 0,
+                minHeight: verticalSpaceAboveDockedKeyboard,
+              },
+            !isContextHintVisible &&
+              duoCoverPromptHorizontalPadding > 0 && {
+                paddingHorizontal: duoCoverPromptHorizontalPadding,
+              },
+            coverWrapUpPromptTopPadding > 0 && { paddingTop: coverWrapUpPromptTopPadding },
             isContextHintVisible && styles.characterWrapperWithOpenHint,
-            shouldShowPausedSubjectDetails && styles.characterWrapperWithDetails,
-            ankiPreCardOverlayInset > 0 && { paddingBottom: ankiPreCardOverlayInset + (isContextHintVisible ? 8 : 0) },
+            openContextHintTopPadding > 0 && {
+              paddingTop: openContextHintTopPadding,
+              paddingBottom: isCompactShortContextHint
+                ? isDuoCoverUnderWifiTools
+                  ? 2
+                  : 6
+                : effectiveAnkiCardMode
+                  ? 14
+                  : 8,
+            },
+            shouldShowPausedSubjectDetails &&
+              !useUnifiedPromptBand &&
+              styles.characterWrapperWithDetails,
+            belowWordSrsReserveHeight > 0
+              ? { paddingBottom: belowWordSrsReserveHeight }
+              : isVocabularyFrequencyBadgeVisible &&
+                  !isContextHintVisible &&
+                  ankiPreCardOverlayInset === 0 && {
+                    paddingBottom: 10,
+                  },
+            ankiPreCardOverlayInset > 0 &&
+              !isContextHintVisible && {
+                paddingBottom: ankiPreCardOverlayInset,
+              },
           ]}
           alwaysBounceVertical={false}
           bounces={isContextHintVisible}
+          contentInsetAdjustmentBehavior="never"
+          automaticallyAdjustKeyboardInsets={false}
           keyboardDismissMode="none"
           keyboardShouldPersistTaps="handled"
-          scrollEnabled={isContextHintVisible || useCompactTypedLayout}
+          scrollEnabled={
+            isContextHintVisible ||
+            useCompactTypedLayout ||
+            promptOverflowsUnifiedBand ||
+            (!useUnifiedPromptBand && (isCompactVerticalReviewLayout || isPausedOnAnswer))
+          }
           showsVerticalScrollIndicator={isContextHintVisible}
         >
-          {audioPrompt
-            ? renderPromptContent(audioPrompt)
-            : overridePromptText
-              ? renderPromptContent(renderOverridePrompt())
-              : (
-                <ReviewPromptCharacters
-                  subject={subject}
-                  size={useCompactTypedLayout ? Math.min(contextHintPromptSize, 64) : contextHintPromptSize}
-                  fontCycleIndex={jitaiFontCycleIndex}
-                  renderContent={renderPromptContent}
-                />
-              )}
+          <Pressable
+            testID="anki-prompt-tap-to-reveal"
+            disabled={!deferPreRevealTapToPromptContent}
+            onPress={() => {
+              if (!pendingAnkiSubmitCallbackRef.current) {
+                handleAnkiRevealAnswer();
+              }
+            }}
+            style={[
+              styles.promptScrollTapTarget,
+              isContextHintVisible && styles.promptScrollTapTargetTopAligned,
+            ]}
+          >
+            {audioPrompt
+              ? renderPromptContent(audioPrompt)
+              : overridePromptText
+                ? renderPromptContent(renderOverridePrompt())
+                : (
+                  <ReviewPromptCharacters
+                    subject={subject}
+                    size={effectivePromptCharacterSize}
+                    fontCycleIndex={jitaiFontCycleIndex}
+                    renderContent={renderPromptContent}
+                  />
+                )}
+          </Pressable>
         </PromptScrollView>
+
+        {/* Traditional below-word overlays sit inside the prompt host's bottom
+            padding zone (never bottom:"100%" outside review-answer-container)
+            so tappable SRS toast and retry-feedback-pill stay 100% inside every
+            ancestor's UIKit hit-test bounds. */}
+        {!effectiveAnkiCardMode &&
+          !useCompactTypedLayout &&
+          skipCueText &&
+          shouldPlaceSkipCueBelowWord &&
+          !activeRetryFeedbackMessage && (
+            <Animated.View
+              testID="skip-cue-below-word-container"
+              pointerEvents="none"
+              style={[
+                styles.srsBelowWordOverlay,
+                styles.srsBelowWordOverlayCentered,
+                safeAreaReclaimsRightRail &&
+                  reclaimPromptRightSafeArea &&
+                  !reclaimAnswerRightSafeArea && {
+                    right: noteModalInsets.right,
+                  },
+                {
+                  marginBottom: srsBelowWordTier === "micro" ? 4 : srsBelowWordTier === "compact" ? 6 : 10,
+                },
+                skipCueStyle,
+              ]}
+            >
+              <View
+                style={[
+                  styles.skipCuePill,
+                  srsBelowWordTier === "micro" && {
+                    paddingVertical: 4,
+                    paddingHorizontal: 11,
+                  },
+                  {
+                    backgroundColor: theme.isDark
+                      ? "rgba(15, 15, 15, 0.94)"
+                      : "rgba(255, 255, 255, 0.96)",
+                    borderColor: theme.isDark
+                      ? "rgba(255, 255, 255, 0.18)"
+                      : "rgba(0, 0, 0, 0.1)",
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="play-skip-forward"
+                  size={srsBelowWordTier === "micro" ? 13 : 16}
+                  color={theme.isDark ? "#9bd7ff" : "#1565c0"}
+                />
+                <Text
+                  style={[
+                    styles.skipCueText,
+                    srsBelowWordTier === "micro" && { fontSize: 11 },
+                    { color: theme.isDark ? "#ffffff" : "#121212" },
+                  ]}
+                >
+                  {skipCueText}
+                </Text>
+              </View>
+            </Animated.View>
+          )}
+        {!effectiveAnkiCardMode &&
+          !useCompactTypedLayout &&
+          shouldRenderBelowWordSrsProgressionCard &&
+          srsProgression &&
+          !activeRetryFeedbackMessage && (
+            <Animated.View
+              testID="srs-below-word-popup-container"
+              style={[
+                styles.srsBelowWordOverlay,
+                shouldOffsetSrsCardToSide
+                  ? styles.srsBelowWordOverlaySide
+                  : styles.srsBelowWordOverlayCentered,
+                safeAreaReclaimsRightRail &&
+                  reclaimPromptRightSafeArea &&
+                  !reclaimAnswerRightSafeArea && {
+                    right: noteModalInsets.right,
+                  },
+                {
+                  marginBottom: srsBelowWordTier === "standard" ? 10 : 6,
+                },
+                srsCardStyle,
+              ]}
+              pointerEvents="box-none"
+            >
+              {renderSrsProgressionToastCard(srsBelowWordTier, srsBelowWordNeedsRightRailClearance)}
+            </Animated.View>
+          )}
+        {!effectiveAnkiCardMode &&
+          !useCompactTypedLayout &&
+          shouldShowRetryFeedbackBelowWord &&
+          activeRetryFeedbackMessage && (
+            <View
+              testID="retry-feedback-below-word-container"
+              pointerEvents="box-none"
+              style={[
+                styles.srsBelowWordOverlay,
+                styles.srsBelowWordOverlayCentered,
+                safeAreaReclaimsRightRail &&
+                  reclaimPromptRightSafeArea &&
+                  !reclaimAnswerRightSafeArea && {
+                    right: noteModalInsets.right,
+                  },
+                {
+                  marginBottom: retryFeedbackMarginBottom,
+                },
+              ]}
+            >
+              <TouchableOpacity
+                testID="retry-feedback-pill"
+                accessibilityRole="alert"
+                accessibilityLiveRegion="polite"
+                activeOpacity={0.85}
+                onPress={dismissRetryFeedback}
+                style={[
+                  styles.retryFeedbackFloating,
+                  isCompactRetryFeedback && styles.retryFeedbackFloatingCompact,
+                  { maxWidth: retryFeedbackPillMaxWidth },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.retryFeedbackText,
+                    isCompactRetryFeedback && styles.retryFeedbackTextCompact,
+                  ]}
+                >
+                  {activeRetryFeedbackMessage}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+        {/* Anki pre-card overlays sit inside the prompt host's bottom padding zone
+            (never overflowing Reveal answer's bounds) so Skip/SRS/JLPT stay 100%
+            inside every ancestor's hit-test frame while preserving zero-shift sizing. */}
+        {effectiveAnkiCardMode &&
+          !ankiWrongOptionsVisible &&
+          shouldShowSrsProgressionCard &&
+          !shouldUseCompactSrsProgressionCard &&
+          srsProgression && (
+            <Animated.View
+              testID="srs-anki-popup-container"
+              style={[
+                styles.ankiSrsProgressionOverlay,
+                shouldOffsetSrsCardToSide
+                  ? styles.ankiSrsProgressionOverlaySide
+                  : styles.ankiSrsProgressionOverlayCentered,
+                safeAreaReclaimsRightRail &&
+                  reclaimPromptRightSafeArea &&
+                  !reclaimAnkiCardRightSafeArea && {
+                    right: noteModalInsets.right,
+                  },
+                hasAnkiPreCardRowItems && !shouldOffsetSrsCardToSide
+                  ? {
+                      bottom:
+                        Math.max(ankiPreCardOverlayHeight, ankiPreCardRowHeightForSizing) +
+                        (isCompactAnkiViewport ? 0 : 4),
+                    }
+                  : { bottom: 6 },
+                srsCardStyle,
+              ]}
+              pointerEvents="box-none"
+            >
+              {renderSrsProgressionToastCard(ankiSrsTier, srsAnkiNeedsRightRailClearance)}
+            </Animated.View>
+          )}
+        {effectiveAnkiCardMode &&
+          !ankiWrongOptionsVisible &&
+          ((shouldShowSrsProgressionCard && !shouldUseCompactSrsProgressionCard) ||
+            showAnkiSkipChip ||
+            shouldShowAnkiReviewItemMetadata) && (
+            <View
+              testID="anki-pre-card-overlay-row"
+              pointerEvents="box-none"
+              onLayout={(event) => {
+                const nextHeight =
+                  Math.ceil(event.nativeEvent.layout.height) +
+                  styles.ankiPreCardOverlayRow.marginBottom;
+                setAnkiPreCardOverlayHeight((current) =>
+                  current === nextHeight ? current : nextHeight,
+                );
+              }}
+              style={[
+                styles.ankiPreCardOverlayRow,
+                isCompactAnkiViewport && { marginBottom: 6 },
+                safeAreaReclaimsRightRail &&
+                  reclaimPromptRightSafeArea &&
+                  !reclaimAnkiCardRightSafeArea && {
+                    right: noteModalInsets.right,
+                  },
+                { justifyContent: ankiPreCardOverlayJustification },
+              ]}
+            >
+              {shouldShowAnkiReviewItemMetadata &&
+                renderReviewMetadata(true, ankiMetadataNeedsRightRailClearance)}
+              {showAnkiSkipChip && (
+                <TouchableOpacity
+                  style={[
+                    styles.ankiPreRevealSkipChip,
+                    theme.isDark
+                      ? styles.ankiPreRevealSkipChipDark
+                      : styles.ankiPreRevealSkipChipLight,
+                  ]}
+                  onPress={handleAnkiSkipButton}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel="Skip this card"
+                >
+                  <Ionicons
+                    name="play-skip-forward"
+                    size={16}
+                    color={theme.isDark ? "#D1D5DB" : "#334155"}
+                  />
+                  <Text
+                    style={[
+                      styles.ankiPreRevealSkipChipText,
+                      { color: theme.isDark ? "#D1D5DB" : "#334155" },
+                    ]}
+                  >
+                    Skip
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+        </Animated.View>
 
         {effectiveAnkiCardMode ? (
           /* Anki Card Mode */
           <Animated.View
+            testID="anki-card-container"
             key={`anki-card-${currentQuestionKey}`}
             layout={ankiLayoutTransition}
             style={[
               styles.ankiCardContainer,
+              {
+                marginLeft: 16,
+                marginRight:
+                  16 +
+                  (safeAreaReclaimsRightRail && !reclaimAnkiCardRightSafeArea
+                    ? noteModalInsets.right
+                    : 0),
+              },
               useContentSizedAnkiCard && styles.ankiContentSizedCard,
               effectiveAnkiButtonlessMode && isCurrentQuestionAnkiRevealed && !ankiWrongOptionsVisible &&
                 styles.ankiButtonlessNaturalHeight,
@@ -6458,108 +8266,11 @@ export default function ReviewQuestionScreen({
               accessibilityRole={isCurrentQuestionAnkiRevealed ? undefined : "button"}
               accessibilityLabel={isCurrentQuestionAnkiRevealed ? undefined : "Reveal answer"}
             >
-            {((shouldShowSrsProgressionCard && !shouldUseCompactSrsProgressionCard) ||
-              showAnkiSkipChip ||
-              shouldShowAnkiReviewItemMetadata) && (
-              <View
-                pointerEvents="box-none"
-                onLayout={(event) => {
-                  const nextHeight = Math.ceil(event.nativeEvent.layout.height) + styles.ankiPreCardOverlayRow.marginBottom;
-                  setAnkiPreCardOverlayHeight((current) => current === nextHeight ? current : nextHeight);
-                }}
-                style={[
-                  styles.ankiPreCardOverlayRow,
-                  { justifyContent: ankiPreCardOverlayJustification },
-                ]}
-              >
-                {shouldShowAnkiReviewItemMetadata && renderReviewMetadata(true)}
-                {showAnkiSkipChip && (
-                  <TouchableOpacity
-                    style={[
-                      styles.ankiPreRevealSkipChip,
-                      theme.isDark
-                        ? styles.ankiPreRevealSkipChipDark
-                        : styles.ankiPreRevealSkipChipLight,
-                    ]}
-                    onPress={handleAnkiSkipButton}
-                    activeOpacity={0.85}
-                    accessibilityLabel="Skip this card"
-                  >
-                    <Ionicons
-                      name="play-skip-forward"
-                      size={16}
-                      color={theme.isDark ? "#D1D5DB" : "#334155"}
-                    />
-                    <Text
-                      style={[
-                        styles.ankiPreRevealSkipChipText,
-                        { color: theme.isDark ? "#D1D5DB" : "#334155" },
-                      ]}
-                    >
-                      Skip
-                    </Text>
-                  </TouchableOpacity>
-                )}
-                {shouldShowSrsProgressionCard &&
-                  !shouldUseCompactSrsProgressionCard &&
-                  srsProgression && (
-                  <Animated.View
-                    style={[
-                      styles.ankiSrsProgressionOverlay,
-                      shouldOffsetSrsCardToSide
-                        ? styles.ankiSrsProgressionOverlaySide
-                        : styles.ankiSrsProgressionOverlayCentered,
-                      srsCardStyle,
-                    ]}
-                    pointerEvents="box-none"
-                  >
-                    <TouchableOpacity
-                      style={[
-                        styles.srsProgressionCardInline,
-                        {
-                          backgroundColor: srsProgression.isCorrect
-                            ? "#4caf50"
-                            : "#f44336",
-                        },
-                      ]}
-                      onPress={onSRSCardDismiss}
-                      activeOpacity={0.8}
-                    >
-                      <View style={styles.srsCardContent}>
-                        <View style={styles.srsIconContainer}>
-                          <SrsLevelIcon
-                            level={srsProgression.newLevel}
-                            size={22}
-                            color="white"
-                          />
-                        </View>
-                        <View style={styles.srsTextContainer}>
-                          <View style={styles.srsArrowAndLevel}>
-                            <Ionicons
-                              name={srsProgression.isCorrect ? "arrow-up" : "arrow-down"}
-                              size={12}
-                              color="white"
-                            />
-                            <Text style={styles.srsCardLevel}>
-                              {srsProgression.newLevel}
-                            </Text>
-                          </View>
-                          <Text style={styles.srsNextReview}>
-                            {srsProgression.newStage >= 9
-                              ? "🔥 Burned!"
-                              : `Next: ${srsProgression.nextReviewInterval}`}
-                          </Text>
-                        </View>
-                      </View>
-                    </TouchableOpacity>
-                  </Animated.View>
-                )}
-              </View>
-            )}
 
             <View
               style={[
                 styles.banner,
+                isCompactAnkiViewport && styles.compactBanner,
                 effectiveAnkiGroupQuestions
                   ? styles.bannerGrouped
                   : questionType === "meaning"
@@ -6605,6 +8316,11 @@ export default function ReviewQuestionScreen({
               style={[
                 styles.ankiContentContainer,
                 ankiContainerStyle,
+                isCompactAnkiViewport &&
+                  isCurrentQuestionAnkiRevealed &&
+                  !ankiWrongOptionsVisible && {
+                    maxHeight: maxAnkiRevealedContentHeight,
+                  },
                 effectiveAnkiButtonlessMode && !ankiWrongOptionsVisible && styles.ankiButtonlessNaturalHeight,
                 theme.isDark && { backgroundColor: "#000000" },
               ]}
@@ -6617,13 +8333,28 @@ export default function ReviewQuestionScreen({
                   styles.ankiAnswerScroll,
                   effectiveAnkiButtonlessMode && styles.ankiButtonlessNaturalHeight,
                 ]}
-                contentContainerStyle={styles.ankiAnswerSection}
+                contentContainerStyle={[
+                  styles.ankiAnswerSection,
+                  isCompactAnkiViewport && {
+                    paddingTop: 4,
+                    paddingBottom: 6,
+                  },
+                ]}
                 scrollEnabled={isCurrentQuestionAnkiRevealed && !effectiveAnkiButtonlessMode}
+                showsVerticalScrollIndicator={isCurrentQuestionAnkiRevealed && !effectiveAnkiButtonlessMode}
                 keyboardShouldPersistTaps="always"
                 nestedScrollEnabled
                 bounces={false}
               >
-                <View style={styles.ankiBlurContainer}>
+                <View
+                  style={[
+                    styles.ankiBlurContainer,
+                    isCompactAnkiViewport &&
+                      isCurrentQuestionAnkiRevealed && {
+                        paddingVertical: 4,
+                      },
+                  ]}
+                >
                   {!shouldFullyHideAnkiAnswer && (
                     <>
                       {(() => {
@@ -6634,7 +8365,16 @@ export default function ReviewQuestionScreen({
                               <Text
                                 style={[
                                   styles.ankiAnswerText,
-                                  { fontSize: Math.min(windowWidth * 0.05, 20) },
+                                  {
+                                    fontSize: Math.min(
+                                      windowWidth * 0.05,
+                                      isCompactAnkiViewport &&
+                                        (ankiSupplementaryAnswerRows.length > 0 ||
+                                          currentAnkiKanjiComposition.length > 0)
+                                        ? 18
+                                        : 20,
+                                    ),
+                                  },
                                   theme.isDark && { color: "#ffffff" },
                                 ]}
                               >
@@ -6643,9 +8383,18 @@ export default function ReviewQuestionScreen({
                               <Text
                                 style={[
                                   styles.ankiAnswerText,
-                                  { fontSize: Math.min(windowWidth * 0.05, 20) },
+                                  {
+                                    fontSize: Math.min(
+                                      windowWidth * 0.05,
+                                      isCompactAnkiViewport &&
+                                        (ankiSupplementaryAnswerRows.length > 0 ||
+                                          currentAnkiKanjiComposition.length > 0)
+                                        ? 18
+                                        : 20,
+                                    ),
+                                  },
                                   fontStyles.japaneseText,
-                                  { marginTop: 8 },
+                                  { marginTop: isCompactAnkiViewport ? 4 : 8 },
                                   theme.isDark && { color: "#ffffff" },
                                 ]}
                               >
@@ -6672,7 +8421,12 @@ export default function ReviewQuestionScreen({
                       {isCurrentQuestionAnkiRevealed && renderAudioAnswerReading("anki")}
                       {isCurrentQuestionAnkiRevealed &&
                         ankiSupplementaryAnswerRows.length > 0 && (
-                          <View style={styles.ankiSupplementaryAnswersContainer}>
+                          <View
+                            style={[
+                              styles.ankiSupplementaryAnswersContainer,
+                              isCompactAnkiViewport && { marginTop: 6, gap: 4 },
+                            ]}
+                          >
                             {ankiSupplementaryAnswerRows.map((row) => (
                               <View
                                 key={row.key}
@@ -6715,7 +8469,12 @@ export default function ReviewQuestionScreen({
                           </View>
                         )}
                       {currentAnkiKanjiComposition.length > 0 && (
-                        <View style={styles.ankiSupplementaryAnswersContainer}>
+                        <View
+                          style={[
+                            styles.ankiSupplementaryAnswersContainer,
+                            isCompactAnkiViewport && { marginTop: 6, gap: 4 },
+                          ]}
+                        >
                           <Text
                             style={[
                               styles.ankiSupplementaryAnswerLabel,
@@ -6730,6 +8489,10 @@ export default function ReviewQuestionScreen({
                                 key={component.id}
                                 style={[
                                   styles.ankiKanjiComponent,
+                                  isCompactAnkiViewport && {
+                                    height: 48,
+                                    paddingVertical: 2,
+                                  },
                                   {
                                     backgroundColor: getSubjectTypeColor("kanji"),
                                     width: Math.min(68 + component.meaning.length * 2, 108),
@@ -6746,7 +8509,10 @@ export default function ReviewQuestionScreen({
                                 accessibilityLabel={`View kanji ${component.characters}: ${component.meaning}`}
                               >
                                 <Text
-                                  style={styles.ankiKanjiCharacter}
+                                  style={[
+                                    styles.ankiKanjiCharacter,
+                                    isCompactAnkiViewport && { fontSize: 17 },
+                                  ]}
                                   numberOfLines={1}
                                   adjustsFontSizeToFit
                                   minimumFontScale={0.75}
@@ -6881,6 +8647,14 @@ export default function ReviewQuestionScreen({
                 <Animated.View
                   style={[
                     styles.ankiButtonSection,
+                    isCompactAnkiViewport && styles.ankiButtonSectionCompact,
+                    {
+                      borderTopWidth: StyleSheet.hairlineWidth,
+                      borderTopColor: theme.isDark
+                        ? "rgba(255, 255, 255, 0.14)"
+                        : "rgba(0, 0, 0, 0.1)",
+                      paddingTop: isCompactAnkiViewport ? 8 : 10,
+                    },
                     reviewLeftHandedMode && styles.mirroredReviewActions,
                     ankiButtonSectionStyle,
                   ]}
@@ -6888,6 +8662,7 @@ export default function ReviewQuestionScreen({
                   <TouchableOpacity
                     style={[
                       styles.ankiButton,
+                      isCompactAnkiViewport && styles.ankiButtonCompact,
                       styles.ankiButtonWrong,
                       theme.isDark && { backgroundColor: "#3D1F1F", borderColor: "#5C2B2B" },
                     ]}
@@ -6896,10 +8671,20 @@ export default function ReviewQuestionScreen({
                     accessibilityLabel="Wrong"
                     activeOpacity={0.7}
                   >
-                    <View style={styles.ankiButtonIconContainer}>
-                      <Ionicons name="close" size={24} color="#D92C2C" />
+                    <View
+                      style={[
+                        styles.ankiButtonIconContainer,
+                        isCompactAnkiViewport && styles.ankiButtonIconContainerCompact,
+                      ]}
+                    >
+                      <Ionicons name="close" size={isCompactAnkiViewport ? 20 : 24} color="#D92C2C" />
                     </View>
-                    <Text style={[styles.ankiButtonText, { color: "#D92C2C" }]}>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.78}
+                      style={[styles.ankiButtonText, { color: "#D92C2C" }]}
+                    >
                       Wrong
                     </Text>
                   </TouchableOpacity>
@@ -6907,6 +8692,7 @@ export default function ReviewQuestionScreen({
                   <TouchableOpacity
                     style={[
                       styles.ankiButton,
+                      isCompactAnkiViewport && styles.ankiButtonCompact,
                       styles.ankiButtonDetails,
                       theme.isDark && { backgroundColor: "#1A2F3D", borderColor: "#254559" },
                     ]}
@@ -6915,14 +8701,24 @@ export default function ReviewQuestionScreen({
                     accessibilityLabel="Details"
                     activeOpacity={0.7}
                   >
-                    <View style={styles.ankiButtonIconContainer}>
+                    <View
+                      style={[
+                        styles.ankiButtonIconContainer,
+                        isCompactAnkiViewport && styles.ankiButtonIconContainerCompact,
+                      ]}
+                    >
                       <Ionicons
                         name="information-circle"
-                        size={24}
+                        size={isCompactAnkiViewport ? 20 : 24}
                         color="#0096FF"
                       />
                     </View>
-                    <Text style={[styles.ankiButtonText, { color: "#0096FF" }]}>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.78}
+                      style={[styles.ankiButtonText, { color: "#0096FF" }]}
+                    >
                       Details
                     </Text>
                   </TouchableOpacity>
@@ -6931,6 +8727,7 @@ export default function ReviewQuestionScreen({
                     <TouchableOpacity
                       style={[
                         styles.ankiButton,
+                        isCompactAnkiViewport && styles.ankiButtonCompact,
                         styles.ankiButtonSkip,
                         theme.isDark && { backgroundColor: "#2A2E35", borderColor: "#3A4250" },
                       ]}
@@ -6939,14 +8736,22 @@ export default function ReviewQuestionScreen({
                       accessibilityLabel="Skip"
                       activeOpacity={0.7}
                     >
-                      <View style={styles.ankiButtonIconContainer}>
+                      <View
+                        style={[
+                          styles.ankiButtonIconContainer,
+                          isCompactAnkiViewport && styles.ankiButtonIconContainerCompact,
+                        ]}
+                      >
                         <Ionicons
                           name="play-skip-forward"
-                          size={24}
+                          size={isCompactAnkiViewport ? 20 : 24}
                           color={theme.isDark ? "#CBD5E1" : "#4A5568"}
                         />
                       </View>
                       <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.78}
                         style={[
                           styles.ankiButtonText,
                           { color: theme.isDark ? "#CBD5E1" : "#4A5568" },
@@ -6960,6 +8765,7 @@ export default function ReviewQuestionScreen({
                   <TouchableOpacity
                     style={[
                       styles.ankiButton,
+                      isCompactAnkiViewport && styles.ankiButtonCompact,
                       styles.ankiButtonCorrect,
                       theme.isDark && { backgroundColor: "#1F3D1F", borderColor: "#2B5C2B" },
                     ]}
@@ -6968,10 +8774,20 @@ export default function ReviewQuestionScreen({
                     accessibilityLabel="Correct"
                     activeOpacity={0.7}
                   >
-                    <View style={styles.ankiButtonIconContainer}>
-                      <Ionicons name="checkmark" size={24} color="#00B300" />
+                    <View
+                      style={[
+                        styles.ankiButtonIconContainer,
+                        isCompactAnkiViewport && styles.ankiButtonIconContainerCompact,
+                      ]}
+                    >
+                      <Ionicons name="checkmark" size={isCompactAnkiViewport ? 20 : 24} color="#00B300" />
                     </View>
-                    <Text style={[styles.ankiButtonText, { color: "#00B300" }]}>
+                    <Text
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.78}
+                      style={[styles.ankiButtonText, { color: "#00B300" }]}
+                    >
                       Correct
                     </Text>
                   </TouchableOpacity>
@@ -6984,6 +8800,7 @@ export default function ReviewQuestionScreen({
         ) : (
           /* Traditional WaniKani Mode */
           <Animated.View
+            testID="review-answer-container"
             layout={
               shouldAnimatePausedDetailsLayout
                 ? pausedDetailsLayoutTransition
@@ -6992,96 +8809,71 @@ export default function ReviewQuestionScreen({
             style={[
               styles.answerContainer,
               useCompactTypedLayout && styles.compactTypedAnswer,
-              // Duo's right-only status area is above the answer field. Reclaim
-              // that space here while keeping the header and prompt protected.
-              Platform.OS === "ios" &&
-                noteModalInsets.left === 0 &&
-                noteModalInsets.right > 0 &&
-                !hideTypedAnswerInput &&
-                !isPausedOnAnswer && {
-                  marginRight: -noteModalInsets.right,
-                },
               hideTypedAnswerInput && !isPausedOnAnswer && { flexShrink: 1 },
-              Platform.OS === "android" &&
-                androidKeyboardLift > 0 && { paddingBottom: androidKeyboardLift },
-              shouldShowPausedSubjectDetails && [
-                styles.pausedUnifiedDetailsSheet,
-                {
-                  backgroundColor: theme.backgroundColor,
-                  borderColor: theme.border,
+              // SafeAreaView already spans the full width when Duo has a
+              // reclaimable right rail; apply a positive right margin only when
+              // active occlusion requires protecting the rail (zero negative
+              // margin overflow so right-side buttons stay inside ancestor bounds).
+              safeAreaReclaimsRightRail &&
+                !reclaimAnswerRightSafeArea && {
+                  marginRight: noteModalInsets.right,
                 },
-              ],
             ]}
           >
-            {/* SRS Progression Card - above input field */}
-            {shouldShowSrsProgressionCard &&
-              !shouldUseCompactSrsProgressionCard &&
-              srsProgression && (
-              <Animated.View
-                style={[
-                  shouldPlaceSrsAboveMultipleChoice
-                    ? styles.srsProgressionCardInline
-                    : styles.srsProgressionCard,
-                  {
-                    backgroundColor: srsProgression.isCorrect
-                      ? "#4caf50"
-                      : "#f44336",
-                  },
-                  shouldPlaceSrsAboveMultipleChoice
-                    ? styles.multipleChoiceSrsPlacement
-                    : srsCardPositionStyle,
-                  srsCardStyle,
-                ]}
-                pointerEvents="box-none"
-              >
-                <TouchableOpacity
-                  style={styles.srsCardContent}
-                  onPress={onSRSCardDismiss}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.srsIconContainer}>
-                    <SrsLevelIcon
-                      level={srsProgression.newLevel}
-                      size={22}
-                      color="white"
-                    />
-                  </View>
-                  <View style={styles.srsTextContainer}>
-                    <View style={styles.srsArrowAndLevel}>
-                      <Ionicons
-                        name={srsProgression.isCorrect ? "arrow-up" : "arrow-down"}
-                        size={12}
-                        color="white"
-                      />
-                      <Text style={styles.srsCardLevel}>
-                        {srsProgression.newLevel}
-                      </Text>
-                    </View>
-                    <Text style={styles.srsNextReview}>
-                      {srsProgression.newStage >= 9
-                        ? "🔥 Burned!"
-                        : `Next: ${srsProgression.nextReviewInterval}`}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              </Animated.View>
-            )}
-
+            <View
+              testID={
+                shouldShowPausedSubjectDetails
+                  ? "paused-unified-details-sheet"
+                  : undefined
+              }
+              style={[
+                hideTypedAnswerInput && !isPausedOnAnswer && { flexShrink: 1 },
+                shouldShowPausedSubjectDetails
+                  ? [
+                      styles.pausedUnifiedDetailsSheet,
+                      isShortLandscapeReview && { paddingTop: 8 },
+                      {
+                        backgroundColor: theme.backgroundColor,
+                        borderColor: theme.border,
+                      },
+                    ]
+                  : {
+                      paddingLeft: useCompactTypedLayout ? 0 : 16,
+                      paddingRight: 16,
+                    },
+              ]}
+            >
             {!shouldUsePausedSubjectDetailsMode &&
               shouldShowReviewItemMetadataInLayout &&
-              renderReviewMetadata()}
+              renderReviewMetadata(false, reviewMetadataNeedsRightRailClearance)}
 
             {/* Paused on wrong answer - show correct answer and actions */}
             {isPausedOnWrong && !shouldUsePausedSubjectDetailsMode && (
-              <View style={styles.pausedCard}>
-                <View style={styles.pausedCardHeader}>
+              <View
+                style={[
+                  styles.pausedCard,
+                  isCompactPausedCardLayout && styles.pausedCardCompact,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.pausedCardHeader,
+                    isCompactPausedCardLayout && styles.pausedCardHeaderCompact,
+                  ]}
+                >
                   <View style={[styles.pausedCardIconContainer, pausedUi.reveal.iconContainer]}>
                     <Ionicons name="close-circle" size={pausedUi.reveal.iconSize} color="#f44336" />
                   </View>
                   <Text style={[styles.pausedCardTitle, pausedUi.reveal.title]}>Incorrect</Text>
                 </View>
 
-                <View style={styles.correctAnswerSection}>
+                <View
+                  style={[
+                    styles.correctAnswerSection,
+                    isCompactPausedCardLayout &&
+                      styles.correctAnswerSectionCompact,
+                  ]}
+                >
                   <Text style={[styles.correctAnswerLabel, pausedUi.reveal.answerLabel]}>Correct answer:</Text>
                   <Text
                     style={[
@@ -7192,8 +8984,18 @@ export default function ReviewQuestionScreen({
             )}
 
             {isPausedOnCloseAnswer && !shouldUsePausedSubjectDetailsMode && (
-              <View style={styles.pausedCard}>
-                <View style={styles.pausedCardHeader}>
+              <View
+                style={[
+                  styles.pausedCard,
+                  isCompactPausedCardLayout && styles.pausedCardCompact,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.pausedCardHeader,
+                    isCompactPausedCardLayout && styles.pausedCardHeaderCompact,
+                  ]}
+                >
                   <View
                     style={[
                       styles.pausedCardIconContainer,
@@ -7210,7 +9012,12 @@ export default function ReviewQuestionScreen({
                   </Text>
                 </View>
 
-                <View style={styles.correctAnswerSection}>
+                <View
+                  style={[
+                    styles.correctAnswerSection,
+                    isCompactPausedCardLayout && styles.correctAnswerSectionCompact,
+                  ]}
+                >
                   <Text style={[styles.correctAnswerLabel, pausedUi.reveal.answerLabel]}>Accepted answers:</Text>
                   <Text
                     style={[
@@ -7299,8 +9106,18 @@ export default function ReviewQuestionScreen({
             )}
 
             {isPausedOnCorrect && !shouldUsePausedSubjectDetailsMode && (
-              <View style={styles.pausedCard}>
-                <View style={styles.pausedCardHeader}>
+              <View
+                style={[
+                  styles.pausedCard,
+                  isCompactPausedCardLayout && styles.pausedCardCompact,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.pausedCardHeader,
+                    isCompactPausedCardLayout && styles.pausedCardHeaderCompact,
+                  ]}
+                >
                   <View
                     style={[
                       styles.pausedCardIconContainer,
@@ -7317,7 +9134,12 @@ export default function ReviewQuestionScreen({
                   </Text>
                 </View>
 
-                <View style={styles.correctAnswerSection}>
+                <View
+                  style={[
+                    styles.correctAnswerSection,
+                    isCompactPausedCardLayout && styles.correctAnswerSectionCompact,
+                  ]}
+                >
                   <Text style={[styles.correctAnswerLabel, pausedUi.reveal.answerLabel]}>Accepted answers:</Text>
                   <Text
                     style={[
@@ -7395,14 +9217,17 @@ export default function ReviewQuestionScreen({
                 styles.inputContainer,
                 hideTypedAnswerInput && !isPausedOnAnswer && { flexShrink: 1 },
                 shakeStyle,
-                shouldShowPausedSubjectDetails &&
+                shouldShowPausedSubjectDetails && [
                   styles.pausedAnswerControlArea,
+                  isShortLandscapeReview && { paddingBottom: 6 },
+                ],
               ]}
             >
               <Animated.View style={[styles.inputGlowContainer, inputGlowStyle, hideTypedAnswerInput && !isPausedOnAnswer && { flexShrink: 1 }]}>
                 <View
                   style={[
                     styles.banner,
+                    isCompactVerticalReviewLayout && styles.compactBanner,
                     questionType === "meaning"
                       ? styles.bannerMeaning
                       : styles.bannerReading,
@@ -7413,6 +9238,10 @@ export default function ReviewQuestionScreen({
                     questionType === "reading" &&
                       theme.isDark && {
                         backgroundColor: DARK_MODE_READING_BANNER_BG,
+                      },
+                    shouldShowRetryFeedbackBannerOverlay &&
+                      retryFeedbackBannerOverlayRightInset > 0 && {
+                        opacity: 0,
                       },
                   ]}
                 >
@@ -7455,7 +9284,8 @@ export default function ReviewQuestionScreen({
                         disabled={answered || currentSelectedChoice !== undefined || navigatingToDetail}
                         isReading={questionType === "reading"}
                         fontSize={Math.max(18, reviewAnswerInputFontSize)}
-                        maxHeight={Math.max(160, windowHeight * 0.42 - 44)}
+                        maxHeight={multipleChoiceMaxHeight}
+                        compact={isCompactVerticalReviewLayout || useCompactTypedLayout}
                         onSelect={(choice) => { void handleSubmitAnswer({ source: "choice", answer: choice.text, choice }); }}
                         onDontKnow={() => { void handleSubmitAnswer({ source: "choice", answer: "I don't know", choice: { text: "", isCorrect: false } }); }}
                       />
@@ -7581,6 +9411,15 @@ export default function ReviewQuestionScreen({
                   )}
 
                   <TouchableOpacity
+                    testID="review-submit-button"
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      answered || isPausedOnAnswer
+                        ? "Next question"
+                        : allowSkippingReviews && onSkip
+                          ? "Submit or skip answer"
+                          : "Submit answer"
+                    }
                     style={[
                       styles.submitButtonInside,
                       reviewLeftHandedMode && styles.submitButtonInsideMirrored,
@@ -7601,6 +9440,37 @@ export default function ReviewQuestionScreen({
                     />
                   </TouchableOpacity>
                 </View>
+                )}
+
+                {shouldShowRetryFeedbackBannerOverlay && activeRetryFeedbackMessage && (
+                  <TouchableOpacity
+                    testID="retry-feedback-banner-overlay"
+                    accessibilityRole="alert"
+                    accessibilityLiveRegion="polite"
+                    activeOpacity={0.85}
+                    onPress={dismissRetryFeedback}
+                    style={[
+                      styles.retryFeedbackBannerOverlay,
+                      isCompactRetryFeedback && styles.retryFeedbackBannerOverlayCompact,
+                      {
+                        top: 0,
+                        bottom: ANSWER_INPUT_HEIGHT,
+                        right: retryFeedbackBannerOverlayRightInset,
+                      },
+                    ]}
+                  >
+                    <Text
+                      numberOfLines={3}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.68}
+                      style={[
+                        styles.retryFeedbackBannerOverlayText,
+                        isCompactRetryFeedback && styles.retryFeedbackBannerOverlayTextCompact,
+                      ]}
+                    >
+                      {activeRetryFeedbackMessage}
+                    </Text>
+                  </TouchableOpacity>
                 )}
               </Animated.View>
               {usesMultipleChoice && !isLoadingChoices && !showMultipleChoiceAnswers && !isPausedOnAnswer && (
@@ -7644,15 +9514,6 @@ export default function ReviewQuestionScreen({
                 )}
             </Animated.View>
 
-            {/* Retry feedback shown when user submits a retryable answer */}
-            {showRetryFeedback && answerResult && (
-              <View style={styles.retryFeedback}>
-                <Text style={styles.retryFeedbackText}>
-                  {getAnswerFeedback(answerResult, questionType)}
-                </Text>
-              </View>
-            )}
-
             {shouldShowPausedSubjectDetails && (
               <Animated.View
                 entering={pausedDetailsEntering}
@@ -7669,6 +9530,7 @@ export default function ReviewQuestionScreen({
                 {renderPausedSubjectDetails()}
               </Animated.View>
             )}
+            </View>
           </Animated.View>
         )}
         </Animated.View>
@@ -7836,7 +9698,7 @@ const styles = StyleSheet.create({
   answeredItemBoxTouchable: {
     minWidth: 80,
     maxWidth: 200,
-    height: 65,
+    height: ANSWERED_ITEM_BOX_HEIGHT,
     borderRadius: 10,
     flexDirection: "row",
     alignItems: "center",
@@ -7905,6 +9767,9 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 8,
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
+  },
+  compactBanner: {
+    paddingVertical: 8,
   },
   bannerMeaning: {
     backgroundColor: "rgba(255, 255, 255, 0.7)", // Semitransparent white for meaning
@@ -8048,6 +9913,32 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 8,
   },
+  promptScrollTapTarget: {
+    width: "100%",
+    flexGrow: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  promptScrollTapTargetTopAligned: {
+    justifyContent: "flex-start",
+  },
+  wideFoldableContextRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    width: "100%",
+    gap: 20,
+    paddingHorizontal: 8,
+  },
+  wideFoldableContextPromptCol: {
+    flex: 2,
+    minWidth: 0,
+    alignItems: "center",
+  },
+  wideFoldableContextHintCol: {
+    flex: 3,
+    minWidth: 0,
+    alignItems: "stretch",
+  },
   characterWrapperWithDetails: {
     minHeight: 96,
     paddingBottom: 10,
@@ -8055,6 +9946,7 @@ const styles = StyleSheet.create({
   characterContainer: {
     alignItems: "center",
     justifyContent: "center",
+    maxWidth: "100%",
   },
   reviewMetadataStack: {
     alignSelf: "flex-start",
@@ -8062,7 +9954,18 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     marginLeft: 2,
   },
+  reviewMetadataStackCompactRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    marginBottom: 6,
+  },
   reviewMetadataStackInRow: {
+    // Allow metadata chips to shrink and wrap onto a second line beside the
+    // Anki Skip chip on narrow screens at 1.3x text scale instead of pushing
+    // the Skip chip past the right edge of the viewport.
+    flexShrink: 1,
+    minWidth: 0,
     marginBottom: 0,
     marginLeft: 0,
     alignItems: "flex-start",
@@ -8117,6 +10020,11 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  floatingReviewToolButtonCover: {
+    width: FLOATING_REVIEW_TOOL_BUTTON_COVER_SIZE,
+    height: FLOATING_REVIEW_TOOL_BUTTON_COVER_SIZE,
+    borderRadius: FLOATING_REVIEW_TOOL_BUTTON_COVER_RADIUS,
+  },
   floatingReviewToolButtonInner: {
     position: "absolute",
     top: 0,
@@ -8127,6 +10035,9 @@ const styles = StyleSheet.create({
     borderRadius: FLOATING_REVIEW_TOOL_BUTTON_RADIUS,
     borderWidth: 0.5,
     borderColor: "rgba(255, 255, 255, 0.06)",
+  },
+  floatingReviewToolButtonInnerCover: {
+    borderRadius: FLOATING_REVIEW_TOOL_BUTTON_COVER_RADIUS,
   },
   placeholderText: {
     fontSize: 36,
@@ -8151,13 +10062,11 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: 0,
-    marginHorizontal: -16,
-    marginBottom: -16,
     paddingTop: 12,
-    paddingHorizontal: 12,
     overflow: "hidden",
   },
   pausedAnswerControlArea: {
+    paddingHorizontal: 12,
     paddingBottom: 10,
   },
   pausedDetailsCorrectAnswer: {
@@ -8206,7 +10115,6 @@ const styles = StyleSheet.create({
   pausedSubjectDetailsPanel: {
     alignSelf: "stretch",
     overflow: "hidden",
-    marginHorizontal: -12,
   },
   pausedDetailsActions: {
     flexDirection: "row",
@@ -8340,16 +10248,67 @@ const styles = StyleSheet.create({
   incorrectButton: {
     backgroundColor: "#f44336",
   },
-  retryFeedback: {
-    backgroundColor: "rgba(255, 152, 0, 0.8)",
-    padding: 10,
-    borderRadius: 8,
-    marginTop: 10,
+  retryFeedbackFloating: {
+    backgroundColor: "rgba(230, 126, 0, 0.96)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.24)",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    ...Platform.select({
+      ios: {
+        shadowColor: "#000",
+        shadowOffset: { width: 0, height: 2 },
+        shadowOpacity: 0.28,
+        shadowRadius: 6,
+      },
+      android: {
+        elevation: 6,
+      },
+    }),
+  },
+  retryFeedbackFloatingCompact: {
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+  },
+  retryFeedbackBannerOverlay: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    zIndex: 20,
+    backgroundColor: "#e67e00",
+    paddingVertical: 4,
+    paddingHorizontal: 10,
+    borderTopLeftRadius: 8,
+    borderTopRightRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+  retryFeedbackBannerOverlayCompact: {
+    paddingVertical: 3,
+    paddingHorizontal: 10,
   },
   retryFeedbackText: {
     fontSize: 14,
+    lineHeight: 19,
+    fontWeight: "600",
     color: "white",
     textAlign: "center",
+  },
+  retryFeedbackTextCompact: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  retryFeedbackBannerOverlayText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "white",
+    textAlign: "center",
+  },
+  retryFeedbackBannerOverlayTextCompact: {
+    fontSize: 11.5,
   },
   backButton: {
     padding: 8,
@@ -8358,84 +10317,108 @@ const styles = StyleSheet.create({
   disabledTouchable: {
     opacity: 0.7, // Slightly dim the button when disabled
   },
-  srsProgressionCard: {
+  srsBelowWordOverlay: {
     position: "absolute",
-    bottom: 115,
-    width: SRS_CARD_WIDTH,
-    borderRadius: 24,
+    bottom: 0,
+    left: 0,
+    right: 0,
     zIndex: 1000,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
-      },
-      android: {
-        elevation: 6,
-      },
-    }),
+  },
+  srsBelowWordOverlayCentered: {
+    alignItems: "center",
+  },
+  srsBelowWordOverlaySide: {
+    alignItems: "flex-end",
+    paddingRight: SRS_CARD_SIDE_OFFSET,
+  },
+  srsProgressionCardStandard: {
+    width: "auto",
+    minWidth: 148,
+    borderRadius: 22,
   },
   srsProgressionCardCompact: {
-    width: SRS_CARD_COMPACT_WIDTH,
-    borderRadius: 20,
+    width: "auto",
+    minWidth: 112,
+    borderRadius: 18,
   },
-  multipleChoiceSrsPlacement: {
-    // Follow the panel's height without resizing it when the badge appears.
-    position: "absolute",
-    bottom: "100%",
-    alignSelf: "center",
-    marginBottom: 12,
+  srsProgressionCardMicro: {
+    width: "auto",
+    minWidth: 108,
+    borderRadius: 999,
   },
   srsCardContent: {
-    paddingVertical: 10,
+    paddingVertical: 8,
     paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 10,
-  },
-  srsCardContentCompact: {
-    paddingVertical: 8,
-    paddingHorizontal: 10,
     gap: 8,
   },
+  srsCardContentCompact: {
+    paddingVertical: 5,
+    paddingHorizontal: 11,
+    gap: 7,
+  },
+  srsCardContentMicro: {
+    paddingVertical: 3,
+    paddingHorizontal: 10,
+    gap: 5,
+  },
   srsIconContainer: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: "rgba(255, 255, 255, 0.2)",
     justifyContent: "center",
     alignItems: "center",
   },
   srsIconContainerCompact: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+  },
+  srsIconContainerMicro: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
   },
   srsTextContainer: {
     flexDirection: "column",
-    alignItems: "flex-start",
-    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    flex: 0,
+    flexShrink: 1,
+  },
+  srsTextContainerCentered: {
+    flex: 0,
+    flexShrink: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   srsArrowAndLevel: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    justifyContent: "center",
+    gap: 3,
   },
   srsCardLevel: {
     color: "white",
     fontSize: 12,
     fontWeight: "700",
+    textAlign: "center",
   },
   srsCardLevelCompact: {
     fontSize: 11,
   },
+  srsCardLevelMicro: {
+    fontSize: 10.5,
+  },
   srsNextReview: {
-    color: "rgba(255, 255, 255, 0.9)",
+    color: "rgba(255, 255, 255, 0.92)",
     fontSize: 10,
     fontWeight: "500",
-    marginTop: 2,
+    marginTop: 1,
+    textAlign: "center",
   },
   srsNextReviewCompact: {
     fontSize: 9,
@@ -8475,11 +10458,15 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     flexBasis: "auto",
   },
+  ankiPromptOverlayHost: {
+    position: "relative",
+  },
   ankiSrsProgressionOverlay: {
     position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
+    zIndex: 15,
   },
   ankiSrsProgressionOverlayCentered: {
     alignItems: "center",
@@ -8489,8 +10476,8 @@ const styles = StyleSheet.create({
     paddingRight: SRS_CARD_SIDE_OFFSET,
   },
   srsProgressionCardInline: {
-    width: SRS_CARD_WIDTH,
-    borderRadius: 24,
+    width: "auto",
+    borderRadius: 22,
     zIndex: 1000,
     ...Platform.select({
       ios: {
@@ -8506,15 +10493,18 @@ const styles = StyleSheet.create({
   },
   ankiPreCardOverlayRow: {
     position: "absolute",
-    bottom: "100%",
+    bottom: 0,
     left: 0,
     right: 0,
     backgroundColor: "transparent",
     flexDirection: "row",
     alignItems: "flex-end",
+    gap: 8,
     marginBottom: 10,
+    zIndex: 10,
   },
   ankiPreRevealSkipChip: {
+    flexShrink: 0,
     alignSelf: "flex-end",
     marginRight: 14,
     zIndex: 10,
@@ -8707,6 +10697,12 @@ const styles = StyleSheet.create({
     paddingTop: 4,
     gap: 12,
   },
+  ankiButtonSectionCompact: {
+    paddingHorizontal: 12,
+    paddingBottom: 10,
+    paddingTop: 2,
+    gap: 8,
+  },
   ankiButton: {
     flex: 1,
     flexDirection: "column",
@@ -8729,8 +10725,17 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  ankiButtonCompact: {
+    paddingVertical: 6,
+    paddingHorizontal: 6,
+    borderRadius: 12,
+    minHeight: 48,
+  },
   ankiButtonIconContainer: {
     marginBottom: 6,
+  },
+  ankiButtonIconContainerCompact: {
+    marginBottom: 3,
   },
   ankiButtonWrong: {
     backgroundColor: "#FEF2F2", // Very light red
@@ -8763,7 +10768,7 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   ankiWrongChoicePane: {
-    justifyContent: "center",
+    justifyContent: "flex-end",
   },
   ankiWrongOptionsScroll: {
     flexGrow: 0,
@@ -8906,6 +10911,18 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 2,
   },
+  floatingWrapUpButtonCover: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 16,
+    minWidth: 76,
+    maxWidth: 86,
+    justifyContent: "center",
+  },
+  floatingWrapUpButtonTextCover: {
+    fontSize: 11,
+    marginLeft: 4,
+  },
   floatingWrapUpIndicator: {
     position: "absolute",
     top: 140, // Same height as previous answer card
@@ -8970,10 +10987,17 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  pausedCardCompact: {
+    padding: 9,
+    marginBottom: 6,
+  },
   pausedCardHeader: {
     flexDirection: "row",
     alignItems: "center",
     marginBottom: 12,
+  },
+  pausedCardHeaderCompact: {
+    marginBottom: 6,
   },
   pausedCardIconContainer: {
     width: 32,
@@ -9006,6 +11030,10 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 14,
     marginBottom: 14,
+  },
+  correctAnswerSectionCompact: {
+    padding: 7,
+    marginBottom: 6,
   },
   correctAnswerLabel: {
     fontSize: 13,

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native";
+import { act, cleanupAsync, fireEvent, render, waitFor, within } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { ExpoSpeechRecognitionModule } from "expo-speech-recognition";
 import React from "react";
@@ -9,6 +9,7 @@ import ReviewPromptCharacters from "../ReviewPromptCharacters";
 import { Audio } from "../../utils/expoAvCompat";
 import { getStudyMaterials, updateStudyMaterial } from "../../utils/api";
 import { buildReviewQuestionQueue } from "../../utils/reviewOrdering";
+import { setSystemOcclusionOverrideForTesting, type SystemOcclusionSnapshot } from "../../utils/system-occlusion";
 
 let mockFlushedNoteText: string | undefined;
 const mockEditorFlush = jest.fn((value?: string) =>
@@ -47,6 +48,16 @@ const mockUseReviewKeyboard = jest.fn(() => ({
   height: mockNativeKeyboardHeight,
   state: mockNativeKeyboardState,
 }));
+const mockWithTiming = jest.fn(
+  (
+    value: unknown,
+    _config?: object,
+    callback?: (finished: boolean) => void,
+  ) => {
+    callback?.(true);
+    return value;
+  },
+);
 let mockAnimatedStyleObserver: (() => void) | undefined;
 
 function mockCreateSharedValue(initialValue: unknown) {
@@ -65,6 +76,12 @@ function mockCreateSharedValue(initialValue: unknown) {
   };
   return shared;
 }
+
+let mockAdaptiveDuoReviewLayoutFlag = true;
+jest.mock("../../hooks/useFeatureFlags", () => ({
+  useFeatureFlag: (flagKey: string) =>
+    flagKey === "adaptive_duo_review_layout" ? mockAdaptiveDuoReviewLayoutFlag : true,
+}));
 
 jest.mock("../../contexts/ReviewKeyboardContext", () => ({
   useReviewKeyboard: () => mockUseReviewKeyboard(),
@@ -133,6 +150,7 @@ const mockSettings = {
   reviewIncorrectKeyboardShortcuts: undefined,
   reviewCorrectKeyboardShortcuts: undefined,
   showAnswerStopSubjectDetails: false,
+  showDetailsOnWrongAnswer: false,
   showReviewItemLevelAndSrsStage: false,
   showJLPTLevel: false,
   reviewAnimatePreviousQuestion: false,
@@ -174,6 +192,8 @@ jest.mock("expo-router", () => {
     useFocusEffect: jest.fn(),
   };
 });
+
+jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 
 jest.mock("expo-speech-recognition", () => ({
   ExpoSpeechRecognitionModule: {
@@ -254,12 +274,9 @@ jest.mock("react-native-reanimated", () => {
     withRepeat: (value: unknown) => value,
     withTiming: (
       value: unknown,
-      _config?: object,
+      config?: object,
       callback?: (finished: boolean) => void,
-    ) => {
-      callback?.(true);
-      return value;
-    },
+    ) => mockWithTiming(value, config, callback),
   };
 });
 
@@ -1352,12 +1369,16 @@ describe("ReviewQuestionScreen question occurrences", () => {
 
   describe("voice capture lifecycle", () => {
     beforeEach(() => {
-      jest.useFakeTimers();
+      // Keep setImmediate, queueMicrotask, and performance real so React 19's
+      // scheduler does not stall on backwards performance.now() jumps across
+      // advanceTimersByTime() and useRealTimers() boundaries on slower CI runners.
+      jest.useFakeTimers({ doNotFake: ["setImmediate", "queueMicrotask", "performance"] });
       mockSettings.voiceReviewAnswersEnabled = true;
       mockVoicePermissionsGranted = true;
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+      await cleanupAsync();
       jest.clearAllTimers();
       jest.useRealTimers();
     });
@@ -2332,7 +2353,7 @@ describe("ReviewQuestionScreen question occurrences", () => {
   });
 
   it("opens previous answer details directly when the option is off", async () => {
-    jest.useFakeTimers();
+    jest.useFakeTimers({ doNotFake: ["setImmediate", "queueMicrotask", "performance"] });
     try {
       const onMarkPreviousAnswerWrong = jest.fn(() => true);
       const { screen, onAnswer } = renderWithPreviousAnswerUndo(onMarkPreviousAnswerWrong);
@@ -3312,7 +3333,7 @@ describe("ReviewQuestionScreen question occurrences", () => {
   ] as const)(
     "keeps the next submit button neutral after a correct $questionType answer (earlier paused wrong: $earlierPausedWrong)",
     async ({ questionType, earlierPausedWrong }) => {
-      jest.useFakeTimers();
+      jest.useFakeTimers({ doNotFake: ["setImmediate", "queueMicrotask", "performance"] });
       mockSettings.disableAutoProgressOnWrong = true;
       const onAnswer = jest.fn();
       const item = questionType === "meaning" ? radicalItem : audioItem;
@@ -3389,37 +3410,138 @@ it("moves the mixed Bunpro previous-answer card from the center into the corner"
   // The animation mock resolves shared values immediately; rerender to read them.
   screen.rerender(<ReviewQuestionScreen item={radicalItem} questionType="meaning" onAnswer={jest.fn()} mixedPrevious={previous} />);
   const card = screen.getByLabelText("Previous Bunpro answer: Bunpro grammar, correct");
-  expect(StyleSheet.flatten(card.props.style).transform).toEqual([
-    { translateX: -Dimensions.get("window").width / 2 },
-    { translateY: -Dimensions.get("window").height / 2 + 130 },
+  const style = StyleSheet.flatten(card.props.style);
+  expect(style).toMatchObject({ left: 0, top: 130 });
+  expect(style.transform).toEqual([
+    { translateX: 0 },
+    { translateY: 0 },
     { scale: 0.6 },
   ]);
 });
 
-it("repositions the previous answer and preserves typed text when the window folds or rotates", () => {
+it("repositions the previous answer without retriggering fly-in animation when the window folds or rotates", () => {
   const originalWindow = Dimensions.get("window");
+  const originalInsets = mockReviewSafeAreaInsets;
+  mockSettings.reviewAnimatePreviousQuestion = true;
+  mockWithTiming.mockClear();
   const previous = { title: "Bunpro grammar", correct: true, source: "bunpro" as const };
   const props = { item: radicalItem, questionType: "meaning" as const, onAnswer: jest.fn(), mixedPrevious: previous };
   const screen = render(<ReviewQuestionScreen {...props} />);
   fireEvent.changeText(screen.getByTestId("answer-input"), "gro");
 
+  const flyInCalls = () =>
+    mockWithTiming.mock.calls.filter(
+      ([value, config]) => value === 1 && (config as { duration?: number } | undefined)?.duration === 600,
+    );
+  expect(flyInCalls()).toHaveLength(1);
+
   try {
-    for (const [width, height] of [[410, 872], [772, 539], [772, 1088], [1088, 772]]) {
+    const cases: [number, number, { top: number; right: number; bottom: number; left: number }, number, number][] = [
+      [410, 872, { top: 59, right: 0, bottom: 34, left: 0 }, 0, 130],
+      [874, 402, { top: 0, right: 62, bottom: 21, left: 62 }, 62, 71],
+      [466, 678, { top: 0, right: 84, bottom: 34, left: 0 }, 0, 81],
+      [669, 951, { top: 0, right: 0, bottom: 34, left: 0 }, 0, 71],
+      [951, 669, { top: 0, right: 0, bottom: 21, left: 0 }, 0, 71],
+    ];
+    for (const [width, height, insets, expectedLeft, expectedTop] of cases) {
+      mockReviewSafeAreaInsets = insets;
       act(() => Dimensions.set({ window: { ...originalWindow, width, height } }));
-      // The animation mock resolves shared values immediately; rerender to read them.
       screen.rerender(<ReviewQuestionScreen {...props} />);
       const style = StyleSheet.flatten(screen.getByLabelText("Previous Bunpro answer: Bunpro grammar, correct").props.style);
-      expect(style).toMatchObject({ left: width / 2, top: height / 2 });
+      expect(style).toMatchObject({ left: expectedLeft, top: expectedTop });
       expect(style.transform).toEqual([
-        { translateX: -width / 2 },
-        { translateY: -height / 2 + 130 },
+        { translateX: 0 },
+        { translateY: 0 },
         { scale: 0.6 },
       ]);
       expect(screen.getByTestId("answer-input").props.value).toBe("gro");
       expect(props.onAnswer).not.toHaveBeenCalled();
     }
+    expect(flyInCalls()).toHaveLength(1);
   } finally {
     screen.unmount();
+    mockReviewSafeAreaInsets = originalInsets;
+    mockSettings.reviewAnimatePreviousQuestion = defaultSettings.reviewAnimatePreviousQuestion;
+    act(() => Dimensions.set({ window: originalWindow }));
+  }
+});
+
+it("does not replay the floating WaniKani previous-answer animation on orientation or fold changes, only on new answers", async () => {
+  const originalWindow = Dimensions.get("window");
+  const originalInsets = mockReviewSafeAreaInsets;
+  mockSettings.reviewAnimatePreviousQuestion = true;
+  mockWithTiming.mockClear();
+
+  const secondItem = {
+    id: 2,
+    subject: {
+      id: 2,
+      object: "radical" as const,
+      data: {
+        characters: "二",
+        meanings: [{ meaning: "Two", primary: true, accepted_answer: true }],
+      },
+    },
+  };
+  const onAnswer = jest.fn();
+  const screen = render(
+    <ReviewQuestionScreen item={radicalItem} questionType="meaning" onAnswer={onAnswer} totalItems={2} />,
+  );
+
+  const flyInCalls = () =>
+    mockWithTiming.mock.calls.filter(
+      ([value, config]) => value === 1 && (config as { duration?: number } | undefined)?.duration === 600,
+    );
+
+  try {
+    // Complete Q1 -> animates once from center to top-left
+    fireEvent.changeText(screen.getByTestId("answer-input"), "ground");
+    fireEvent(screen.getByTestId("answer-input"), "submitEditing");
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(1));
+    expect(flyInCalls()).toHaveLength(1);
+
+    // Advance to Q2, then rotate / fold / unfold repeatedly -> must NOT re-trigger fly-in
+    screen.rerender(
+      <ReviewQuestionScreen item={secondItem} questionType="meaning" onAnswer={onAnswer} totalItems={2} currentItem={1} />,
+    );
+    const transitions: [number, number, { top: number; right: number; bottom: number; left: number }, number, number][] = [
+      [874, 402, { top: 0, right: 62, bottom: 21, left: 62 }, 62, 71],
+      [402, 874, { top: 62, right: 0, bottom: 34, left: 0 }, 0, 130],
+      [466, 678, { top: 0, right: 84, bottom: 34, left: 0 }, 0, 81],
+      [669, 951, { top: 0, right: 0, bottom: 34, left: 0 }, 0, 71],
+      [951, 669, { top: 0, right: 0, bottom: 21, left: 0 }, 0, 71],
+    ];
+    for (const [width, height, insets, expectedLeft, expectedTop] of transitions) {
+      mockReviewSafeAreaInsets = insets;
+      act(() => Dimensions.set({ window: { ...originalWindow, width, height } }));
+      screen.rerender(
+        <ReviewQuestionScreen item={secondItem} questionType="meaning" onAnswer={onAnswer} totalItems={2} currentItem={1} />,
+      );
+      const cardButton = screen.getByLabelText("Previous answer: 一, correct");
+      let container = cardButton.parent;
+      while (container && StyleSheet.flatten(container.props?.style)?.position !== "absolute") {
+        container = container.parent;
+      }
+      expect(container).toBeTruthy();
+      const style = StyleSheet.flatten(container!.props.style);
+      expect(style).toMatchObject({ left: expectedLeft, top: expectedTop });
+      expect(style.transform).toEqual([
+        { translateX: 0 },
+        { translateY: 0 },
+        { scale: 0.6 },
+      ]);
+    }
+    expect(flyInCalls()).toHaveLength(1);
+
+    // Completing Q2 SHOULD trigger the fly-in animation for Q2
+    fireEvent.changeText(screen.getByTestId("answer-input"), "two");
+    fireEvent(screen.getByTestId("answer-input"), "submitEditing");
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));
+    expect(flyInCalls()).toHaveLength(2);
+  } finally {
+    screen.unmount();
+    mockReviewSafeAreaInsets = originalInsets;
+    mockSettings.reviewAnimatePreviousQuestion = defaultSettings.reviewAnimatePreviousQuestion;
     act(() => Dimensions.set({ window: originalWindow }));
   }
 });
@@ -3477,15 +3599,25 @@ it.each(["meaning", "reading"] as const)("keeps the prompt beside a retained typ
   }
 });
 
-it("keeps review statistics below the live portrait status area without a fixed landscape top gap", () => {
+it("keeps review statistics inline left of Duo Unfolded Portrait status cluster and below standard portrait cutouts", () => {
   const originalInsets = mockReviewSafeAreaInsets;
   const props = { item: radicalItem, questionType: "meaning" as const, onAnswer: jest.fn() };
   const view = render(<ReviewQuestionScreen {...props} />);
   try {
-    for (const top of [84, 0, 59]) {
+    // Wide Duo Unfolded Portrait (insets.top=84, left=right=0, width>=600): inline header left of status cluster
+    mockReviewSafeAreaInsets = { top: 84, right: 0, bottom: 34, left: 0 };
+    view.rerender(<ReviewQuestionScreen {...props} />);
+    let header = view.getByLabelText("0 items completed").parent!;
+    while (StyleSheet.flatten(header.props.style)?.paddingTop === undefined) header = header.parent!;
+    expect(StyleSheet.flatten(header.props.style).paddingTop).toBe(23);
+    expect(StyleSheet.flatten(header.props.style).paddingRight).toBeGreaterThanOrEqual(160);
+    expect(view.getByTestId("answer-input")).toBeTruthy();
+
+    // Landscape/zero-inset (top=0) and standard portrait cutout (top=59): exact top + 10 padding
+    for (const top of [0, 59]) {
       mockReviewSafeAreaInsets = { ...originalInsets, top };
       view.rerender(<ReviewQuestionScreen {...props} />);
-      let header = view.getByLabelText("0 items completed").parent!;
+      header = view.getByLabelText("0 items completed").parent!;
       while (StyleSheet.flatten(header.props.style)?.paddingTop === undefined) header = header.parent!;
       expect(StyleSheet.flatten(header.props.style).paddingTop).toBe(top + 10);
       expect(view.getByTestId("answer-input")).toBeTruthy();
@@ -3507,4 +3639,1114 @@ it("keeps the WaniKani answer field mounted but ignores answers while its mixed 
   expect(view.getByTestId("answer-input")).toBe(input);
   fireEvent(input, "submitEditing", { nativeEvent: { text: "ground" } });
   await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(1));
+});
+
+type TestInsets = { top: number; right: number; bottom: number; left: number };
+
+const DUO_COVER_INSETS: TestInsets = { top: 0, right: 84, bottom: 34, left: 0 };
+const DUO_UNFOLDED_PORTRAIT_INSETS: TestInsets = { top: 82, right: 0, bottom: 34, left: 0 };
+
+function makeReviewTestItem(params: {
+  id: number;
+  object: "kanji" | "vocabulary";
+  characters: string;
+  meaning: string;
+  reading: string;
+  level?: number;
+  srsStage?: number;
+  readingType?: "kunyomi" | "onyomi";
+}) {
+  return {
+    id: params.id,
+    srsStage: params.srsStage ?? 4,
+    subject: {
+      id: params.id,
+      object: params.object,
+      data: {
+        characters: params.characters,
+        level: params.level ?? 10,
+        meanings: [{ meaning: params.meaning, primary: true, accepted_answer: true }],
+        readings: [
+          {
+            reading: params.reading,
+            ...(params.readingType ? { type: params.readingType } : {}),
+            primary: true,
+            accepted_answer: true,
+          },
+        ],
+      },
+    },
+  };
+}
+
+function assertNoNegativeAncestorMargins(node: any) {
+  let cursor = node;
+  while (cursor) {
+    const flat = StyleSheet.flatten(cursor.props?.style);
+    if (flat) {
+      for (const prop of ["marginRight", "marginLeft", "marginHorizontal", "marginBottom"] as const) {
+        const value = flat[prop];
+        if (typeof value === "number") {
+          expect(value).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
+    cursor = cursor.parent;
+  }
+}
+
+function safeAreaHasRightEdge(view: ReturnType<typeof render>): boolean {
+  const edges = view.getByTestId("review-safe-area").props.edges as
+    | string[]
+    | Record<string, string>
+    | undefined;
+  return Array.isArray(edges)
+    ? edges.includes("right")
+    : Boolean(edges && edges.right !== "off");
+}
+
+async function withDuoReviewHarness(
+  options: {
+    width: number;
+    height: number;
+    insets: TestInsets;
+    settings?: Record<string, unknown>;
+    occlusion?: SystemOcclusionSnapshot | null;
+  },
+  run: (ctx: {
+    setViewport: (width: number, height: number, insets?: TestInsets) => void;
+    emitKeyboard: (
+      eventName: "keyboardDidShow" | "keyboardDidChangeFrame",
+      endCoordinates: { height: number; width: number; screenX: number; screenY: number },
+      startCoordinates?: { height: number; width: number; screenX: number; screenY: number },
+    ) => void;
+  }) => void | Promise<void>,
+) {
+  const originalWindow = Dimensions.get("window");
+  const originalInsets = mockReviewSafeAreaInsets;
+  const originalSettings = { ...mockSettings };
+  const originalShowFreq = (mockSettings as Record<string, unknown>).showVocabularyFrequency;
+  const addListener = jest.spyOn(Keyboard, "addListener");
+
+  const setViewport = (width: number, height: number, nextInsets?: TestInsets) => {
+    if (nextInsets) {
+      mockReviewSafeAreaInsets = nextInsets;
+    }
+    act(() => Dimensions.set({ window: { ...originalWindow, width, height } }));
+  };
+
+  mockReviewSafeAreaInsets = options.insets;
+  if (options.settings) {
+    Object.assign(mockSettings, options.settings);
+  }
+  if (options.occlusion !== undefined) {
+    setSystemOcclusionOverrideForTesting(options.occlusion);
+  }
+  act(() =>
+    Dimensions.set({
+      window: { ...originalWindow, width: options.width, height: options.height },
+    }),
+  );
+
+  const emitKeyboard = (
+    eventName: "keyboardDidShow" | "keyboardDidChangeFrame",
+    endCoordinates: { height: number; width: number; screenX: number; screenY: number },
+    startCoordinates = { height: 0, width: options.width, screenX: 0, screenY: options.height },
+  ) => {
+    const listeners = addListener.mock.calls
+      .filter(([name]) => name === eventName)
+      .map(([, listener]) => listener);
+    act(() => {
+      for (const listener of listeners) {
+        listener({
+          duration: 250,
+          easing: "keyboard",
+          isEventFromThisApp: true,
+          endCoordinates,
+          startCoordinates,
+        });
+      }
+    });
+  };
+
+  try {
+    await run({ setViewport, emitKeyboard });
+  } finally {
+    addListener.mockRestore();
+    Object.assign(mockSettings, originalSettings);
+    (mockSettings as Record<string, unknown>).showVocabularyFrequency = originalShowFreq;
+    mockReviewSafeAreaInsets = originalInsets;
+    mockAdaptiveDuoReviewLayoutFlag = true;
+    mockNativeKeyboardHeight.value = 0;
+    mockNativeKeyboardState.value = 4;
+    setSystemOcclusionOverrideForTesting(null);
+    act(() => Dimensions.set({ window: originalWindow }));
+  }
+}
+
+it("scales kanji prompt, compacts metadata, clears cover insets, and tracks Kana Flick frame jumps on iPhone Duo", async () => {
+  const kanjiItem = makeReviewTestItem({
+    id: 441,
+    object: "kanji",
+    characters: "橋",
+    meaning: "Bridge",
+    reading: "はし",
+    level: 13,
+    readingType: "kunyomi",
+  });
+
+  await withDuoReviewHarness(
+    {
+      width: 466,
+      height: 678,
+      insets: DUO_COVER_INSETS,
+      settings: {
+        showJLPTLevel: true,
+        showReviewItemLevelAndSrsStage: true,
+        reviewSearchButtonEnabled: true,
+      },
+    },
+    ({ setViewport, emitKeyboard }) => {
+      const onAnswer = jest.fn();
+      const props = {
+        item: kanjiItem,
+        questionType: "reading" as const,
+        onAnswer,
+        isWrapUpAvailable: true,
+        onWrapUp: jest.fn(),
+        remainingSubjectsCount: 12,
+        totalItems: 12,
+      };
+      const view = render(<ReviewQuestionScreen {...props} />);
+      try {
+        const input = view.getByTestId("answer-input");
+        fireEvent.changeText(input, "は");
+
+        expect(StyleSheet.flatten(view.getByLabelText(/Wrap up after/).props.style)).toMatchObject({
+          top: 180,
+          right: 8,
+        });
+        expect(StyleSheet.flatten(view.getByLabelText("Open search").props.style)).toMatchObject({
+          top: 214,
+          right: 31,
+        });
+
+        mockNativeKeyboardState.value = 2;
+        mockNativeKeyboardHeight.value = 330;
+        emitKeyboard(
+          "keyboardDidChangeFrame",
+          { height: 330, width: 466, screenX: 0, screenY: 348 },
+          { height: 265, width: 466, screenX: 0, screenY: 413 },
+        );
+
+        const avoidanceView = view.UNSAFE_getAllByType(View).find((node) => {
+          const style = StyleSheet.flatten(node.props.style);
+          return style?.padding === 16 && style.flex === 1;
+        })!;
+        expect(StyleSheet.flatten(avoidanceView.props.style).paddingBottom).toBe(330 - 34 + 10);
+
+        const kanaPromptSize = view.UNSAFE_getByType(ReviewPromptCharacters).props.size as number;
+        expect(kanaPromptSize).toBeLessThan(95);
+        expect(kanaPromptSize).toBeGreaterThanOrEqual(56);
+
+        let metadataRow = view.getByText("Level 13").parent;
+        while (metadataRow && StyleSheet.flatten(metadataRow.props.style)?.flexWrap !== "wrap") {
+          metadataRow = metadataRow.parent;
+        }
+        expect(StyleSheet.flatten(metadataRow!.props.style).flexDirection).toBe("row");
+
+        // Unrealistic mid-fold spikes (> 345pt) must not crush the prompt to the 32pt floor.
+        mockNativeKeyboardHeight.value = 520;
+        emitKeyboard(
+          "keyboardDidChangeFrame",
+          { height: 520, width: 466, screenX: 0, screenY: 158 },
+          { height: 330, width: 466, screenX: 0, screenY: 348 },
+        );
+        expect(view.UNSAFE_getByType(ReviewPromptCharacters).props.size).toBe(kanaPromptSize);
+
+        mockAdaptiveDuoReviewLayoutFlag = false;
+        view.rerender(<ReviewQuestionScreen {...props} />);
+        expect(view.UNSAFE_getByType(ReviewPromptCharacters).props.size).toBeCloseTo(95.5, 1);
+        expect(StyleSheet.flatten(avoidanceView.props.style).paddingBottom).toBe(520 - 34 + 10);
+        mockAdaptiveDuoReviewLayoutFlag = true;
+        view.rerender(<ReviewQuestionScreen {...props} />);
+
+        setViewport(678, 466, { top: 0, right: 0, bottom: 21, left: 84 });
+        for (let cursor = view.getByTestId("answer-input").parent; cursor; cursor = cursor.parent) {
+          expect(StyleSheet.flatten(cursor.props.style)?.marginLeft).not.toBe(-84);
+        }
+
+        expect(view.getByTestId("answer-input")).toBe(input);
+        expect(input.props.value).toBe("は");
+        expect(onAnswer).not.toHaveBeenCalled();
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+});
+
+it("clamps paused subject details height and hides floating overlays on iPhone Duo cover", async () => {
+  const kanjiItem = makeReviewTestItem({
+    id: 441,
+    object: "kanji",
+    characters: "橋",
+    meaning: "Bridge",
+    reading: "はし",
+    level: 13,
+    readingType: "kunyomi",
+  });
+
+  await withDuoReviewHarness(
+    {
+      width: 466,
+      height: 678,
+      insets: DUO_COVER_INSETS,
+      settings: {
+        ankiCardMode: false,
+        disableAutoProgressOnWrong: true,
+        showAnswerStopSubjectDetails: true,
+        reviewSearchButtonEnabled: true,
+      },
+    },
+    async () => {
+      const view = render(
+        <ReviewQuestionScreen
+          item={kanjiItem}
+          questionType="meaning"
+          onAnswer={jest.fn()}
+          isWrapUpAvailable
+          onWrapUp={jest.fn()}
+          remainingSubjectsCount={10}
+          totalItems={10}
+        />,
+      );
+      try {
+        expect(view.getByLabelText(/Wrap up after/)).toBeTruthy();
+        expect(view.getByLabelText("Open search")).toBeTruthy();
+
+        fireEvent.changeText(view.getByTestId("answer-input"), "wrong");
+        fireEvent(view.getByTestId("answer-input"), "submitEditing", {
+          nativeEvent: { text: "wrong" },
+        });
+
+        await waitFor(() => {
+          expect(view.getByText("Mark Wrong")).toBeTruthy();
+          expect(view.queryByLabelText(/Wrap up after/)).toBeNull();
+          expect(view.queryByLabelText("Open search")).toBeNull();
+        });
+
+        const detailsPanel = view.UNSAFE_getAllByType(View).find((node) => {
+          const style = StyleSheet.flatten(node.props.style);
+          return (
+            typeof style?.height === "number" &&
+            style.height >= 140 &&
+            style.height <= 430 &&
+            style.overflow === "hidden"
+          );
+        });
+        expect(detailsPanel).toBeTruthy();
+        expect(StyleSheet.flatten(detailsPanel!.props.style).height).toBeLessThanOrEqual(678 - 64 - 270);
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+});
+
+it("keeps standard iPhone portrait review layout and kanji sizing unchanged", async () => {
+  await withDuoReviewHarness(
+    {
+      width: 402,
+      height: 874,
+      insets: { top: 59, right: 0, bottom: 34, left: 0 },
+    },
+    ({ emitKeyboard }) => {
+      const view = render(
+        <ReviewQuestionScreen
+          item={radicalItem}
+          questionType="meaning"
+          onAnswer={jest.fn()}
+          isWrapUpAvailable
+          onWrapUp={jest.fn()}
+          remainingSubjectsCount={10}
+          totalItems={10}
+        />,
+      );
+      try {
+        emitKeyboard("keyboardDidShow", { height: 265, width: 402, screenX: 0, screenY: 609 });
+        expect(StyleSheet.flatten(view.getByLabelText(/Wrap up after/).props.style).right).toBe(16);
+        expect(view.UNSAFE_getByType(ReviewPromptCharacters).props.size).toBe(402 * 0.25);
+        const track = StyleSheet.flatten(view.getByTestId("review-progress-bar-track").props.style);
+        expect(track.width).toBe("100%");
+        expect(track.marginTop).toBeUndefined();
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+});
+
+it("handles out-of-order open and dismissed Cover keyboard frames arriving before windowHeight shrinks on fold", async () => {
+  // 1. Open keyboard fold: Unfolded Portrait (669x951) -> Cover (466x678)
+  await withDuoReviewHarness(
+    { width: 669, height: 951, insets: DUO_UNFOLDED_PORTRAIT_INSETS },
+    ({ setViewport, emitKeyboard }) => {
+      const props = {
+        item: radicalItem,
+        questionType: "meaning" as const,
+        onAnswer: jest.fn(),
+        isWrapUpAvailable: true,
+        onWrapUp: jest.fn(),
+        remainingSubjectsCount: 10,
+        totalItems: 10,
+      };
+      const view = render(<ReviewQuestionScreen {...props} />);
+      try {
+        mockNativeKeyboardState.value = 2;
+        mockNativeKeyboardHeight.value = 311;
+        emitKeyboard("keyboardDidChangeFrame", { height: 311, width: 669, screenX: 0, screenY: 640 });
+        emitKeyboard("keyboardDidChangeFrame", { height: 372, width: 654, screenX: 693, screenY: 579 });
+        emitKeyboard("keyboardDidChangeFrame", { height: 265, width: 466, screenX: 0, screenY: 413 });
+
+        mockNativeKeyboardHeight.value = 265;
+        setViewport(466, 678, DUO_COVER_INSETS);
+        view.rerender(<ReviewQuestionScreen {...props} />);
+        expect(view.UNSAFE_getByType(ReviewPromptCharacters).props.size).toBeGreaterThanOrEqual(70);
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+
+  // 2. Dismissed keyboard fold: screenY === 678 arriving while windowHeight is still 951
+  await withDuoReviewHarness(
+    { width: 669, height: 951, insets: DUO_UNFOLDED_PORTRAIT_INSETS },
+    ({ setViewport, emitKeyboard }) => {
+      const props = {
+        item: radicalItem,
+        questionType: "meaning" as const,
+        onAnswer: jest.fn(),
+        isWrapUpAvailable: true,
+        onWrapUp: jest.fn(),
+        remainingSubjectsCount: 10,
+        totalItems: 10,
+      };
+      const view = render(<ReviewQuestionScreen {...props} />);
+      try {
+        emitKeyboard("keyboardDidChangeFrame", { height: 273, width: 466, screenX: 0, screenY: 678 });
+        setViewport(466, 678, DUO_COVER_INSETS);
+        view.rerender(<ReviewQuestionScreen {...props} />);
+        expect(view.UNSAFE_getByType(ReviewPromptCharacters).props.size).toBe(382 * 0.25);
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+});
+
+it("reserves Wrap Up clearance, frequency badge room, and non-overlapping SRS popups on Duo Cover and standard iPhones", async () => {
+  const vocabLibrary = makeReviewTestItem({
+    id: 99,
+    object: "vocabulary",
+    characters: "図書館",
+    meaning: "library",
+    reading: "としょかん",
+  });
+  const motsuItem = makeReviewTestItem({
+    id: 3502,
+    object: "vocabulary",
+    characters: "持つ",
+    meaning: "To Hold Something",
+    reading: "もつ",
+    level: 9,
+  });
+
+  await withDuoReviewHarness(
+    {
+      width: 466,
+      height: 678,
+      insets: DUO_COVER_INSETS,
+      settings: {
+        showVocabularyFrequency: true,
+        showJLPTLevel: true,
+        showReviewItemLevelAndSrsStage: true,
+      },
+    },
+    ({ emitKeyboard }) => {
+      const srs = {
+        show: true,
+        isCorrect: false,
+        newStage: 3,
+        newLevel: "Apprentice III",
+        nextReviewInterval: "23h",
+      };
+      const baseProps = {
+        item: vocabLibrary,
+        questionType: "reading" as const,
+        onAnswer: jest.fn(),
+        isWrapUpAvailable: true,
+        onWrapUp: jest.fn(),
+        remainingSubjectsCount: 10,
+        totalItems: 10,
+        mixedPrevious: { title: "親しい", correct: true, source: "wanikani" as const },
+      };
+      const view = render(<ReviewQuestionScreen {...baseProps} />);
+      try {
+        emitKeyboard("keyboardDidShow", { height: 265, width: 466, screenX: 0, screenY: 413 });
+        const promptSize = view.UNSAFE_getByType(ReviewPromptCharacters).props.size;
+        expect(promptSize).toBeGreaterThanOrEqual(48);
+        expect(promptSize).toBeLessThanOrEqual(96);
+
+        mockSettings.srsProgressionCardDisplayMode = "normal";
+        view.rerender(<ReviewQuestionScreen {...baseProps} srsProgression={srs} />);
+        expect(view.getByTestId("srs-progression-card-micro")).toBeTruthy();
+
+        mockSettings.srsProgressionCardDisplayMode = "compact";
+        view.rerender(<ReviewQuestionScreen {...baseProps} srsProgression={srs} />);
+        expect(StyleSheet.flatten(view.getByTestId("srs-top-popup-container").props.style)).toMatchObject({
+          left: 86,
+          right: 84,
+        });
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+
+  await withDuoReviewHarness(
+    {
+      width: 402,
+      height: 874,
+      insets: { top: 62, right: 0, bottom: 34, left: 0 },
+      settings: {
+        disableAutoProgressOnWrong: true,
+        showJLPTLevel: true,
+        showReviewItemLevelAndSrsStage: true,
+        srsProgressionCardDisplayMode: "normal",
+      },
+    },
+    ({ emitKeyboard }) => {
+      const proView = render(
+        <ReviewQuestionScreen
+          item={motsuItem}
+          questionType="reading"
+          onAnswer={jest.fn()}
+          isWrapUpAvailable
+          onWrapUp={jest.fn()}
+          remainingSubjectsCount={10}
+          totalItems={10}
+          mixedPrevious={{ title: "親しい", correct: true, source: "wanikani" }}
+          srsProgression={{
+            show: true,
+            isCorrect: false,
+            newStage: 3,
+            newLevel: "Apprentice III",
+            nextReviewInterval: "23h",
+          }}
+        />,
+      );
+      try {
+        emitKeyboard("keyboardDidShow", { height: 301, width: 402, screenX: 0, screenY: 573 });
+        expect(proView.getByTestId("srs-below-word-popup-container")).toBeTruthy();
+        expect(proView.getByTestId("srs-progression-card-compact")).toBeTruthy();
+      } finally {
+        proView.unmount();
+      }
+    },
+  );
+});
+
+it("skips consecutively via the arrow button with zero negative-margin ancestor overflow and unlocks single-item queues", async () => {
+  const queue = [
+    makeReviewTestItem({ id: 101, object: "vocabulary", characters: "橋", meaning: "Bridge", reading: "はし" }),
+    makeReviewTestItem({ id: 102, object: "vocabulary", characters: "川", meaning: "River", reading: "かわ" }),
+  ];
+
+  await withDuoReviewHarness(
+    {
+      width: 466,
+      height: 678,
+      insets: DUO_COVER_INSETS,
+      settings: { allowSkippingReviews: true },
+    },
+    async () => {
+      const onSkip = jest.fn();
+      const view = render(
+        <ReviewQuestionScreen
+          item={queue[0]}
+          questionType="meaning"
+          onAnswer={jest.fn()}
+          onSkip={onSkip}
+          currentItem={0}
+          totalItems={2}
+        />,
+      );
+      try {
+        expect(safeAreaHasRightEdge(view)).toBe(false);
+        const submitArrow = view.getByTestId("review-submit-button");
+        expect(submitArrow.props.accessibilityLabel).toBe("Submit or skip answer");
+        assertNoNegativeAncestorMargins(submitArrow);
+
+        fireEvent.press(submitArrow);
+        await waitFor(() => expect(onSkip).toHaveBeenCalledTimes(1));
+        view.rerender(
+          <ReviewQuestionScreen
+            item={queue[1]}
+            questionType="meaning"
+            onAnswer={jest.fn()}
+            onSkip={onSkip}
+            currentItem={0}
+            totalItems={1}
+          />,
+        );
+        // Repeated skips on a single-item queue must never lock reviewSubmissionGuardRef.
+        for (let step = 2; step <= 4; step += 1) {
+          fireEvent.press(view.getByTestId("review-submit-button"));
+          await waitFor(() => expect(onSkip).toHaveBeenCalledTimes(step));
+        }
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+});
+
+it("keeps below-word SRS toast, retry pill, paused details sheet, and Anki Skip inside ancestor bounds", async () => {
+  const bridgeItem = makeReviewTestItem({
+    id: 101,
+    object: "vocabulary",
+    characters: "橋",
+    meaning: "Bridge",
+    reading: "はし",
+  });
+
+  await withDuoReviewHarness(
+    {
+      width: 466,
+      height: 678,
+      insets: DUO_COVER_INSETS,
+      settings: {
+        allowSkippingReviews: true,
+        srsProgressionCardDisplayMode: "normal",
+        disableAutoProgressOnWrong: true,
+        showAnswerStopSubjectDetails: true,
+      },
+    },
+    async () => {
+      jest.useFakeTimers({ doNotFake: ["setImmediate", "queueMicrotask", "performance"] });
+      try {
+        const view = render(
+          <ReviewQuestionScreen
+            item={bridgeItem}
+            questionType="meaning"
+            onAnswer={jest.fn()}
+            onSkip={jest.fn()}
+            srsProgression={{
+              show: true,
+              isCorrect: true,
+              newStage: 5,
+              newLevel: "Guru I",
+              nextReviewInterval: "1 week",
+            }}
+          />,
+        );
+        try {
+          const srsPopup = view.getByTestId("srs-below-word-popup-container");
+          expect(StyleSheet.flatten(srsPopup.props.style)).toMatchObject({ bottom: 0, left: 0, right: 0 });
+
+          fireEvent.changeText(view.getByTestId("answer-input"), "はし");
+          fireEvent.press(view.getByTestId("review-submit-button"));
+          await waitFor(() => expect(view.getByTestId("retry-feedback-pill")).toBeTruthy());
+          expect(
+            StyleSheet.flatten(view.getByTestId("retry-feedback-below-word-container").props.style),
+          ).toMatchObject({ bottom: 0, left: 0, right: 0 });
+          fireEvent.press(view.getByTestId("retry-feedback-pill"));
+
+          const promptHostBefore = StyleSheet.flatten(view.getByTestId("review-prompt-host").props.style);
+          await act(async () => {
+            jest.advanceTimersByTime(450);
+          });
+          fireEvent.changeText(view.getByTestId("answer-input"), "wrong");
+          fireEvent(view.getByTestId("answer-input"), "submitEditing", {
+            nativeEvent: { text: "wrong" },
+          });
+          await act(async () => {
+            jest.advanceTimersByTime(1000);
+          });
+          await act(async () => {
+            jest.advanceTimersByTime(600);
+          });
+          await waitFor(() => expect(view.getByTestId("paused-unified-details-sheet")).toBeTruthy());
+          const sheet = view.getByTestId("paused-unified-details-sheet");
+          assertNoNegativeAncestorMargins(sheet);
+          const promptHostAfter = StyleSheet.flatten(view.getByTestId("review-prompt-host").props.style);
+          expect(promptHostAfter.marginLeft).toBe(promptHostBefore.marginLeft);
+          expect(promptHostAfter.marginRight).toBe(promptHostBefore.marginRight);
+        } finally {
+          view.unmount();
+        }
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
+  // Anki Skip chip sits outside Reveal answer and inside ancestor bounds.
+  await withDuoReviewHarness(
+    {
+      width: 393,
+      height: 852,
+      insets: { top: 59, right: 0, bottom: 34, left: 0 },
+      settings: { ankiCardMode: true, allowSkippingReviews: true, showJLPTLevel: true },
+    },
+    async () => {
+      const onAnkiSkip = jest.fn();
+      const ankiView = render(
+        <ReviewQuestionScreen
+          item={bridgeItem}
+          questionType="meaning"
+          onAnswer={jest.fn()}
+          onSkip={onAnkiSkip}
+        />,
+      );
+      try {
+        const skipChip = ankiView.getByLabelText("Skip this card");
+        assertNoNegativeAncestorMargins(skipChip);
+        for (let cursor = skipChip.parent; cursor; cursor = cursor.parent) {
+          expect(cursor.props?.accessibilityLabel).not.toBe("Reveal answer");
+        }
+        fireEvent.press(skipChip);
+        await waitFor(() => expect(onAnkiSkip).toHaveBeenCalledWith(bridgeItem, "meaning"));
+      } finally {
+        ankiView.unmount();
+      }
+    },
+  );
+});
+
+it("keeps Duo Cover prompt size and vertical anchor invariant when activating Dictation microphone on 10-key Kana Flick", async () => {
+  const bridgeKanji = makeReviewTestItem({
+    id: 881,
+    object: "kanji",
+    characters: "橋",
+    meaning: "Bridge",
+    reading: "はし",
+    level: 13,
+    readingType: "kunyomi",
+  });
+  const idleCoverSnapshot: SystemOcclusionSnapshot = {
+    boundsWidth: 466,
+    boundsHeight: 678,
+    verticalBarEdge: "trailing",
+    supported: true,
+    regions: [{ x: 382, y: 0, width: 84, height: 174 }],
+  };
+
+  await withDuoReviewHarness(
+    {
+      width: 466,
+      height: 678,
+      insets: DUO_COVER_INSETS,
+      occlusion: idleCoverSnapshot,
+      settings: {
+        reviewSearchButtonEnabled: true,
+        jitaiEnabled: true,
+        showReviewItemLevelAndSrsStage: true,
+        showJLPTLevel: true,
+        srsProgressionCardDisplayMode: "normal",
+      },
+    },
+    ({ emitKeyboard }) => {
+      const view = render(
+        <ReviewQuestionScreen
+          item={bridgeKanji}
+          questionType="reading"
+          onAnswer={jest.fn()}
+          isWrapUpAvailable
+          onWrapUp={jest.fn()}
+          remainingSubjectsCount={12}
+          totalItems={20}
+        />,
+      );
+      try {
+        const readPromptGeometry = () => {
+          const prompt = view.UNSAFE_getByType(ReviewPromptCharacters);
+          let scrollNode: any = prompt.parent;
+          while (scrollNode && !scrollNode.props?.contentContainerStyle) {
+            scrollNode = scrollNode.parent;
+          }
+          const ccStyle = StyleSheet.flatten(scrollNode?.props?.contentContainerStyle);
+          return {
+            size: prompt.props.size,
+            minHeight: ccStyle?.minHeight,
+            paddingTop: ccStyle?.paddingTop ?? 0,
+            paddingBottom: ccStyle?.paddingBottom ?? 0,
+            paddingHorizontal: ccStyle?.paddingHorizontal ?? 0,
+          };
+        };
+
+        const baseline = readPromptGeometry();
+        for (const [kb, occH] of [
+          [265, 174],
+          [309, 174],
+          [309, 212],
+          [340, 212],
+          [380, 250],
+          [55, 212],
+          [309, 174],
+        ] as const) {
+          act(() => {
+            setSystemOcclusionOverrideForTesting({
+              ...idleCoverSnapshot,
+              regions: [{ x: 382, y: 0, width: 84, height: occH }],
+            });
+          });
+          emitKeyboard("keyboardDidChangeFrame", {
+            width: 466,
+            height: kb,
+            screenX: 0,
+            screenY: 678 - kb,
+          });
+          expect(readPromptGeometry()).toEqual(baseline);
+        }
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+});
+
+it("clears Row 2 Jitai/Search tools on Duo Cover Anki Front when vocabulary context sentences are open", async () => {
+  const libraryVocab = makeReviewTestItem({
+    id: 3101,
+    object: "vocabulary",
+    characters: "図書館",
+    meaning: "Library",
+    reading: "としょかん",
+    level: 13,
+  });
+
+  await withDuoReviewHarness(
+    {
+      width: 466,
+      height: 678,
+      insets: DUO_COVER_INSETS,
+      occlusion: {
+        boundsWidth: 466,
+        boundsHeight: 678,
+        verticalBarEdge: "trailing",
+        supported: true,
+        regions: [{ x: 382, y: 0, width: 84, height: 174 }],
+      },
+      settings: {
+        ankiCardMode: true,
+        ankiCardModeScope: "both",
+        ankiGroupQuestions: true,
+        jitaiEnabled: true,
+        jitaiMatchContextSentenceFont: true,
+        reviewSearchButtonEnabled: true,
+        hideReviewWrapUpButton: false,
+        showReviewItemLevelAndSrsStage: true,
+        showJLPTLevel: true,
+      },
+    },
+    () => {
+      const view = render(
+        <ReviewQuestionScreen
+          item={libraryVocab}
+          questionType="meaning"
+          onAnswer={jest.fn()}
+          isWrapUpAvailable
+          onWrapUp={jest.fn()}
+          remainingSubjectsCount={12}
+          totalItems={20}
+          contextSentencesHint={[
+            { ja: "毎日図書館で日本語を勉強しています。", en: "I study Japanese at the library every day." },
+            { ja: "駅前の図書館は夜九時まで開いています。", en: "The library in front of the station is open until 9 PM." },
+          ]}
+          contextHintDisplayMode="visible"
+          contextHintTranslationMode="visible"
+        />,
+      );
+      try {
+        const promptScroll = view.getByTestId("review-prompt-scroll");
+        const ccStyle = StyleSheet.flatten(promptScroll.props.contentContainerStyle);
+        const scrollStyle = StyleSheet.flatten(promptScroll.props.style);
+        // Row 2 ([Aa]/[Search]) sits around y=120..154 on Duo Cover; paddingTop
+        // must clear Row 2 below promptViewportTopY (~84pt -> >= 74pt top pad),
+        // and marginBottom must keep scrollable context hints above the bottom
+        // metadata/Skip overlay row.
+        expect(ccStyle?.paddingTop ?? 0).toBeGreaterThanOrEqual(74);
+        expect(scrollStyle?.marginBottom ?? 0).toBeGreaterThanOrEqual(42);
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+});
+
+it("keeps Anki Skip chip shrink-safe, clamps revealed Anki context prompts, and caps Paused Details at 1.3x scale on standard iPhones", async () => {
+  const vocabItem = makeReviewTestItem({
+    id: 1002,
+    object: "vocabulary",
+    characters: "図書館",
+    meaning: "Library",
+    reading: "としょかん",
+    level: 13,
+  });
+
+  // 1. Standard iPhone (402x874) at 1.3x text scale: Anki pre-card metadata row
+  // must allow flexShrink so JLPT/Level/SRS pills wrap instead of pushing Skip
+  // past the right edge of the viewport.
+  await withDuoReviewHarness(
+    {
+      width: 402,
+      height: 874,
+      insets: { top: 59, right: 0, bottom: 34, left: 0 },
+      settings: {
+        ankiCardMode: true,
+        ankiCardModeScope: "both",
+        ankiGroupQuestions: true,
+        allowSkippingReviews: true,
+        showReviewItemLevelAndSrsStage: true,
+        showJLPTLevel: true,
+        appTextSizeScale: 1.3,
+      },
+    },
+    () => {
+      const view = render(
+        <ReviewQuestionScreen
+          item={vocabItem}
+          questionType="meaning"
+          onAnswer={jest.fn()}
+          onSkip={jest.fn()}
+          remainingSubjectsCount={10}
+          totalItems={20}
+        />,
+      );
+      try {
+        const overlayRow = view.getByTestId("anki-pre-card-overlay-row");
+        const rowStyle = StyleSheet.flatten(overlayRow.props.style);
+        expect(rowStyle?.gap).toBe(8);
+        const metadataChild = overlayRow.props.children[0];
+        const metaStyle = StyleSheet.flatten(metadataChild?.props?.style);
+        expect(metaStyle?.flexShrink).toBe(1);
+        expect(metaStyle?.minWidth).toBe(0);
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+
+  // 2. Standard iPhone (402x874) at 1.3x text scale + 2.0x paused scales + open
+  // context sentences: Paused Details panel height must respect scaled chrome +
+  // bottom inset + open context clearance so the sheet never clips the prompt.
+  await withDuoReviewHarness(
+    {
+      width: 402,
+      height: 874,
+      insets: { top: 59, right: 0, bottom: 34, left: 0 },
+      settings: {
+        ankiCardMode: false,
+        disableAutoProgressOnWrong: true,
+        showAnswerStopSubjectDetails: true,
+        appTextSizeScale: 1.3,
+        reviewAnswerRevealScale: 2.0,
+        reviewCorrectionButtonScale: 2.0,
+      },
+    },
+    async () => {
+      const view = render(
+        <ReviewQuestionScreen
+          item={vocabItem}
+          questionType="meaning"
+          onAnswer={jest.fn()}
+          remainingSubjectsCount={10}
+          totalItems={20}
+          contextSentencesHint={[
+            { ja: "毎日図書館で勉強します。", en: "I study at the library every day." },
+          ]}
+          contextHintDisplayMode="visible"
+          contextHintTranslationMode="visible"
+        />,
+      );
+      try {
+        const input = view.getByTestId("answer-input");
+        fireEvent.changeText(input, "wronganswer");
+        fireEvent(input, "submitEditing", {
+          nativeEvent: { text: "wronganswer" },
+        });
+        await waitFor(() => {
+          expect(view.getByText("Mark Correct")).toBeTruthy();
+        });
+        const detailsPanel = view.UNSAFE_getAllByType(View).find((node) => {
+          const style = StyleSheet.flatten(node.props.style);
+          return (
+            typeof style?.height === "number" &&
+            style.height >= 110 &&
+            style.height <= 430 &&
+            style.overflow === "hidden"
+          );
+        });
+        expect(detailsPanel).toBeTruthy();
+        expect(StyleSheet.flatten(detailsPanel!.props.style).height).toBeLessThanOrEqual(320);
+        const promptSize = view.UNSAFE_getByType(ReviewPromptCharacters).props.size;
+        expect(promptSize).toBeLessThanOrEqual(52);
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+});
+
+it("keeps Anki pre-reveal context ScrollView unblocked, expands context hints when keyboard is down, and gives Duo Unfolded Portrait a full Paused Details panel", async () => {
+  const vocabItem = makeReviewTestItem({
+    id: 2101,
+    object: "vocabulary",
+    characters: "見方",
+    meaning: "Point of View",
+    reading: "みかた",
+    level: 10,
+  });
+  const kanjiItem = makeReviewTestItem({
+    id: 2102,
+    object: "kanji",
+    characters: "育",
+    meaning: "Nurture, Raise",
+    reading: "そだ",
+    level: 11,
+  });
+  const sentences = [
+    { ja: "このチャートの見方、分かる？", en: "Do you understand how to read this chart?" },
+    { ja: "その見方は正しい。", en: "That point of view is correct." },
+    { ja: "王女があの宝石のイヤリングを気に入っている。", en: "The princess likes those jeweled earrings." },
+  ];
+
+  // 1. Anki Front + Open Context Sentences on Duo Cover: ancestor reviewInteractionPane
+  // must NOT claim JS responder (which blocks UIScrollView panning on iOS Fabric),
+  // while tapping the inner Pressable still reveals the answer.
+  await withDuoReviewHarness(
+    {
+      width: 466,
+      height: 678,
+      insets: DUO_COVER_INSETS,
+      settings: {
+        ankiCardMode: true,
+        ankiCardModeScope: "both",
+        showReviewItemLevelAndSrsStage: true,
+        allowSkippingReviews: true,
+      },
+    },
+    () => {
+      const view = render(
+        <ReviewQuestionScreen
+          item={vocabItem}
+          questionType="meaning"
+          onAnswer={jest.fn()}
+          onSkip={jest.fn()}
+          contextSentencesHint={sentences}
+          contextHintDisplayMode="visible"
+          contextHintTranslationMode="hidden"
+        />,
+      );
+      try {
+        const pane = view.getByLabelText("Reveal anki answer");
+        expect(pane.props.onStartShouldSetResponder()).toBe(false);
+        fireEvent.press(view.getByTestId("anki-prompt-tap-to-reveal"));
+        expect(view.queryByLabelText("Reveal anki answer")).toBeNull();
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+
+  // 2. Duo Unfolded Landscape (951x669) Typed + Open Context Sentences: renders
+  // side-by-side kanji/Translate + context card and expands when keyboard is down.
+  await withDuoReviewHarness(
+    {
+      width: 951,
+      height: 669,
+      insets: { top: 0, right: 84, bottom: 18, left: 0 },
+      settings: { ankiCardMode: false },
+    },
+    ({ emitKeyboard }) => {
+      const view = render(
+        <ReviewQuestionScreen
+          item={vocabItem}
+          questionType="reading"
+          onAnswer={jest.fn()}
+          isWrapUpAvailable
+          onWrapUp={jest.fn()}
+          remainingSubjectsCount={10}
+          totalItems={20}
+          contextSentencesHint={sentences}
+          contextHintDisplayMode="visible"
+          contextHintTranslationMode="hidden"
+        />,
+      );
+      try {
+        expect(view.getByTestId("wide-foldable-context-row")).toBeTruthy();
+        const kbClosedMaxH = StyleSheet.flatten(
+          view.getByTestId("context-hint-scroll").props.style,
+        ).maxHeight;
+        expect(kbClosedMaxH).toBeGreaterThanOrEqual(250);
+
+        emitKeyboard("keyboardDidShow", { height: 265, width: 951, screenX: 0, screenY: 404 });
+        const kbOpenMaxH = StyleSheet.flatten(
+          view.getByTestId("context-hint-scroll").props.style,
+        ).maxHeight;
+        expect(kbOpenMaxH).toBeGreaterThanOrEqual(110);
+        expect(kbClosedMaxH).toBeGreaterThan(kbOpenMaxH);
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+
+  // 3. Duo Unfolded Portrait (669x951) Paused Subject Details + Synonym button:
+  // Details panel must expand generously (~340-430pt) instead of being crushed to 110pt.
+  await withDuoReviewHarness(
+    {
+      width: 669,
+      height: 951,
+      insets: DUO_UNFOLDED_PORTRAIT_INSETS,
+      settings: {
+        ankiCardMode: false,
+        disableAutoProgressOnWrong: true,
+        showAnswerStopSubjectDetails: true,
+        showAddSynonymButton: true,
+      },
+    },
+    async () => {
+      const view = render(
+        <ReviewQuestionScreen
+          item={kanjiItem}
+          questionType="meaning"
+          onAnswer={jest.fn()}
+          remainingSubjectsCount={10}
+          totalItems={20}
+        />,
+      );
+      try {
+        const input = view.getByTestId("answer-input");
+        fireEvent.changeText(input, "d");
+        fireEvent(input, "submitEditing", { nativeEvent: { text: "d" } });
+        await waitFor(() => expect(view.getByText("Mark Correct")).toBeTruthy());
+        const detailsPanel = view.UNSAFE_getAllByType(View).find((node) => {
+          const style = StyleSheet.flatten(node.props.style);
+          return (
+            typeof style?.height === "number" &&
+            style.height >= 280 &&
+            style.height <= 430 &&
+            style.overflow === "hidden"
+          );
+        });
+        expect(detailsPanel).toBeTruthy();
+        expect(StyleSheet.flatten(detailsPanel!.props.style).height).toBeGreaterThanOrEqual(320);
+      } finally {
+        view.unmount();
+      }
+    },
+  );
 });

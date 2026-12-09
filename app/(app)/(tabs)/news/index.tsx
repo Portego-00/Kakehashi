@@ -403,8 +403,9 @@ export default function NewsScreen() {
     }, CAROUSEL_TAP_COOLDOWN_MS);
   };
 
-  const isTablet = width > 768;
-  const carouselWidth = isTablet ? 500 : width;
+  const safeWidth = Math.max(240, width - insets.left - insets.right);
+  const isTablet = safeWidth > 768;
+  const carouselWidth = isTablet ? Math.min(500, safeWidth) : safeWidth;
 
   const renderMenuLabel = (
     systemImage: string,
@@ -551,7 +552,7 @@ export default function NewsScreen() {
 
       {breakingNews.length > 0 ? (
         <>
-          <View style={{ alignItems: "center" }}>
+          <View style={{ alignItems: "center", width: "100%", overflow: "hidden" }}>
             <Carousel
               ref={ref}
               autoPlayInterval={4000}
@@ -665,9 +666,11 @@ export default function NewsScreen() {
         contentContainerStyle={[
           styles.listContent,
           {
-            paddingBottom: 100,
+            paddingBottom: Math.max(100, insets.bottom + 24),
             paddingTop:
               insets.top + (supportsNativeTabs() && isTablet ? 30 : 10),
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
           },
         ]}
         refreshControl={
@@ -682,7 +685,10 @@ export default function NewsScreen() {
       {!savedOnly && loading && news.length > 0 ? (
         <View
           pointerEvents="none"
-          style={[styles.loadingOverlay, { top: insets.top + 12 }]}
+          style={[
+            styles.loadingOverlay,
+            { top: insets.top + 12, left: insets.left, right: insets.right },
+          ]}
         >
           <View
             style={[

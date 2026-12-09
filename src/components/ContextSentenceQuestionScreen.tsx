@@ -5,11 +5,11 @@ import Slider from "@react-native-community/slider";
 import { BlurView } from "expo-blur";
 import * as Haptics from "@/src/utils/haptics";
 import { router } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
-  Dimensions,
   Keyboard,
   KeyboardAvoidingView,
   type KeyboardEvent,
@@ -25,6 +25,10 @@ import {
 } from "react-native";
 import { useSharedValue, withTiming } from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  clampTooltipPosition,
+  useSafeViewportMeasuredWidth,
+} from "../utils/safe-area";
 import type { ContextSentenceQuestion } from "../types/contextSentencePractice";
 import type { ListeningSolutionMode } from "../types/listening";
 import { azureSpeechService } from "../utils/azureSpeech";
@@ -205,17 +209,15 @@ export default function ContextSentenceQuestionScreen({
   accuracyPercent,
 }: ContextSentenceQuestionScreenProps) {
   const { width, height } = useWindowDimensions();
-  const styles = useMemo(() => createStyles(width, height), [width, height]);
-  const [choicesGridWidth, setChoicesGridWidth] = useState(0);
-  const choiceButtonWidth = Math.max(0, ((choicesGridWidth || width - 32) - 10) / 2);
-  const handleChoicesGridLayout = (event: LayoutChangeEvent) => {
-    const nextWidth = event.nativeEvent.layout.width;
-    if (nextWidth > 0) setChoicesGridWidth(nextWidth);
-  };
+  const insets = useSafeAreaInsets();
+  const safeViewportWidth = Math.max(240, width - insets.left - insets.right);
+  const styles = useMemo(() => createStyles(safeViewportWidth, height), [safeViewportWidth, height]);
+  const { width: choicesGridWidth, onLayout: handleChoicesGridLayout } =
+    useSafeViewportMeasuredWidth(safeViewportWidth);
+  const choiceButtonWidth = Math.max(0, ((choicesGridWidth || safeViewportWidth - 32) - 10) / 2);
   const { theme } = useTheme();
   const display = useLearningDisplay();
   const subjectColors = useSubjectColors();
-  const insets = useSafeAreaInsets();
 
   const [selectedChoiceIndex, setSelectedChoiceIndex] = useState<number | null>(
     null,
@@ -324,12 +326,6 @@ export default function ContextSentenceQuestionScreen({
   }, []);
 
   useEffect(() => {
-    return () => {
-      void azureSpeechService.stop();
-    };
-  }, []);
-
-  useEffect(() => {
     if (Platform.OS !== "android") return;
 
     const handleKeyboardDidShow = (event: KeyboardEvent) => {
@@ -387,6 +383,12 @@ export default function ContextSentenceQuestionScreen({
 
     requestAnimationFrame(syncMetrics);
     setTimeout(syncMetrics, 120);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      void azureSpeechService.stop();
+    };
   }, []);
 
   const stopSentenceAudio = useCallback(async () => {
@@ -525,24 +527,22 @@ export default function ContextSentenceQuestionScreen({
         return;
       }
 
-      const screenWidth = Dimensions.get("window").width;
-      const screenHeight = Dimensions.get("window").height;
       const tooltipWidth = 280;
       const tooltipEstimatedHeight = 190;
       const anchorWidth = 24;
       const anchorHeight = 24;
-      const anchorX = pageX - anchorWidth / 2;
-      const anchorY = pageY - anchorHeight / 2;
-
-      let left = anchorX + anchorWidth / 2 - tooltipWidth / 2;
-      left = Math.max(16, Math.min(left, screenWidth - tooltipWidth - 16));
-
-      const spaceBelow = screenHeight - (anchorY + anchorHeight);
-      const spaceAbove = anchorY;
-      const top =
-        spaceBelow >= tooltipEstimatedHeight || spaceBelow > spaceAbove
-          ? anchorY + anchorHeight + 8
-          : anchorY - tooltipEstimatedHeight - 8;
+      const { left, top } = clampTooltipPosition({
+        anchorX: pageX,
+        anchorY: pageY,
+        tooltipWidth,
+        tooltipHeight: tooltipEstimatedHeight,
+        windowWidth: width,
+        windowHeight: height,
+        insets,
+        margin: 16,
+        anchorOffset: anchorHeight / 2 + 8,
+        preferBelow: true,
+      });
 
       setTooltipPosition({ x: left, y: top, width: anchorWidth });
       setSelectedItem(item);
@@ -550,7 +550,7 @@ export default function ContextSentenceQuestionScreen({
       setSelectedTokenKey(tokenKey);
       tooltipOpacity.value = withTiming(1, { duration: 180 });
     },
-    [tooltipOpacity],
+    [tooltipOpacity, width, height, insets],
   );
 
   const handleViewDetails = useCallback(() => {
@@ -1466,9 +1466,10 @@ export default function ContextSentenceQuestionScreen({
   return (
     <SafeAreaView
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
-      edges={["left", "right", "bottom"]}
+      edges={["bottom"]}
       onLayout={handleScreenLayout}
     >
+      <StatusBar style={theme.statusBarStyle} />
       {answerFeedback && (
         <Animated.View
           style={[
@@ -1488,6 +1489,8 @@ export default function ContextSentenceQuestionScreen({
           styles.statsHeader,
           {
             paddingTop: Math.max(insets.top + 8, 20),
+            paddingLeft: 14 + insets.left,
+            paddingRight: 14 + insets.right,
             backgroundColor: theme.backgroundColor,
             borderBottomColor: theme.border,
           },
@@ -1529,7 +1532,12 @@ export default function ContextSentenceQuestionScreen({
       <View
         style={[
           styles.progressBarContainer,
-          { backgroundColor: theme.border, borderBottomColor: theme.border },
+          {
+            backgroundColor: theme.border,
+            borderBottomColor: theme.border,
+            marginLeft: insets.left,
+            marginRight: insets.right,
+          },
         ]}
       >
         <Animated.View
@@ -1541,7 +1549,12 @@ export default function ContextSentenceQuestionScreen({
       </View>
 
       {enableSentenceAudio && (
-        <View style={styles.sentenceAudioTopRightWrapper}>
+        <View
+          style={[
+            styles.sentenceAudioTopRightWrapper,
+            { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+          ]}
+        >
           <View style={styles.sentenceAudioContainer}>
             <View style={styles.sentenceAudioActionsRow}>
               <TouchableOpacity
@@ -1702,7 +1715,7 @@ export default function ContextSentenceQuestionScreen({
               transform: [
                 { translateX: boxTravelProgress.interpolate({
                   inputRange: [0, 1],
-                  outputRange: [0, -width / 2],
+                  outputRange: [0, -width / 2 + insets.left],
                 }) },
                 { translateY: boxTravelProgress.interpolate({
                   inputRange: [0, 1],
@@ -1754,10 +1767,15 @@ export default function ContextSentenceQuestionScreen({
         </Animated.View>
       )}
 
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+      >
       <ScrollView
         style={styles.contentScroll}
         contentContainerStyle={[
           styles.contentScrollContainer,
+          { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
           previousAnswerItem && styles.contentScrollContainerWithChip,
           Platform.OS === "android" &&
             isWritingMode &&
@@ -1769,7 +1787,7 @@ export default function ContextSentenceQuestionScreen({
         ]}
         keyboardShouldPersistTaps="always"
         keyboardDismissMode="none"
-        automaticallyAdjustKeyboardInsets={isWritingMode}
+        automaticallyAdjustKeyboardInsets={false}
         onTouchStart={() => {
           if (isWritingMode && !showVocabInSentence && !pendingAnswer) {
             const focusDelay =
@@ -1846,10 +1864,11 @@ export default function ContextSentenceQuestionScreen({
       </ScrollView>
 
       {!isWritingMode && (
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          keyboardVerticalOffset={10}
-          style={styles.questionWrapper}
+        <View
+          style={[
+            styles.questionWrapper,
+            { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+          ]}
         >
           <View style={styles.questionSection}>
             <Text style={[styles.questionPrompt, { color: theme.textColor }]}>
@@ -1914,14 +1933,15 @@ export default function ContextSentenceQuestionScreen({
               </TouchableOpacity>
             )}
           </View>
-        </KeyboardAvoidingView>
+        </View>
       )}
 
       {isWritingMode && (
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          keyboardVerticalOffset={10}
-          style={styles.questionWrapper}
+        <View
+          style={[
+            styles.questionWrapper,
+            { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+          ]}
         >
           <View style={styles.questionSection}>
             <Animated.View
@@ -1995,8 +2015,9 @@ export default function ContextSentenceQuestionScreen({
               </TouchableOpacity>
             </Animated.View>
           </View>
-        </KeyboardAvoidingView>
+        </View>
       )}
+      </KeyboardAvoidingView>
 
       <VocabularyTooltip
         selectedItem={selectedItem}

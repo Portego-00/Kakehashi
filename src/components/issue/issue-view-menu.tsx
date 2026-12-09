@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import { Keyboard, Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import { GlassButton } from "../GlassButton";
+import { GlassButton, getHeaderGlassIconColor } from "../GlassButton";
+import { useOptionalSafeAreaInsets } from "../../utils/safe-area";
 import { useTheme } from "../../utils/theme";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -14,8 +15,9 @@ const labels: Record<IssueView, string> = { open: "Open", closed: "Closed", acti
 
 export function IssueViewMenu({ selected, counts, onSelect }: { selected: IssueView; counts: { open: number | null; closed: number | null; activity: number }; onSelect: (view: IssueView) => void }) {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const [visible, setVisible] = useState(false);
-  const iconColor = theme.isDark ? theme.headerText : "#111111";
+  const iconColor = getHeaderGlassIconColor(theme);
   const options: IssueView[] = ["open", "closed", "activity"];
   const select = (view: IssueView) => { Keyboard.dismiss(); onSelect(view); };
   const label = (view: IssueView) => `${labels[view]}${counts[view] == null || (view === "activity" && !counts[view]) ? "" : ` (${counts[view]})`}`;
@@ -38,7 +40,17 @@ export function IssueViewMenu({ selected, counts, onSelect }: { selected: IssueV
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel={`Community views, ${labels[selected]}`} onPress={() => { Keyboard.dismiss(); setVisible(true); }}>{trigger}</Pressable>
     <Modal transparent visible={visible} animationType="fade" onRequestClose={() => setVisible(false)}>
-      <Pressable style={styles.overlay} onPress={() => setVisible(false)}>
+      <Pressable
+        style={[
+          styles.overlay,
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingTop: Math.max(insets.top + 60, 76),
+          },
+        ]}
+        onPress={() => setVisible(false)}
+      >
         <View style={[styles.menu, { backgroundColor: theme.cardBackground }]}>
           {options.map((view) => <Pressable key={view} accessibilityRole="menuitem" accessibilityState={{ selected: selected === view }} style={styles.option} onPress={() => { setVisible(false); select(view); }}>
             <Text style={[styles.optionText, { color: theme.textColor }]}>{label(view)}</Text>

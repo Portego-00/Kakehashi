@@ -279,6 +279,8 @@ export default function MangaLibraryScreen({
           styles.header,
           {
             paddingTop: Math.max(insets.top + 8, 20),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -318,7 +320,11 @@ export default function MangaLibraryScreen({
           keyExtractor={(item) => item.id}
           contentContainerStyle={[
             styles.listContent,
-            { paddingBottom: Math.max(insets.bottom + 28, 32) },
+            {
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+              paddingBottom: Math.max(insets.bottom + 28, 32),
+            },
           ]}
           refreshControl={
             <RefreshControl

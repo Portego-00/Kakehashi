@@ -24,6 +24,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useDetailsHeroLayout } from "../utils/safe-area";
 import Animated, {
   enableLayoutAnimations,
   FadeInDown,
@@ -309,7 +310,13 @@ export default function VocabularyDetails({
   };
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const headerTop = Math.max(HEADER_TOP_OFFSET, insets.top + 16);
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const { bodyHorizontalInsets, heroLayout } = useDetailsHeroLayout(
+    insets,
+    screenWidth,
+    screenHeight,
+    HEADER_TOP_OFFSET,
+  );
   const [sound, setSound] = useState<AudioSound | null>(null);
   const soundRef = useRef<AudioSound | null>(null);
   const audioPlaybackRequestIdRef = useRef(0);
@@ -394,7 +401,6 @@ export default function VocabularyDetails({
     setPlayingMediaSentence(null);
     setLoadingMediaSentence(null);
   };
-  const { width: screenWidth } = useWindowDimensions();
   const pagerRef = useRef<PagerView>(null);
   const [revealedTranslations, setRevealedTranslations] = useState<Set<string>>(
     new Set()
@@ -412,12 +418,17 @@ export default function VocabularyDetails({
   const contextScrollRef = useAnimatedRef<Animated.ScrollView>();
 
   // Compute responsive metrics per render
-  const isTablet = screenWidth > 768;
+  const safeViewportWidth = Math.max(
+    240,
+    screenWidth -
+      (embedded ? 0 : bodyHorizontalInsets.left + bodyHorizontalInsets.right),
+  );
+  const isTablet = safeViewportWidth > 768;
   const horizontalPadding = 32;
   const gridSpacing = isTablet ? 12 : 8;
-  const similarVocabCols = isTablet ? 4 : screenWidth > 400 ? 3 : 2;
-  const componentCols = isTablet ? 5 : screenWidth > 400 ? 4 : 3;
-  const availableWidth = screenWidth - horizontalPadding;
+  const similarVocabCols = isTablet ? 4 : safeViewportWidth > 400 ? 3 : 2;
+  const componentCols = isTablet ? 5 : safeViewportWidth > 400 ? 4 : 3;
+  const availableWidth = safeViewportWidth - horizontalPadding;
   const baseSimilarVocabItemWidth = Math.floor(
     (availableWidth - gridSpacing * (similarVocabCols + 1)) / similarVocabCols
   );
@@ -3320,6 +3331,11 @@ export default function VocabularyDetails({
         ]}
         contentContainerStyle={[
           styles.contentContainer,
+          !embedded && {
+            paddingLeft: bodyHorizontalInsets.left,
+            paddingRight: bodyHorizontalInsets.right,
+            paddingBottom: Math.max(40, insets.bottom + 24),
+          },
           embedded && styles.embeddedContentContainer,
         ]}
         overScrollMode="never"
@@ -3346,20 +3362,35 @@ export default function VocabularyDetails({
         <View
           style={[
             styles.header,
-            { paddingTop: headerTop, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+            {
+              paddingTop: heroLayout.headerPaddingTop,
+              paddingLeft: heroLayout.headerPaddingLeft,
+              paddingRight: heroLayout.headerPaddingRight,
+              ...(heroLayout.headerMinHeight !== undefined
+                ? { minHeight: heroLayout.headerMinHeight }
+                : null),
+            },
           ]}
         >
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Back"
             onPress={() => navigation.goBack()}
-            style={[styles.backButton, { top: headerTop, left: 20 + insets.left }]}
+            style={[
+              styles.backButton,
+              { top: heroLayout.actionBarTop, left: heroLayout.backButtonLeft },
+            ]}
             hitSlop={BACK_BUTTON_HIT_SLOP}
           >
             <Ionicons name="arrow-back" size={24} color="#fff" />
           </TouchableOpacity>
 
-          <View style={[styles.headerActions, { top: headerTop, right: 16 + insets.right }]}>
+          <View
+            style={[
+              styles.headerActions,
+              { top: heroLayout.actionBarTop, right: heroLayout.actionsRight },
+            ]}
+          >
             <SubjectHistoryButton subjectType="vocabulary" meaning={vocabulary.meanings.find(item => item.primary)?.meaning} subjectId={vocabulary.id} label={vocabulary.characters || "Radical"} />
             {onAddToList && (
               <TouchableOpacity
@@ -3387,7 +3418,10 @@ export default function VocabularyDetails({
           {onOpenConstellation && vocabulary.object !== "kana_vocabulary" && (
             <TouchableOpacity
               onPress={onOpenConstellation}
-              style={[styles.constellationButton, { right: 20 + insets.right }]}
+              style={[
+                styles.constellationButton,
+                { right: heroLayout.constellationRight },
+              ]}
             >
               <Ionicons name="planet-outline" size={24} color="#fff" />
             </TouchableOpacity>
@@ -3429,6 +3463,10 @@ export default function VocabularyDetails({
           style={[
             styles.tabContainer,
             { backgroundColor: theme.cardBackground },
+            !embedded && {
+              marginLeft: 16 + Math.max(bodyHorizontalInsets.left, heroLayout.tabBarLeftInset),
+              marginRight: 16 + Math.max(bodyHorizontalInsets.right, heroLayout.tabBarRightInset),
+            },
             embedded && styles.embeddedTabContainer,
           ]}
         >
@@ -3662,9 +3700,10 @@ const createStyles = (subjectColors: SubjectColors) =>
     position: "absolute",
     top: HEADER_TOP_OFFSET,
     right: 16,
+    minHeight: BACK_BUTTON_SIZE,
     zIndex: 10,
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     gap: 8,
   },
   addToListButton: {
@@ -3718,6 +3757,7 @@ const createStyles = (subjectColors: SubjectColors) =>
     fontWeight: "bold",
     color: "white",
     marginBottom: 4,
+    paddingHorizontal: 48,
     textAlign: "center",
   },
   mainReading: {
@@ -3725,6 +3765,8 @@ const createStyles = (subjectColors: SubjectColors) =>
     color: "white",
     opacity: 0.9,
     marginBottom: 8,
+    paddingHorizontal: 48,
+    textAlign: "center",
   },
   tabContainer: {
     flexDirection: "row",
@@ -3805,7 +3847,8 @@ const createStyles = (subjectColors: SubjectColors) =>
     alignItems: "center",
   },
   label: {
-    width: 100,
+    width: 114,
+    paddingRight: 8,
     fontSize: 14,
     color: "#666",
   },

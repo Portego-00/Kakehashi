@@ -6,7 +6,6 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
-  Dimensions,
   Image,
   Linking,
   StyleSheet,
@@ -21,6 +20,10 @@ import {
 } from "react-native-vision-camera";
 import { GlassButton } from "../../src/components/GlassButton";
 import { performOcr } from "../../src/utils/ocr";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useTheme } from "../../src/utils/theme";
 
 interface DetectedTextRegion {
@@ -35,6 +38,7 @@ interface DetectedTextRegion {
 
 export default function CameraOCRScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const router = useRouter();
   const camera = useRef<Camera>(null);
   const device = useCameraDevice("back");
@@ -300,15 +304,23 @@ export default function CameraOCRScreen() {
     stopAIProcessingAnimation();
   }, []);
 
-  const screenDimensions = Dimensions.get("window");
-
   // Permission modal
   if (showPermissionModal) {
     return (
       <View
         style={[styles.container, { backgroundColor: theme.backgroundColor }]}
       >
-        <View style={styles.permissionContainer}>
+        <View
+          style={[
+            styles.permissionContainer,
+            {
+              paddingTop: Math.max(20, insets.top + 12),
+              paddingBottom: Math.max(20, insets.bottom + 12),
+              paddingLeft: 20 + insets.left,
+              paddingRight: 20 + insets.right,
+            },
+          ]}
+        >
           <View
             style={[
               styles.permissionContent,
@@ -367,7 +379,17 @@ export default function CameraOCRScreen() {
   return (
     <Animated.View style={[styles.container, { opacity: fadeAnim }]}>
       {/* Header */}
-      <View style={[styles.header, { backgroundColor: "rgba(0,0,0,0.3)" }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: "rgba(0,0,0,0.3)",
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <GlassButton
           iconName="arrow-back"
           onPress={handleClose}
@@ -518,7 +540,16 @@ export default function CameraOCRScreen() {
       </View>
 
       {/* Instructions */}
-      <View style={styles.instructionsContainer}>
+      <View
+        style={[
+          styles.instructionsContainer,
+          {
+            left: 20 + insets.left,
+            right: 20 + insets.right,
+            bottom: Math.max(140, insets.bottom + 116),
+          },
+        ]}
+      >
         <Text style={[styles.instructionsTitle, { color: theme.textColor }]}>
           {capturedImage ? "Processing Image" : "Point camera at Japanese text"}
         </Text>
@@ -536,7 +567,12 @@ export default function CameraOCRScreen() {
         <View
           style={[
             styles.errorBanner,
-            { backgroundColor: theme.cardBackground },
+            {
+              backgroundColor: theme.cardBackground,
+              top: resolveFixedHeaderTopPadding(insets.top) + 60,
+              left: 16 + insets.left,
+              right: 16 + insets.right,
+            },
           ]}
         >
           <Ionicons name="alert-circle-outline" size={20} color={theme.error} />
@@ -547,7 +583,16 @@ export default function CameraOCRScreen() {
       )}
 
       {/* Bottom controls */}
-      <View style={styles.controlsContainer}>
+      <View
+        style={[
+          styles.controlsContainer,
+          {
+            bottom: Math.max(40, insets.bottom + 16),
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
+        ]}
+      >
         {capturedImage ? (
           <TouchableOpacity
             style={[styles.retryButton, { backgroundColor: theme.primary }]}

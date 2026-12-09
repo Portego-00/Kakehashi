@@ -2,7 +2,7 @@ import { Picker } from "@react-native-picker/picker";
 import { randomUUID } from "expo-crypto";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import React, { useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, Switch, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "../../utils/theme";
 import CustomVocabularyHeader from "./custom-vocabulary-header";
@@ -62,7 +62,7 @@ function PersonalLibraryAccount({ srs, initialDeckId }: { srs: ReturnType<typeof
   return <View style={{ flex: 1, backgroundColor: theme.backgroundColor }}>
     <Stack.Screen options={{ title, headerShown: false }} />
     <CustomVocabularyHeader title={title} onBack={() => view.type === "browse" ? goBackFromCustomVocabulary() : setView({ type: "browse" })} />
-    <ScrollView keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 16 }}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingTop: 16, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: Platform.OS === "ios" ? 24 : insets.bottom + 24, gap: 16 }}>
       {srs.loading ? <VocabularyMessage>Loading your personal decks…</VocabularyMessage> : null}
       {srs.error ? <><VocabularyMessage error>{srs.error}</VocabularyMessage><VocabularyButton label="Retry loading library" disabled={saving} onPress={() => { void srs.refresh().catch(() => undefined); }} /></> : null}
       {error ? <VocabularyMessage error>{error}</VocabularyMessage> : null}

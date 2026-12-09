@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCenteredSheetSafeArea } from '../utils/safe-area';
 
 interface PrivacyPolicyModalProps {
   visible: boolean;
@@ -21,6 +22,14 @@ const CONTACT_EMAIL = 'kakehashi.app@gmail.com';
 
 export default function PrivacyPolicyModal({ visible, onClose }: PrivacyPolicyModalProps) {
   const insets = useSafeAreaInsets();
+  const {
+    isCenteredSheet,
+    topInset,
+    horizontalInsetLeft,
+    horizontalInsetRight,
+    onLayout,
+  } = useCenteredSheetSafeArea(insets);
+  const bottomInset = isCenteredSheet ? 0 : insets.bottom;
 
   return (
     <Modal
@@ -29,7 +38,17 @@ export default function PrivacyPolicyModal({ visible, onClose }: PrivacyPolicyMo
       onRequestClose={onClose}
       presentationStyle="pageSheet"
     >
-      <View style={[styles.container]}>
+      <View
+        style={[
+          styles.container,
+          {
+            paddingTop: topInset > 0 ? topInset : 10,
+            paddingLeft: horizontalInsetLeft,
+            paddingRight: horizontalInsetRight,
+          },
+        ]}
+        onLayout={onLayout}
+      >
         <View style={styles.header}>
           <Text style={styles.headerTitle}>Privacy Policy</Text>
           <TouchableOpacity style={styles.closeButton} onPress={onClose}>
@@ -39,7 +58,7 @@ export default function PrivacyPolicyModal({ visible, onClose }: PrivacyPolicyMo
 
         <ScrollView
           style={styles.content}
-          contentContainerStyle={[styles.contentContainer, { paddingBottom: insets.bottom + 20 }]}
+          contentContainerStyle={[styles.contentContainer, { paddingBottom: bottomInset + 20 }]}
           showsVerticalScrollIndicator={true}
         >
           <Text style={styles.lastUpdated}>Last Updated: {LAST_UPDATED}</Text>

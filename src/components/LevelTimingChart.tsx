@@ -1,7 +1,7 @@
 import type { ScrollViewInstance } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Dimensions, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, { Easing, FadeInDown, Layout } from "react-native-reanimated";
 import {
   DEFAULT_ANALYTICS_WIDGET_STYLE_COLORS,
@@ -15,6 +15,7 @@ import {
   subscribeLevelTimingExcludedLevels,
 } from "../utils/levelTimingExclusions";
 import { buildResetAwareLevelTimingData } from "../utils/levelProgress";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
 import { withAlpha } from "../utils/subjectColors";
 import { useAuthStore, useSettingsStore } from "../utils/store";
 import { useTheme } from "../utils/theme";
@@ -162,8 +163,10 @@ export default function LevelTimingChart({
   const [disabledLevelsHydrated, setDisabledLevelsHydrated] = useState(false);
 
   /* Responsive Layout Constants */
-  const { width } = Dimensions.get("window");
-  const isTablet = width > 768; // Standard breakpoint for tablets
+  const { width } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
+  const safeWidth = Math.max(240, width - insets.left - insets.right);
+  const isTablet = safeWidth > 768; // Standard breakpoint for tablets
 
   // Increase bar width for tablets to fill space better
   // Mobile: ~32px container, ~25px bar

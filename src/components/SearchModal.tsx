@@ -3,15 +3,18 @@ import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   ActivityIndicator,
   Alert,
   Modal,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View
 } from 'react-native';
+import { resolveFixedHeaderTopPadding, useOptionalSafeAreaInsets } from "../utils/safe-area";
 import { WaniKaniItemType } from '../types/wanikani';
 import { fetchAllPages, getSubjects, Subject } from '../utils/api';
 import {
@@ -268,6 +271,7 @@ function subjectMatchesQueryExactly(subject: Subject, query: string, kanaQuery: 
 
 export default function SearchModal({ visible, onClose }: SearchModalProps) {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const { apiToken } = useAuthStore();
   const router = useRouter();
   const [searchQuery, setSearchQuery] = useState('');
@@ -566,9 +570,24 @@ export default function SearchModal({ visible, onClose }: SearchModalProps) {
   // Show loading/repairing state if subjects haven't been loaded yet
   if (isLoadingSubjects || isRepairing) {
     return (
-      <Modal visible={visible} animationType="fade" onRequestClose={onClose}>
+      <Modal
+        visible={visible}
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={onClose}
+      >
         <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
-          <View style={[styles.header, { backgroundColor: theme.headerBackground }]}>
+          <View
+            style={[
+              styles.header,
+              {
+                backgroundColor: theme.headerBackground,
+                paddingTop: resolveFixedHeaderTopPadding(insets.top),
+                paddingLeft: 16 + insets.left,
+                paddingRight: 16 + insets.right,
+              },
+            ]}
+          >
             <TouchableOpacity
               onPress={onClose}
               style={styles.closeButton}
@@ -599,11 +618,22 @@ export default function SearchModal({ visible, onClose }: SearchModalProps) {
     <Modal
       visible={visible}
       animationType="fade"
+      statusBarTranslucent
       onRequestClose={onClose}
     >
       <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
         {/* Header */}
-        <View style={[styles.header, { backgroundColor: theme.headerBackground }]}>
+        <View
+          style={[
+            styles.header,
+            {
+              backgroundColor: theme.headerBackground,
+              paddingTop: resolveFixedHeaderTopPadding(insets.top),
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+            },
+          ]}
+        >
           <TouchableOpacity 
             onPress={onClose} 
             style={styles.closeButton}
@@ -618,7 +648,7 @@ export default function SearchModal({ visible, onClose }: SearchModalProps) {
               style={[styles.searchInput, { color: theme.textColor }]}
               value={searchQuery}
               onChangeText={setSearchQuery}
-              placeholder="Search kanji, vocabulary, or meanings..."
+              placeholder={insets.left > 0 || insets.right > 0 ? "Search kanji or meanings..." : "Search kanji, vocabulary, or meanings..."}
               placeholderTextColor={theme.textSecondary}
               autoFocus
               autoCorrect={false}
@@ -629,7 +659,17 @@ export default function SearchModal({ visible, onClose }: SearchModalProps) {
         </View>
 
         {/* Content */}
-        <View style={styles.content}>
+        <KeyboardAvoidingView
+          style={[
+            styles.content,
+            {
+              paddingLeft: insets.left,
+              paddingRight: insets.right,
+              paddingBottom: insets.bottom,
+            },
+          ]}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
           {!allSubjects ? (
             <View style={styles.emptyContainer}>
               <Ionicons name="download-outline" size={64} color={theme.textLight} />
@@ -704,7 +744,7 @@ export default function SearchModal({ visible, onClose }: SearchModalProps) {
               />
             </>
           )}
-        </View>
+        </KeyboardAvoidingView>
       </View>
     </Modal>
   );

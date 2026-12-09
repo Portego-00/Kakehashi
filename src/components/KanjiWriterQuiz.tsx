@@ -14,6 +14,10 @@ import {
   View,
 } from "react-native";
 import Svg, { Line } from "react-native-svg";
+import {
+  getKanjiQuizCanvasSize,
+  useOptionalSafeAreaInsets,
+} from "../utils/safe-area";
 import { loadKanjiWriterData } from "../utils/kanjiWriterDataLoader";
 import { useTheme } from "../utils/theme";
 
@@ -83,11 +87,9 @@ export default function KanjiWriterQuiz({
   onUnavailable,
 }: KanjiWriterQuizProps) {
   const { theme } = useTheme();
-  const { width: screenWidth } = useWindowDimensions();
-  const isTablet = screenWidth >= 768;
-  const canvasSize = isTablet
-    ? Math.min(400, screenWidth * 0.5)
-    : screenWidth - 64;
+  const insets = useOptionalSafeAreaInsets();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const canvasSize = getKanjiQuizCanvasSize(screenWidth, screenHeight, insets);
 
   const [strokeNum, setStrokeNum] = useState(0);
   const [totalStrokes, setTotalStrokes] = useState(0);

@@ -120,6 +120,8 @@ export default function MuxVideosScreen() {
         {
           backgroundColor: theme.backgroundColor,
           paddingTop: insets.top,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
         },
       ]}
     >
@@ -147,7 +149,10 @@ export default function MuxVideosScreen() {
           data={videos}
           renderItem={renderVideo}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: Math.max(32, insets.bottom + 16) },
+          ]}
           showsVerticalScrollIndicator={false}
         />
       ) : (

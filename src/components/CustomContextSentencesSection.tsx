@@ -8,9 +8,9 @@ import React, {
   useState,
 } from "react";
 import {
+  KeyboardAvoidingView,
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -787,17 +787,17 @@ export const CustomContextSentencesSection = React.forwardRef<
         visible={editorVisible}
         animationType="slide"
         presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
+        statusBarTranslucent
         onRequestClose={closeEditor}
       >
         <SafeAreaView
-          edges={["top", "bottom"]}
+          edges={["top", "left", "right", "bottom"]}
           style={[
             styles.modalContainer,
             { backgroundColor: theme.backgroundColor },
           ]}
         >
           <KeyboardAvoidingView
-            behavior={Platform.OS === "ios" ? "padding" : "height"}
             style={styles.modalContainer}
           >
             <View

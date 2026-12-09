@@ -247,7 +247,9 @@ export default function JitaiFontSettingsScreen() {
           styles.header,
           {
             backgroundColor: theme.backgroundColor,
-            paddingTop: insets.top + 8,
+            paddingTop: insets.top > 0 ? insets.top + 8 : 16,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -266,7 +268,13 @@ export default function JitaiFontSettingsScreen() {
 
       <ScrollView
         style={styles.content}
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={[
+          styles.contentContainer,
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
         contentInsetAdjustmentBehavior="automatic"
       >
         <View

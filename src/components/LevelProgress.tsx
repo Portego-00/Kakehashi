@@ -11,6 +11,10 @@ import {
 import { SvgXml } from "react-native-svg";
 import { LevelItem } from "../types/wanikani";
 import { pickBestImage, useRemoteSvg } from "../utils/radicalSvg";
+import {
+  useOptionalSafeAreaInsets,
+  useSafeViewportMeasuredWidth,
+} from "../utils/safe-area";
 import { useSubjectColors } from "../utils/subjectColors";
 import { useTheme } from "../utils/theme";
 
@@ -283,6 +287,8 @@ export default function LevelProgress({
   const { theme } = useTheme();
   const subjectColors = useSubjectColors();
   const { width: screenWidth } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
+  const safeViewportWidth = Math.max(0, screenWidth - insets.left - insets.right);
   const timeRemainingTitle = "Level Up In";
   const iconSizing = React.useMemo(
     () => getResponsiveSubjectIconSizing(screenWidth),
@@ -322,7 +328,11 @@ export default function LevelProgress({
     0
   );
 
-  const [containerWidth, setContainerWidth] = useState(0);
+  // Track the measured grid width paired with the safe viewport width at measurement
+  // time so orientation or safe-area changes adjust row counts synchronously on the
+  // same frame instead of overflowing the card while waiting for a delayed onLayout.
+  const { width: containerWidth, onLayout: handleGridLayout } =
+    useSafeViewportMeasuredWidth(safeViewportWidth);
   const fallbackItemsPerRow = Math.max(radicals.length, kanji.length, 1);
   const calculatedItemsPerRow =
     containerWidth > 0
@@ -535,7 +545,7 @@ export default function LevelProgress({
           </Text>
         </View>
 
-        <View onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}>
+        <View onLayout={handleGridLayout}>
           {radicalRows.map((row, rowIndex) => (
             <View key={rowIndex} style={styles.rowContainer}>
               {row.map((item, idx) => (
@@ -567,7 +577,7 @@ export default function LevelProgress({
           </Text>
         </View>
 
-        <View onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}>
+        <View onLayout={handleGridLayout}>
           {kanjiRows.map((row, rowIndex) => (
             <View key={rowIndex} style={styles.rowContainer}>
               {row.map((item, idx) => (
