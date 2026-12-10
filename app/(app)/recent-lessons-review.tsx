@@ -1,3 +1,4 @@
+import { useExtraStudyAnkiUndo } from "../../src/hooks/useExtraStudyAnkiUndo";
 import { router, useLocalSearchParams } from "expo-router";
 import { useActivityTracking } from "../../src/hooks/useActivityTracking";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -594,12 +595,27 @@ export default function RecentLessonsReview() {
   );
 
   // Handle answer from ReviewQuestionScreen
+  const undo = useExtraStudyAnkiUndo(() => {
+    return () => {
+      setQuestions(questions);
+      setCurrentQuestionIndex(currentQuestionIndex);
+      setIncorrectAnswers(incorrectAnswers);
+      setProgress(progress);
+      setAnsweredParts(answeredParts);
+      setAnsweredIncorrectly(answeredIncorrectly);
+      setAnswerStats(answerStats);
+      setAllCompleted(false);
+    };
+  });
+
   const handleAnswer = (
     item: { id: number; subject: Subject },
     questionType: "meaning" | "reading",
     isCorrect: boolean,
-    wasIncorrect: boolean
+    wasIncorrect: boolean,
+    isGroupedAnswer = false,
   ) => {
+    undo.record(item.id, questionType, isGroupedAnswer);
     // Track attempts by question type
     if (questionType === "meaning") {
       setAnswerStats((prev) => ({
@@ -648,11 +664,11 @@ export default function RecentLessonsReview() {
       // Track meaning/reading completion for this item
       setAnsweredParts((prev) => {
         const updated = { ...prev };
-        const entry = updated[item.id] ?? {
+        const entry = { ...(updated[item.id] ?? {
           meaning: false,
           reading: !reviewItems.find((ri) => ri.id === item.id)
             ?.readingQuestion,
-        };
+        }) };
         const wasCompleted = entry.meaning && entry.reading;
         entry[questionType] = true;
         updated[item.id] = entry;
@@ -698,7 +714,7 @@ export default function RecentLessonsReview() {
 
         // Update incorrect count if this is the first time getting it wrong
         setIncorrectAnswers((prev) => {
-          const update = { ...prev };
+          const update = { ...prev, [item.id]: { ...prev[item.id] } };
           if (questionType === "meaning") {
             update[item.id].meaning += 1;
           } else {
@@ -758,13 +774,16 @@ export default function RecentLessonsReview() {
 
     return (
       <ReviewQuestionScreen
+        onUndoLastAnswer={undo.undo}
+        key={undo.revision}
+        ankiUndoEnabled={undo.enabled}
         item={{ id: item.id, subject: wkSubject, srsStage: item.srsStage }}
         studyMaterials={studyMaterialsMap.get(item.subjectId)}
         onSynonymAdded={handleSynonymAdded}
         questionType={currentQuestion.type}
         onAnswer={handleAnswer}
-        onAskAgain={handleAskAgain}
-        onSkip={handleSkip}
+        onAskAgain={(...args) => { undo.close(); handleAskAgain(...args); }}
+        onSkip={(...args) => { undo.close(); handleSkip(...args); }}
         onExit={() => router.back()}
         showBackgroundColor={true}
         totalItems={progress.total}
@@ -775,7 +794,7 @@ export default function RecentLessonsReview() {
         isWrapUpAvailable={isWrapUpAvailable && !isWrapUpMode}
         isWrapUpMode={isWrapUpMode}
         remainingSubjectsCount={getRemainingSubjectsCount()}
-        onWrapUp={handleWrapUp}
+        onWrapUp={() => { undo.close(); handleWrapUp(); }}
       />
     );
   };
@@ -796,11 +815,12 @@ export default function RecentLessonsReview() {
           <ExtraStudyCompletionTransition />
         ) : allCompleted ? (
           <RecentLessonsResultsScreen
+            onUndoLastAnswer={undo.undo}
             reviewItems={reviewItems}
             answerStats={answerStats}
             incorrectAnswers={incorrectAnswers}
             answeredParts={answeredParts}
-            onRestart={handleRestart}
+            onRestart={() => { undo.close(); handleRestart(); }}
             onBackToDashboard={handleBackToDashboard}
           />
         ) : (

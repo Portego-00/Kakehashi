@@ -267,6 +267,7 @@ class FakeSQLiteDatabase {
   }
 
   async getFirstAsync<T>(sql: string, ...args: any[]): Promise<T | null> {
+    if (sql.includes("FROM sqlite_master") && sql.includes("held_anki_reviews")) return null;
     if (sql.includes("FROM sqlite_master")) {
       return (this.legacyTableExists
         ? { name: "pending_progress" }

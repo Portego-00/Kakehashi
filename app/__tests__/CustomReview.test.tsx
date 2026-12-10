@@ -143,6 +143,7 @@ describe('CustomReview Screen', () => {
   ] as const)('uses the selected %s mode with grouping preference %s', async (reviewMode, groupQuestions) => {
     const settings = {
       ankiCardMode: reviewMode === 'standard',
+      ankiUndoEnabled: true,
       ankiCardModeScope: 'reading',
       ankiGroupQuestions: groupQuestions,
       customReviewOrder: 'lowestLevelFirst',
@@ -177,6 +178,22 @@ describe('CustomReview Screen', () => {
     }
     await screen.findByText('Custom review results');
     expect(mockResultsProps.progress.answeredCount).toBe(grouped ? 1 : 2);
+    if (reviewMode === 'flashcard') {
+      expect(mockResultsProps.onUndoLastAnswer).toBeDefined();
+      await act(async () => mockResultsProps.onUndoLastAnswer?.());
+      await screen.findByTestId('custom-review-question');
+      expect(mockReviewProps.currentItem).toBe(grouped ? 0 : 1);
+      expect(mockReviewProps.onUndoLastAnswer).toBeUndefined();
+      const last = mockReviewProps;
+      act(() => {
+        if (grouped) last.onAnswer(last.item, 'meaning', true, false, true);
+        last.onAnswer(last.item, 'reading', true, false, grouped);
+      });
+      await screen.findByText('Custom review results');
+      expect(mockResultsProps.progress.answeredCount).toBe(grouped ? 1 : 2);
+    } else {
+      expect(mockResultsProps.onUndoLastAnswer).toBeUndefined();
+    }
     expect(settings.ankiCardMode).toBe(reviewMode === 'standard');
     expect(settings.ankiCardModeScope).toBe('reading');
     fireEvent.press(screen.getByLabelText('Redo'));

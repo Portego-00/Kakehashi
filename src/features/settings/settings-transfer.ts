@@ -77,6 +77,7 @@ const booleanSettings = [
   "ankiCardMode",
   "ankiGroupQuestions",
   "ankiAskIncorrectPart",
+  "ankiUndoEnabled",
   "ankiHideAnswerCompletely",
   "ankiShowOtherAcceptedAnswersAndUserSynonyms",
   "ankiShowKanjiComposition",

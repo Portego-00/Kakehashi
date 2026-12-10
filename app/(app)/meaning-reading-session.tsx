@@ -1,3 +1,4 @@
+import { useExtraStudyAnkiUndo } from "../../src/hooks/useExtraStudyAnkiUndo";
 import { useLearningDisplay } from "../../src/features/translation-packages/display";
 import { practiceSentence, practicePrompt, practiceHintLabels, practiceReadingHints } from "../../src/features/translation-packages/practice-display";
 import { usePracticeSubjects } from "../../src/features/translation-packages/use-practice-subjects";
@@ -642,12 +643,22 @@ export default function MeaningReadingSessionScreen() {
     }
   }, [config, hasRestoredSession, loadQuestions]);
 
+  const undo = useExtraStudyAnkiUndo(() => {
+    return () => {
+      setCurrentIndex(currentIndex);
+      setReviewItems(reviewItems);
+      setProgress(progress);
+      setIsComplete(false);
+    };
+  });
+
   const handleAnswer = (
     item: { id: number; subject: any },
     questionType: "meaning" | "reading",
     isCorrect: boolean,
     wasIncorrect: boolean
   ) => {
+    undo.record(item.id, questionType);
     setReviewItems((prev) =>
       prev.map((reviewItem) => {
         if (reviewItem.id !== item.id) {
@@ -783,6 +794,7 @@ export default function MeaningReadingSessionScreen() {
   if (isComplete) {
     return (
       <ReviewResultsScreen
+        onUndoLastAnswer={undo.undo}
         reviewItems={reviewItems as any}
         progress={progress}
         submittingResults={false}
@@ -845,6 +857,9 @@ export default function MeaningReadingSessionScreen() {
 
   return (
     <ReviewQuestionScreen
+      onUndoLastAnswer={undo.undo}
+      key={undo.revision}
+      ankiUndoEnabled={undo.enabled}
       item={{
         id: current.id,
         srsStage: currentReviewItem?.srsStage,
@@ -865,7 +880,7 @@ export default function MeaningReadingSessionScreen() {
       }}
       questionType={"reading"}
       onAnswer={handleAnswer}
-      onSkip={handleSkip}
+      onSkip={(...args) => { undo.close(); handleSkip(...args); }}
       onExit={handleExit}
       showHeader={true}
       showBackgroundColor={true}

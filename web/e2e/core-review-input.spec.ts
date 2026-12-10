@@ -36,7 +36,7 @@ function assignment(subject: typeof subjects[number], mode: "reviews" | "lessons
   return {
     id: subject.id + 100, object: "assignment", url: "", data_updated_at: now,
     data: {
-      subject_id: subject.id, subject_type: subject.object, srs_stage: mode === "lessons" ? 0 : subject.id === 7 ? 3 : 5,
+      subject_id: subject.id, subject_type: subject.object, srs_stage: mode === "lessons" ? 0 : subject.id === river.id ? 3 : 5,
       available_at: "2020-01-01T00:00:00.000Z", started_at: mode === "lessons" ? null : now,
       unlocked_at: now, passed_at: null, burned_at: null, resurrected_at: null, hidden: false, created_at: now,
     },
@@ -138,7 +138,8 @@ test("cold font loading finishes for the entire queue before the first question"
   });
   await openQuiz(page, { multipleSubjects: true, study: { reviewOrder: "lowestLevelFirst", backToBackQuestions: true } });
   expect(fontRequests).toBeGreaterThan(0);
-  const ready = await page.locator("#question-prompt span").first().evaluate((element) => {
+  const prompt = page.getByLabel("Review prompt", { exact: true }).getByRole("heading");
+  const ready = await prompt.locator("span").first().evaluate((element) => {
     const style = getComputedStyle(element);
     return { weight: style.fontWeight, loaded: document.fonts.check(`${style.fontWeight} 1em ${style.fontFamily}`, "川森") };
   });
@@ -148,32 +149,42 @@ test("cold font loading finishes for the entire queue before the first question"
   await expect(page.getByRole("button", { name: "Check", exact: true })).toBeVisible();
   await answer(page, "kawa");
   await page.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(page.locator("#question-prompt")).toHaveText("森");
-  expect(await page.locator("#question-prompt span").first().evaluate((element) => {
+  await expect(prompt).toHaveText("森");
+  expect(await prompt.locator("span").first().evaluate((element) => {
     const style = getComputedStyle(element);
     return document.fonts.check(`${style.fontWeight} 1em ${style.fontFamily}`, element.textContent ?? "");
   })).toBe(true);
 });
 
 for (const [endingStage, direction, mode] of [[4, "up", "normal"], [2, "down", "compact"], [3, "same", "normal"]] as const) {
-  test(`shows SRS ${direction} and keeps the Enter hint still`, async ({ page }, testInfo) => {
+  test(`shows SRS ${direction} and keeps the Enter hint still`, async ({ page, isMobile }, testInfo) => {
     await openQuiz(page, { multipleSubjects: true, endingStage, study: { reviewOrder: "lowestLevelFirst", backToBackQuestions: true, srsProgressionCardDisplayMode: mode } });
     await answer(page, "River");
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByRole("button", { name: "Check", exact: true })).toBeVisible();
     await answer(page, "kawa");
     await page.getByRole("button", { name: "Next", exact: true }).click();
-    await expect(page.locator("#question-prompt")).toHaveText("森");
-    const notice = page.getByRole("status", { name: "SRS progression" });
+    await expect(page.getByLabel("Review prompt", { exact: true }).getByRole("heading")).toHaveText("森");
+    const statuses = page.getByRole("status", { name: "SRS progression" });
+    const notice = statuses.filter({ hasText: direction === "same" ? "SRS unchanged" : `SRS ${direction}` });
     await expect(notice).toHaveAttribute("data-direction", direction);
     await expect(notice).toContainText(direction === "same" ? "SRS unchanged" : `SRS ${direction}`);
     await expect(notice).toContainText("Apprentice III");
     const hint = page.locator("p").filter({ hasText: /^Press Enter to check/ });
-    const before = await hint.evaluate((element) => element.getBoundingClientRect().y);
+    // The full-page screenshot can scroll the viewport. Measure the layout
+    // across the progression slot, from the answer field to its keyboard hint.
+    const answerField = page.getByRole("textbox", { name: "Your answer" });
+    const hintOffset = async () => {
+      const [inputBox, hintBox] = await Promise.all([answerField.boundingBox(), hint.boundingBox()]);
+      if (!inputBox || !hintBox) throw new Error("Review input and hint must be visible");
+      return hintBox.y - inputBox.y;
+    };
+    const before = isMobile ? null : await hintOffset();
+    if (isMobile) await expect(hint).toBeHidden();
     await page.screenshot({ path: testInfo.outputPath(`srs-${direction}.png`), fullPage: true, scale: "css" });
-    await expect(notice).toBeHidden({ timeout: 5000 });
-    const after = await hint.evaluate((element) => element.getBoundingClientRect().y);
-    expect(Math.abs(after - before)).toBeLessThan(1);
+    await expect(statuses).toHaveCount(0, { timeout: 5000 });
+    if (before === null) await expect(hint).toBeHidden();
+    else expect(Math.abs(await hintOffset() - before)).toBeLessThan(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }

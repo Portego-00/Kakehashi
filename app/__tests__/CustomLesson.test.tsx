@@ -42,9 +42,11 @@ jest.mock("../../src/components/ReviewQuestionScreen", () => {
     onSkip,
     currentItem,
     correctAnswersCount,
+    onUndoLastAnswer,
   }: ComponentProps<typeof ReviewQuestionScreen>) {
     return (
       <View>
+        {onUndoLastAnswer && <Pressable onPress={onUndoLastAnswer}><Text>Undo last answer</Text></Pressable>}
         <Text testID="prompt">{item.id}:{questionType}</Text>
         <Text testID="accuracy">{correctAnswersCount}/{currentItem}</Text>
         <Pressable onPress={() => onAnswer(item, questionType, true, false)}><Text>Correct</Text></Pressable>
@@ -176,4 +178,20 @@ it("completes both batches with the quiz disabled", async () => {
   await startBatch(7, 12);
   expect(alert).toHaveBeenCalledTimes(1);
   expect(alert.mock.calls[0][0]).toBe("Custom Lessons Complete");
+});
+
+it("undoes a grouped miss and the final Custom Lessons grade", async () => {
+  jest.mocked(useSettingsStore).mockReturnValue({ ...settings, ankiCardMode: true, ankiUndoEnabled: true, ankiGroupQuestions: true, ankiCardModeScope: "both" });
+  jest.mocked(useLocalSearchParams).mockReturnValue({ subjectIds: "1" });
+  render(<CustomLessonScreen />);
+  await startBatch(1, 1);
+  fireEvent.press(screen.getByText("Only reading correct"));
+  fireEvent.press(screen.getByText("Undo last answer"));
+  expect(screen.getByTestId("accuracy")).toHaveTextContent("0/0");
+  fireEvent.press(screen.getByText("Both correct"));
+  expect(screen.getByText("Custom Lessons Complete")).toBeOnTheScreen();
+  fireEvent.press(screen.getByLabelText("Undo last answer"));
+  expect(screen.getByTestId("accuracy")).toHaveTextContent("0/0");
+  fireEvent.press(screen.getByText("Both correct"));
+  expect(screen.getByText("1 of 1 items completed")).toBeOnTheScreen();
 });

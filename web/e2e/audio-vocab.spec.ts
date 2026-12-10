@@ -60,6 +60,7 @@ async function mockAudioVocabularyData(page: Page) {
   await page.route("**/api/session/wanikani", (route) =>
     route.fulfill({ json: { user } }),
   );
+  await page.route("**/api/notebooks", route => route.fulfill({ json: { available: false, state: null, revision: -1 } }));
   await page.route("**/api/subjects/lists", (route) =>
     route.fulfill({ json: { lists: [] } }),
   );
@@ -295,6 +296,7 @@ test("context audio speaks the target word and sentence, survives resume, and ac
     .getByRole("textbox", { name: "Vocabulary Meaning" })
     .fill("Numeral");
   await page.getByRole("button", { name: "Check", exact: true }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Session results" }),
   ).toBeVisible();
@@ -313,4 +315,24 @@ test("context audio speaks the target word and sentence, survives resume, and ac
   await expect(
     page.getByRole("button", { name: /Resume saved session/ }),
   ).toHaveCount(0);
+});
+
+test("Extra Study Anki Undo restores a final audio card and the regraded result", async ({ page }) => {
+  await mockAudioVocabularyData(page);
+  await page.addInitScript(() => localStorage.setItem("kakehashi-web:settings:audiotester:v1", JSON.stringify({
+    study: { ankiMode: "both", ankiUndoEnabled: true, autoplayAudio: false, showDetailsOnWrongAnswer: false },
+  })));
+  await page.goto("/study/audio-vocab");
+  await page.getByRole("button", { name: /^Start/ }).click();
+  const reveal = page.getByRole("button", { name: "Reveal answer" });
+  await reveal.click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+  await page.getByRole("button", { name: "Undo last answer" }).click();
+  await expect(reveal).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo last answer" })).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: /Resume saved session/ }).click();
+  await reveal.click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Back to setup" })).toBeVisible();
 });

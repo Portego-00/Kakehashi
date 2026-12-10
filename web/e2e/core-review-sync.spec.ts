@@ -199,3 +199,88 @@ test("a late stage confirmation cannot replace the newer subject's SRS cue", asy
   releaseSecond();
   await expect.poll(() => pendingCount(page)).toBe(0);
 });
+
+async function setAnkiGrading(page: Page, mode: "both" | "reading", enableUndo: boolean) {
+  await page.getByRole("button", { name: "Review settings", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Review settings" });
+  await dialog.getByLabel("Anki mode", { exact: true }).selectOption(mode);
+  if (mode === "both") await dialog.getByLabel("Group meaning and reading", { exact: true }).check();
+  const toggle = dialog.getByLabel("Undo last answer", { exact: true });
+  await expect(toggle).not.toBeChecked();
+  if (enableUndo) await toggle.check();
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+}
+
+test("opt-in Anki Undo holds one grouped review, restores mistakes, and recovers the final grade after reload", async ({ page }) => {
+  const { submissions } = await openQuiz(page, { multipleSubjects: true, study: { backToBackQuestions: true } });
+  await setAnkiGrading(page, "both", true);
+  const undo = page.getByRole("button", { name: "Undo last answer" });
+  const grade = async (label: string) => {
+    await page.getByRole("button", { name: "Reveal answer" }).click();
+    await page.getByRole("button", { name: label, exact: true }).click();
+  };
+  await expect(undo).toHaveCount(0);
+  await grade("Wrong");
+  const skip = page.getByRole("button", { name: "Skip review" });
+  await expect(undo).toHaveText("Undo");
+  await expect(skip.locator("xpath=following-sibling::*[1]")).toHaveAccessibleName("Undo last answer");
+  await undo.click();
+  await expect(undo).toHaveCount(0);
+  await grade("Correct");
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  expect(submissions).toHaveLength(0);
+  await undo.click();
+  await grade("Correct");
+  await grade("Correct");
+  await expect(page.getByRole("heading", { name: "Reviews Complete" })).toBeVisible();
+  await expect.poll(() => submissions.length).toBe(1);
+  expect(submissions[0]).toMatchObject({ review: { incorrect_meaning_answers: 0, incorrect_reading_answers: 0 } });
+  await undo.click();
+  await grade("Correct");
+  await page.reload();
+  await expect.poll(() => submissions.length).toBe(2);
+  expect(new Set(submissions.map(row => (row as { review: { assignment_id: number } }).review.assignment_id)).size).toBe(2);
+});
+
+test("pausing a web review submits its held grade from the dashboard", async ({ page }) => {
+  const { submissions } = await openQuiz(page, { multipleSubjects: true });
+  await setAnkiGrading(page, "both", true);
+  await page.getByRole("button", { name: "Reveal answer" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Undo last answer" })).toBeVisible();
+  expect(submissions).toHaveLength(0);
+  await page.getByRole("link", { name: "Pause", exact: true }).click();
+  await expect(page).toHaveURL(/dashboard/, { timeout: 15000 });
+  await expect.poll(() => submissions.length, { timeout: 15000 }).toBe(1);
+  await expect.poll(() => pendingCount(page)).toBe(0);
+});
+
+test("Anki without Undo submits a grouped answer immediately", async ({ page }) => {
+  const { submissions } = await openQuiz(page, { multipleSubjects: true });
+  await setAnkiGrading(page, "both", false);
+  await page.getByRole("button", { name: "Reveal answer" }).click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+  await expect.poll(() => submissions.length).toBe(1);
+  await expect(page.getByRole("button", { name: "Undo last answer" })).toHaveCount(0);
+});
+
+test("reading-only Undo preserves the typed meaning and expires on the next typed grade", async ({ page }) => {
+  const { submissions } = await openQuiz(page, { multipleSubjects: true, study: { backToBackQuestions: true } });
+  await setAnkiGrading(page, "reading", true);
+  await answer(page, "river");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  const undo = page.getByRole("button", { name: "Undo last answer" });
+  await expect(undo).toHaveCount(0);
+  const reveal = page.getByRole("button", { name: "Reveal answer" });
+  await reveal.click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+  await undo.click();
+  await expect(reveal).toBeVisible();
+  expect(submissions).toHaveLength(0);
+  await reveal.click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+  await answer(page, "forest");
+  await expect(undo).toHaveCount(0);
+  await expect.poll(() => submissions.length).toBe(1);
+  expect(submissions[0]).toMatchObject({ review: { assignment_id: 109, incorrect_meaning_answers: 0, incorrect_reading_answers: 0 } });
+});
