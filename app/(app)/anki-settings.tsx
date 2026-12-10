@@ -162,7 +162,7 @@ export default function AnkiSettingsScreen() {
             <View style={styles.settingTextContainer}>
               <Text style={[styles.settingText, { color: theme.textColor }]}>Undo last answer</Text>
               <Text style={[styles.settingSubtext, { color: theme.textSecondary }]}>
-                In WaniKani reviews, regrade the last Anki card before answering the next one. Leaving the session saves completed reviews.
+                Regrade the last Anki card in WaniKani reviews or Extra Study before answering the next one. Leaving the session saves completed reviews.
               </Text>
             </View>
             <Switch

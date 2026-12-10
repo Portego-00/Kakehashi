@@ -110,6 +110,7 @@ export interface WebStudyPreferences {
   ankiMode: AnkiMode;
   reviewMultipleChoiceEnabled: boolean;
   ankiHideAnswerCompletely: boolean;
+  ankiUndoEnabled: boolean;
   ankiGroupQuestions: boolean;
   ankiCombinedDetailsTab: "meaning" | "reading" | "stroke";
   studyShortcuts: StudyShortcuts;
@@ -394,6 +395,7 @@ export const DEFAULT_WEB_SETTINGS: WebSettings = {
     ankiMode: "off",
     reviewMultipleChoiceEnabled: false,
     ankiHideAnswerCompletely: false,
+    ankiUndoEnabled: false,
     ankiGroupQuestions: false,
     ankiCombinedDetailsTab: "meaning",
     studyShortcuts: { ...DEFAULT_STUDY_SHORTCUTS },
@@ -633,6 +635,7 @@ export function readWebSettings(storage: Pick<ListStorage, "getItem">, username:
       ankiMode: ["off", "both", "meaning", "reading"].includes(parsed.study?.ankiMode ?? "") ? parsed.study!.ankiMode : DEFAULT_WEB_SETTINGS.study.ankiMode,
       reviewMultipleChoiceEnabled: typeof parsed.study?.reviewMultipleChoiceEnabled === "boolean" ? parsed.study.reviewMultipleChoiceEnabled : DEFAULT_WEB_SETTINGS.study.reviewMultipleChoiceEnabled,
       ankiHideAnswerCompletely: typeof parsed.study?.ankiHideAnswerCompletely === "boolean" ? parsed.study.ankiHideAnswerCompletely : DEFAULT_WEB_SETTINGS.study.ankiHideAnswerCompletely,
+      ankiUndoEnabled: parsed.study?.ankiUndoEnabled === true,
       ankiGroupQuestions: typeof parsed.study?.ankiGroupQuestions === "boolean" ? parsed.study.ankiGroupQuestions : DEFAULT_WEB_SETTINGS.study.ankiGroupQuestions,
       ankiCombinedDetailsTab: ["meaning", "reading", "stroke"].includes(parsed.study?.ankiCombinedDetailsTab ?? "") ? parsed.study!.ankiCombinedDetailsTab : DEFAULT_WEB_SETTINGS.study.ankiCombinedDetailsTab,
       studyShortcuts: normalizeStudyShortcuts(parsed.study?.studyShortcuts),

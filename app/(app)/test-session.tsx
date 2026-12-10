@@ -1,3 +1,4 @@
+import { useExtraStudyAnkiUndo } from "../../src/hooks/useExtraStudyAnkiUndo";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useActivityTracking } from "../../src/hooks/useActivityTracking";
 import { router, useLocalSearchParams } from "expo-router";
@@ -1226,6 +1227,15 @@ function TestSessionScreen() {
     }
   }, [config, hasRestoredSession, loadTestQuestions]);
 
+  const undo = useExtraStudyAnkiUndo(() => {
+    return () => {
+      setCurrentQuestionIndex(currentQuestionIndex);
+      setReviewItems(reviewItems);
+      setProgressCounters(progressCounters);
+      setIsTestComplete(false);
+    };
+  });
+
   const handleAnswer = (
     item: { id: number; subject: any },
     questionType: QuestionType,
@@ -1233,6 +1243,7 @@ function TestSessionScreen() {
     wasIncorrect: boolean,
     isGroupedAnswer: boolean = false,
   ) => {
+    undo.record(item.id, questionType, isGroupedAnswer);
     const subjectId = item.subject.id;
 
     setReviewItems((prev) =>
@@ -1408,6 +1419,7 @@ function TestSessionScreen() {
   if (isTestComplete) {
     return (
       <ReviewResultsScreen
+        onUndoLastAnswer={undo.undo}
         reviewItems={reviewItems as any}
         progress={progress as any}
         submittingResults={false}
@@ -1465,6 +1477,9 @@ function TestSessionScreen() {
 
   return (
     <ReviewQuestionScreen
+      onUndoLastAnswer={undo.undo}
+      key={undo.revision}
+      ankiUndoEnabled={undo.enabled}
       item={{
         id: currentQuestion.id,
         subject: {
@@ -1501,7 +1516,7 @@ function TestSessionScreen() {
       )}
       onSynonymAdded={handleSynonymAdded}
       onAnswer={handleAnswer}
-      onSkip={handleSkip}
+      onSkip={(...args) => { undo.close(); handleSkip(...args); }}
       onExit={handleExit}
       showHeader={true}
       showBackgroundColor={true}

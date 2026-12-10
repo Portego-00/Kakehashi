@@ -8,6 +8,7 @@ import { ArrowRight, BookOpen, Bookmark, Check, ChevronDown, ChevronUp, External
 import Link from "next/link";
 import { ReviewSettingsButton } from "@/features/study/components/ReviewSettingsButton";
 import { advanceReviewRetrySchedule, createReviewRetrySchedule, insertReviewRetry, orderReviewRetries, retainWrapUpReviews } from "@/features/study/review-queue";
+import { useAnkiUndo } from "./use-anki-undo";
 import { useReviewOrdering } from "./use-review-ordering";
 import { reorderPendingCoreQuestions } from "./reorder-pending";
 import { FormEvent, type MouseEvent, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -219,7 +220,9 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   const [reviewSettingsOpen, setReviewSettingsOpen] = useState(false);
   const [reviewSessionAssignments, setReviewSessionAssignments] = useState<Assignment[] | null>(null);
   const [questions, setQuestions] = useState<CoreQuestion[]>([]);
-  useReviewOrdering(preferences, (next) => setQuestions((pending) => reorderPendingCoreQuestions(pending, next, mode, liveUser?.data.level)));
+  const undo = useAnkiUndo(mode === "reviews" && !mixed && preferences.ankiUndoEnabled && preferences.ankiMode !== "off",
+    username + ":" + preferences.ankiMode + ":" + preferences.ankiGroupQuestions);
+  useReviewOrdering(preferences, (next) => { undo.close(); setQuestions((pending) => reorderPendingCoreQuestions(pending, next, mode, liveUser?.data.level)); });
   const [totalQuestions, setTotalQuestions] = useState(0);
   const [answer, setAnswer] = useState("");
   const [choiceOccurrence, setChoiceOccurrence] = useState(0);
@@ -746,6 +749,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
     } : checkAnswer(current.subject, current.kind, submitted, preferences.acceptUserSynonymsAsAnswers ? material : undefined, current.kind === "reading" ? { singleKanjiReadings, acceptAnyKanjiOnyomiReading: preferences.acceptAnyKanjiOnyomiReading } : undefined);
     setFeedback(result);
     if (result.status === "blocked") return;
+    undo.close();
     setAnsweredKinds([current.kind]);
     const correct = result.status === "correct" || result.status === "close";
     setLastCorrect(correct);
@@ -760,7 +764,28 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   }
 
   function gradeSelf(correct: boolean) {
-    if (!current || feedback) return;
+    if (!current || feedback || advancingQuestionRef.current) return;
+    const previousRetrySchedule = retrySchedule.current;
+    undo.begin(() => {
+      retrySchedule.current = previousRetrySchedule;
+      setQuestions(questions);
+      setCompleted(completed);
+      setErrors(errors);
+      setSubmittedIds(submittedIds);
+      // Earlier submissions may have received their confirmed SRS stage since this grade.
+      setResultItems(items => items.filter(item => submittedIds.includes(item.assignmentId)));
+      setPreviousAnswerItem(previousAnswerItem);
+      setSrsProgression(null);
+      setReserveResultsProgressionSlot(false);
+      setAnswer("");
+      setFeedback(null);
+      setAnsweredKinds([]);
+      setAnkiRevealed(false);
+      setContextTranslationOpen(false);
+      setStudyDetailsOverride(null);
+      setChoiceOccurrence(value => value + 1);
+      setPhase("quiz");
+    });
     if (!correct && preferences.showDetailsOnWrongAnswer) setStudyDetailsOverride(null);
     const gradedKinds = selfAssessmentKinds.length ? selfAssessmentKinds : [current.kind];
     const canonical = gradedKinds.map((kind) => canonicalAnswer(current.subject, kind)).join(" · ");
@@ -853,7 +878,10 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
         let resultingStage: number | undefined = mode === "lessons" ? 1 : undefined;
         if (mode === "reviews") {
           const counts = errorOverride ?? errors[current.assignment.id] ?? { meaning: 0, reading: 0 };
-          reviewSync.enqueue({ assignmentId: current.assignment.id, incorrectMeaningAnswers: counts.meaning, incorrectReadingAnswers: counts.reading, createdAt: new Date().toISOString() });
+          const submission = { assignmentId: current.assignment.id, incorrectMeaningAnswers: counts.meaning, incorrectReadingAnswers: counts.reading, createdAt: new Date().toISOString() };
+          const grade = undo.active.current;
+          if (grade) grade.draft = reviewSync.hold(submission);
+          else reviewSync.enqueue(submission);
           resultingStage = predictedReviewStage(current.assignment.data.srs_stage, counts.meaning, counts.reading);
           if (preferences.srsProgressionCardDisplayMode !== "hidden") {
             const startingStage = current.assignment.data.srs_stage;
@@ -903,7 +931,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
     if (advancingQuestionRef.current || (unresolvedCloseAnswer && correctOverride === undefined)) return;
     if (phoneInput) inputRef.current?.focus({ preventScroll: true });
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    const collapseDetailsFirst = (studyDetailsOpen || studyDetailsExpanded) && !reducedMotion;
+    const collapseDetailsFirst = !undo.active.current && (studyDetailsOpen || studyDetailsExpanded) && !reducedMotion;
     advancingQuestionRef.current = true;
 
     const run = () => {
@@ -989,6 +1017,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   }
 
   function wrapUp(limit = preferences.reviewWrapUpSize) {
+    undo.close();
     const trimmed = retainWrapUpReviews(questions, openReviewIds(mixed?.active === false ? undefined : current?.assignment.id), question => question.assignment.id, limit);
     setQuestions(trimmed);
     setTotalQuestions(answered + trimmed.length);
@@ -1004,6 +1033,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   function skipCurrentQuestion() {
     if (!current || feedback || !questions.some((question) => question.assignment.id !== current.assignment.id)) return;
     setChoiceOccurrence((value) => value + 1);
+    undo.close();
     setQuestions(moveCoreQuestionPairToEnd(questions));
     setAnswer("");
     setAnkiRevealed(false);
@@ -1085,6 +1115,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   }
 
   if (mode === "reviews" && phase === "results" && resultItems.length) return mixed ? null : <CoreStudyResults
+    onUndoLastAnswer={undo.undo}
     items={resultItems}
     mode={mode}
     durationMs={displayNow - new Date(sessionStartedAt).getTime()}
@@ -1227,7 +1258,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
         <div className={quiz.quizTopbar}>
           <div className={styles.sessionProgress}><span>{mixed ? "Mixed reviews" : mode === "lessons" ? "Lesson Quiz" : "Reviews"}</span><strong>{Math.min(displayTotal, displayCompleted + 1)} / {displayTotal}</strong></div>
         <div className={quiz.progressTrack} role="progressbar" aria-label="Study progress" aria-valuemin={0} aria-valuemax={displayTotal} aria-valuenow={displayCompleted}><span style={{ transform: `scaleX(${itemProgress})` } as React.CSSProperties} /></div>
-          <div className={quiz.quizTopbarActions}><ReviewAccuracy {...(mixed?.accuracy ?? answerAccuracy)} />{mode === "lessons" ? <Button className={styles.bandAction} tone="ghost" size="small" onClick={startLessonsOver}>Start over</Button> : null}{wrapUpAvailable ? <Button className={styles.bandAction} tone="ghost" size="small" onClick={() => mixed?.onWrapUp ? mixed.onWrapUp() : wrapUp()}>Wrap Up {preferences.reviewWrapUpSize}</Button> : null}{!feedback ? <Button className={quiz.skipButton} tone="ghost" size="small" aria-label="Skip review" disabled={!questions.some((question) => question.assignment.id !== current.assignment.id)} onClick={skipCurrentQuestion}><SkipForward size={17} aria-hidden />Skip</Button> : null}{preferences.reviewSearchButtonEnabled ? <ButtonLink className={quiz.iconButton} href={`/search?q=${encodeURIComponent(searchQuery)}`} target="_blank" rel="noopener noreferrer" tone="ghost" size="small" aria-label="Search this item"><Search size={17} aria-hidden /></ButtonLink> : null}<Button className={quiz.iconButton} type="button" tone="ghost" size="small" aria-label="Add to saved lists" title="Add to saved lists" aria-pressed={subjectLists.lists.some((list) => list.subjectIds.includes(current.subject.id))} aria-haspopup="dialog" disabled={advancingQuestion} onClick={() => { recognitionRef.current?.stop(); setListDialogOpen(true); }}><Bookmark size={18} fill={subjectLists.lists.some((list) => list.subjectIds.includes(current.subject.id)) ? "currentColor" : "none"} aria-hidden /></Button><ReviewSettingsButton order={mode === "lessons" ? "lessonQuestionOrder" : "reviewOrder"} disabled={advancingQuestion} onOpenChange={(open) => { setReviewSettingsOpen(open); if (open) recognitionRef.current?.stop(); }} /><ButtonLink className={quiz.iconButton} href="/dashboard" tone="ghost" size="small" aria-label="Pause"><X size={19} aria-hidden /></ButtonLink></div>
+          <div className={quiz.quizTopbarActions}>{undo.undo && <Button className={quiz.iconButton} tone="ghost" size="small" aria-label="Undo last answer" title="Undo last answer" onClick={undo.undo}><RotateCcw size={18} aria-hidden /></Button>}<ReviewAccuracy {...(mixed?.accuracy ?? answerAccuracy)} />{mode === "lessons" ? <Button className={styles.bandAction} tone="ghost" size="small" onClick={startLessonsOver}>Start over</Button> : null}{wrapUpAvailable ? <Button className={styles.bandAction} tone="ghost" size="small" onClick={() => mixed?.onWrapUp ? mixed.onWrapUp() : wrapUp()}>Wrap Up {preferences.reviewWrapUpSize}</Button> : null}{!feedback ? <Button className={quiz.skipButton} tone="ghost" size="small" aria-label="Skip review" disabled={!questions.some((question) => question.assignment.id !== current.assignment.id)} onClick={skipCurrentQuestion}><SkipForward size={17} aria-hidden />Skip</Button> : null}{preferences.reviewSearchButtonEnabled ? <ButtonLink className={quiz.iconButton} href={`/search?q=${encodeURIComponent(searchQuery)}`} target="_blank" rel="noopener noreferrer" tone="ghost" size="small" aria-label="Search this item"><Search size={17} aria-hidden /></ButtonLink> : null}<Button className={quiz.iconButton} type="button" tone="ghost" size="small" aria-label="Add to saved lists" title="Add to saved lists" aria-pressed={subjectLists.lists.some((list) => list.subjectIds.includes(current.subject.id))} aria-haspopup="dialog" disabled={advancingQuestion} onClick={() => { recognitionRef.current?.stop(); setListDialogOpen(true); }}><Bookmark size={18} fill={subjectLists.lists.some((list) => list.subjectIds.includes(current.subject.id)) ? "currentColor" : "none"} aria-hidden /></Button><ReviewSettingsButton order={mode === "lessons" ? "lessonQuestionOrder" : "reviewOrder"} disabled={advancingQuestion} onOpenChange={(open) => { setReviewSettingsOpen(open); if (open) recognitionRef.current?.stop(); }} /><ButtonLink className={quiz.iconButton} href="/dashboard" tone="ghost" size="small" aria-label="Pause"><X size={19} aria-hidden /></ButtonLink></div>
         </div>
 
           {mixed ? (mixed.active ? <MixedPreviousBadge key={mixed.previous?.id} answer={mixed.previous} claimAnimation={mixed.claimPreviousAnimation} animate={preferences.reviewAnimatePreviousQuestion} /> : null) : previousAnswerItem ? <Link key={`${previousAnswerItem.subject.id}:${previousAnswerItem.kind}`} className={quiz.previousSubjectLink} target="_blank" rel="noopener noreferrer" data-type={previousAnswerItem.subject.object} data-animate={preferences.reviewAnimatePreviousQuestion || undefined} data-correct={previousAnswerItem.isCorrect} href={`/subjects/${previousAnswerItem.subject.id}`} aria-label={`Previous ${previousAnswerItem.kind} answer: ${primaryMeaning(previousAnswerItem.subject)}, ${previousAnswerItem.isCorrect ? "correct" : "incorrect"}`}><SubjectCharacter subject={previousAnswerItem.subject} className={quiz.previousSubjectCharacter} imageSize="1em" /><span className={quiz.previousSubjectStatus} data-correct={previousAnswerItem.isCorrect} aria-hidden>{previousAnswerItem.isCorrect ? <Check size={13} /> : <X size={13} />}</span></Link> : null}

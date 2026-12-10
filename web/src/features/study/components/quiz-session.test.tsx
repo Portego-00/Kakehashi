@@ -1334,6 +1334,43 @@ describe("extra-study quiz interaction", () => {
     expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
   });
 
+  it.each([
+    ["random-test", "meaning"], ["recent-lessons", "reading"], ["vocab-reading", "meaning-to-reading"],
+    ["hiragana-meaning", "kana-to-meaning"], ["kana-to-kanji", "kana-to-kanji"], ["audio-vocab", "audio-vocab"],
+    ["listening", "listening-meaning"],
+  ] as const)("restores the saved %s session after undoing its last flashcard", async (mode, kind) => {
+    const question = makeQuestion({ kind, displayAnswer: kind === "kana-to-kanji" ? "防ぐ" : "Prevent" });
+    renderQuiz({
+      scope: "test", initialSession: { ...makeSession(question), mode }, subjects: [makeSubject()],
+      reviewPreferences: { ...DEFAULT_WEB_SETTINGS.study, ankiMode: "both", ankiUndoEnabled: true },
+      onExit: vi.fn(),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Reveal answer" }));
+    if (kind === "kana-to-kanji") expect(within(screen.getByRole("region", { name: "Anki answer" })).getByText("防ぐ")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Correct" }));
+    await screen.findByRole("heading", { name: "Session results" });
+    fireEvent.click(screen.getByRole("button", { name: "Undo last answer" }));
+    expect(loadStudySession("test", mode)).toMatchObject({ answers: [], currentIndex: 0, complete: false });
+    expect(screen.getByRole("button", { name: "Reveal answer" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Undo last answer" })).toBeNull();
+  });
+
+  it("removes both halves of a grouped practice mistake while answer details are open", async () => {
+    const reading = makeQuestion();
+    const meaning = makeQuestion({ id: "meaning", kind: "meaning" });
+    renderQuiz({
+      scope: "test", initialSession: { ...makeSession(meaning), mode: "custom-review", questions: [meaning, reading] },
+      subjects: [makeSubject()], reviewPreferences: { ...DEFAULT_WEB_SETTINGS.study, ankiMode: "both", ankiGroupQuestions: true, ankiUndoEnabled: true, showDetailsOnWrongAnswer: true },
+      onExit: vi.fn(),
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Reveal answer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Wrong" }));
+    expect(loadStudySession("test", "custom-review")?.answers).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Undo last answer" }));
+    expect(loadStudySession("test", "custom-review")?.answers).toEqual([]);
+    expect(screen.getByRole("button", { name: "Reveal answer" })).toBeVisible();
+  });
+
   it("waits with extra-study details after marking an Anki answer wrong when enabled", async () => {
     renderQuiz({
       scope: "test", initialSession: { ...makeSession(makeQuestion()), mode: "custom-review" },
