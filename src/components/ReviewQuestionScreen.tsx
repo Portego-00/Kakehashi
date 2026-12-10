@@ -233,6 +233,8 @@ interface ReviewQuestionProps {
   ) => void;
   onAskAgain?: (item: ReviewItem, questionType: QuestionType) => void;
   onSkip?: (item: ReviewItem, questionType: QuestionType) => void;
+  onUndoLastAnswer?: () => void;
+  ankiUndoEnabled?: boolean;
   onExit?: () => void;
   reviewActive?: boolean;
   hidePreviousAnswer?: boolean;
@@ -1015,6 +1017,8 @@ export default function ReviewQuestionScreen({
   onAnswer,
   onAskAgain,
   onSkip,
+  onUndoLastAnswer,
+  ankiUndoEnabled = false,
   onExit,
   mixedPrevious,
   reviewActive,
@@ -4719,6 +4723,14 @@ export default function ReviewQuestionScreen({
 
   // Helper function to submit answer after animation
   const submitAnkiAnswer = (callback: () => void) => {
+    // With Undo enabled, record the tap before an exit can cancel the animation.
+    if (ankiUndoEnabled) {
+      setAnkiAnswerRevealed(false);
+      setAnkiRevealQuestionKey(null);
+      ankiContainerHeight.value = 0;
+      callback();
+      return;
+    }
     pendingAnkiSubmitCallbackRef.current = callback;
     ankiContainerHeight.value = withTiming(
       0,
@@ -5971,9 +5983,21 @@ export default function ReviewQuestionScreen({
           <Ionicons name="arrow-back" size={24} color="white" />
         </TouchableOpacity>
 
+        {onUndoLastAnswer && (
+          <TouchableOpacity
+            style={styles.undoButton}
+            accessibilityRole="button"
+            accessibilityLabel="Undo last answer"
+            onPress={onUndoLastAnswer}
+          >
+            <Ionicons name="arrow-undo-outline" size={18} color="white" />
+            <Text style={styles.undoLabel}>Undo</Text>
+          </TouchableOpacity>
+        )}
+
         {!isLessonFlow && (
           <View
-            style={styles.statItem}
+            style={[styles.statItem, onUndoLastAnswer && styles.compactStat]}
             accessibilityLabel={`${accuracyPercent}% answer accuracy`}
           >
             <Ionicons name="pie-chart" size={24} color="white" />
@@ -5982,7 +6006,7 @@ export default function ReviewQuestionScreen({
         )}
 
         <View
-          style={[styles.statItem, { marginHorizontal: 20 }]}
+          style={[styles.statItem, onUndoLastAnswer ? styles.compactStat : { marginHorizontal: 20 }]}
           accessibilityLabel={`${completedCount} items completed`}
         >
           <Ionicons name="checkmark-done" size={24} color="white" />
@@ -5990,7 +6014,7 @@ export default function ReviewQuestionScreen({
         </View>
 
         <View
-          style={styles.statItem}
+          style={[styles.statItem, onUndoLastAnswer && styles.compactStat]}
           accessibilityLabel={`${totalItems} total items`}
         >
           <Ionicons name="folder-open" size={24} color="white" />
@@ -7711,6 +7735,9 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     paddingHorizontal: 16,
   },
+  compactStat: { minWidth: 0, flex: 1 },
+  undoButton: { minHeight: 44, paddingHorizontal: 6, flexDirection: "row", alignItems: "center", gap: 4 },
+  undoLabel: { color: "white", fontWeight: "600" },
   statItem: {
     flexDirection: "row",
     alignItems: "center",

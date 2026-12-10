@@ -604,6 +604,7 @@ type SettingsState = {
   ankiDroidExportEnabled: boolean;
   ankiCardMode: boolean;
   ankiGroupQuestions: boolean;
+  ankiUndoEnabled: boolean;
   ankiAskIncorrectPart: boolean;
   ankiCardModeScope: "both" | "meaning" | "reading";
   ankiHideAnswerCompletely: boolean;
@@ -820,6 +821,7 @@ type SettingsState = {
   setAnkiDroidExportEnabled: (enabled: boolean) => void;
   setAnkiCardMode: (ankiMode: boolean) => void;
   setAnkiGroupQuestions: (group: boolean) => void;
+  setAnkiUndoEnabled: (enabled: boolean) => void;
   setAnkiAskIncorrectPart: (enabled: boolean) => void;
   setAnkiCardModeScope: (scope: "both" | "meaning" | "reading") => void;
   setAnkiHideAnswerCompletely: (hide: boolean) => void;
@@ -1018,6 +1020,7 @@ export const useSettingsStore = create<SettingsState>()(
       ankiDroidExportEnabled: false,
       ankiCardMode: false, // Default to disabled (traditional WaniKani mode)
       ankiGroupQuestions: false, // Default to disabled (show questions separately)
+      ankiUndoEnabled: false,
       ankiAskIncorrectPart: false, // Wrong grades both grouped answers unless the chooser is enabled
       ankiCardModeScope: "both", // Default to Anki behavior for both meaning and reading
       ankiHideAnswerCompletely: false, // Default to false - keep blurred reveal style
@@ -1272,6 +1275,7 @@ export const useSettingsStore = create<SettingsState>()(
       setAnkiDroidExportEnabled: (enabled) => set({ ankiDroidExportEnabled: enabled }),
       setAnkiCardMode: (ankiMode) => set({ ankiCardMode: ankiMode }),
       setAnkiGroupQuestions: (group) => set({ ankiGroupQuestions: group }),
+      setAnkiUndoEnabled: (enabled) => set({ ankiUndoEnabled: enabled }),
       setAnkiAskIncorrectPart: (enabled) => set({ ankiAskIncorrectPart: enabled }),
       setAnkiCardModeScope: (scope) => set({ ankiCardModeScope: scope }),
       setAnkiHideAnswerCompletely: (hide) =>
@@ -1586,6 +1590,7 @@ export const useSettingsStore = create<SettingsState>()(
           reviewPromptTextColor: normalizeReviewPromptTextColor(persisted.reviewPromptTextColor),
           bunproReviewPromptTextColor: normalizeReviewPromptTextColor(persisted.bunproReviewPromptTextColor),
           showLessonVocabularyUnlockCounts: persisted.showLessonVocabularyUnlockCounts === true,
+          ankiUndoEnabled: persisted.ankiUndoEnabled === true,
           ankiAskIncorrectPart: persisted.ankiAskIncorrectPart === true,
           reviewPresetsEnabled: persisted.reviewPresetsEnabled === true,
           reviewPresets: normalizeReviewPresets(persisted.reviewPresets),

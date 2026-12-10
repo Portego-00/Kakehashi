@@ -122,6 +122,7 @@ interface ReviewResultsProps {
   reviewItems: ReviewItem[];
   progress: ReviewProgress;
   submittingResults: boolean;
+  onUndoLastAnswer?: () => void;
   onBackToDashboard: () => void;
   onRedo?: () => void;
   secondaryActionLabel?: string;
@@ -139,6 +140,7 @@ export default function ReviewResultsScreen({
   reviewItems,
   progress,
   submittingResults,
+  onUndoLastAnswer,
   onBackToDashboard,
   onRedo,
   secondaryActionLabel,
@@ -858,6 +860,12 @@ export default function ReviewResultsScreen({
           >
             <Text style={styles.backButtonText}>Back to Dashboard</Text>
           </TouchableOpacity>
+          {onUndoLastAnswer && (
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Undo last answer"
+              style={[styles.iconOnlyActionButton, { borderColor: theme.secondary }]} onPress={onUndoLastAnswer}>
+              <Ionicons name="arrow-undo-outline" size={20} color={theme.secondary} />
+            </TouchableOpacity>
+          )}
           {hasRedoAction ? (
             <TouchableOpacity
               style={[

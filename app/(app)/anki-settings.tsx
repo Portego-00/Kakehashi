@@ -35,6 +35,8 @@ export default function AnkiSettingsScreen() {
     setAnkiCardModeScope,
     ankiGroupQuestions,
     setAnkiGroupQuestions,
+    ankiUndoEnabled,
+    setAnkiUndoEnabled,
     ankiAskIncorrectPart,
     setAnkiAskIncorrectPart,
     ankiHideAnswerCompletely,
@@ -153,6 +155,22 @@ export default function AnkiSettingsScreen() {
               trackColor={{ false: "#767577", true: theme.primary }}
               thumbColor="#f4f3f4"
               disabled={ankiCardModeScope !== "both"}
+            />
+          </View>
+          <View style={[styles.settingRow, { borderBottomColor: theme.border }]}>
+            <Ionicons name="arrow-undo-outline" size={20} color={theme.primary} style={styles.settingIcon} />
+            <View style={styles.settingTextContainer}>
+              <Text style={[styles.settingText, { color: theme.textColor }]}>Undo last answer</Text>
+              <Text style={[styles.settingSubtext, { color: theme.textSecondary }]}>
+                In WaniKani reviews, regrade the last Anki card before answering the next one. Leaving the session saves completed reviews.
+              </Text>
+            </View>
+            <Switch
+              accessibilityLabel="Undo last answer"
+              value={ankiUndoEnabled}
+              onValueChange={setAnkiUndoEnabled}
+              trackColor={{ false: "#767577", true: theme.primary }}
+              thumbColor="#f4f3f4"
             />
           </View>
           {ankiGroupQuestions && ankiCardModeScope === "both" ? (

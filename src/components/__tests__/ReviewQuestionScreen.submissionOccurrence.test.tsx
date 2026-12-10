@@ -2390,6 +2390,23 @@ describe("ReviewQuestionScreen question occurrences", () => {
     expect(mockSettings.ankiCardModeScope).toBe("reading");
   });
 
+  it("offers Undo for the preceding grade and records an opted-in tap before unmount", () => {
+    mockSettings.ankiCardMode = true;
+    const onUndoLastAnswer = jest.fn();
+    const onAnswer = jest.fn();
+    const screen = render(<ReviewQuestionScreen
+      item={radicalItem} questionType="meaning" onAnswer={onAnswer}
+      ankiUndoEnabled onUndoLastAnswer={onUndoLastAnswer}
+    />);
+    fireEvent.press(screen.getByRole("button", { name: "Undo last answer" }));
+    expect(onUndoLastAnswer).toHaveBeenCalledTimes(1);
+    expect(onAnswer).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText("Tap anywhere to see the answer"));
+    fireEvent.press(screen.getByText("Correct"));
+    screen.unmount();
+    expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", true, false, false);
+  });
+
   it("uses standard controls when a session disables global Anki mode", () => {
     mockSettings.ankiCardMode = true;
     mockSettings.ankiGroupQuestions = true;

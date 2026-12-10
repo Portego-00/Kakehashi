@@ -41,3 +41,11 @@ it("updates the buttonless instructions with the left-handed preference", () => 
   act(() => useSettingsStore.getState().setReviewLeftHandedMode(true));
   expect(screen.getByText(/After reveal: tap left for correct, tap right for incorrect/)).toBeTruthy();
 });
+
+it("keeps Undo off by default and persists the opt-in", () => {
+  const screen = render(<AnkiSettingsScreen />);
+  const toggle = screen.getByLabelText("Undo last answer");
+  expect(toggle.props.value ?? toggle.props.on).toBe(false);
+  fireEvent(toggle, "valueChange", true);
+  expect(JSON.parse(permanentStorage.getString("wanikani-settings")!).state.ankiUndoEnabled).toBe(true);
+});

@@ -275,6 +275,17 @@ async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
         CREATE INDEX IF NOT EXISTS idx_pending_progress_binding_account
           ON pending_progress_account_bindings (account_fingerprint);
       `);
+      // Only a device that has enabled Undo has drafts. On a fresh runtime no
+      // review screen can still cancel them. Recover before loading assignments.
+      const hasAnkiDrafts = await db.getFirstAsync(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'held_anki_reviews'",
+      );
+      if (hasAnkiDrafts) {
+        const drafts = await db.getAllAsync<{ id: number }>("SELECT id FROM held_anki_reviews ORDER BY id");
+        for (const { id } of drafts) {
+          await releaseHeldAnkiReview(db, id).catch(logAnkiRecoveryFailure);
+        }
+      }
       return db;
     })();
   }
@@ -1096,6 +1107,62 @@ export async function queueProgress(
   await queueProgressForToken(apiToken, payload);
 }
 
+type HeldAnkiReview = { id: number; token_fingerprint: string; payload: string };
+
+const failedAnkiReleases = new Set<number>();
+
+function logAnkiRecoveryFailure(error: unknown) {
+  console.warn("[Reviews] Will retry saving the held Anki review", error);
+}
+
+// Either the draft is still undoable, or the account-scoped offline queue owns
+// it. Read and remove the specific row in the same transaction as the handoff.
+async function releaseHeldAnkiReview(db: SQLite.SQLiteDatabase, id: number) {
+  let released = false;
+  try {
+    await db.withTransactionAsync(async () => {
+      const row = await db.getFirstAsync<HeldAnkiReview>("SELECT * FROM held_anki_reviews WHERE id = ?", id);
+      if (!row) return;
+      const account = await getRegisteredAccountFingerprint(row.token_fingerprint, db);
+      const scope = account ?? getUnverifiedAccountFingerprint(row.token_fingerprint);
+      await upsertPendingProgress(db, scope, JSON.parse(row.payload));
+      await db.runAsync("DELETE FROM held_anki_reviews WHERE id = ?", id);
+      released = true;
+    });
+    failedAnkiReleases.delete(id);
+    return released;
+  } catch (error) {
+    failedAnkiReleases.add(id);
+    throw error;
+  }
+}
+
+export async function holdAnkiReview(apiToken: string, review: QueueProgressPayload & { progressType: "review" }) {
+  const token = await fingerprintApiToken(apiToken);
+  const db = await getDatabase();
+  const id = await withDatabaseLock(async () => {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS held_anki_reviews (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        token_fingerprint TEXT NOT NULL,
+        payload TEXT NOT NULL
+      )
+    `);
+    const row = await db.runAsync(
+      "INSERT INTO held_anki_reviews (token_fingerprint, payload) VALUES (?, ?)",
+      token, JSON.stringify(review),
+    );
+    return row.lastInsertRowId;
+  });
+  return {
+    cancel: () => withDatabaseLock(async () => {
+      const result = await db.runAsync("DELETE FROM held_anki_reviews WHERE id = ?", id);
+      return result.changes === 1;
+    }),
+    release: () => withDatabaseLock(() => releaseHeldAnkiReview(db, id)),
+  };
+}
+
 /**
  * Attempts delivery for one already-queued entry. Network I/O is serialized
  * separately from database writes so a stalled request cannot prevent later
@@ -1350,6 +1417,14 @@ export async function syncPendingProgress(
   }
 
   let scope = await getPendingProgressScope(apiToken);
+  if (failedAnkiReleases.size) {
+    const db = await getDatabase();
+    await withDatabaseLock(async () => {
+      for (const id of [...failedAnkiReleases]) {
+        await releaseHeldAnkiReview(db, id).catch(logAnkiRecoveryFailure);
+      }
+    });
+  }
   if (!scope.verified) {
     scope = await verifyPendingProgressAccount(apiToken, scope);
   }
