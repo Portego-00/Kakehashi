@@ -5734,15 +5734,33 @@ export default function ReviewQuestionScreen({
     canReplayAnkiAudio &&
     isCurrentQuestionAnkiRevealed &&
     !effectiveAnkiButtonlessMode;
+  const hasCardActions = Boolean(showAnkiSkipChip || onUndoLastAnswer);
   const ankiPreCardOverlayInset =
-    effectiveAnkiCardMode && (shouldShowAnkiReviewItemMetadata || showAnkiSkipChip)
+    effectiveAnkiCardMode && !onUndoLastAnswer && (shouldShowAnkiReviewItemMetadata || showAnkiSkipChip)
       ? ankiPreCardOverlayHeight : 0;
-  const ankiPreCardOverlayJustification =
-    shouldShowAnkiReviewItemMetadata && showAnkiSkipChip
-      ? "space-between"
-      : showAnkiSkipChip
-        ? "flex-end"
-        : "flex-start";
+
+  function renderCardAction(
+    label: string,
+    accessibilityLabel: string,
+    icon: "play-skip-forward" | "arrow-undo-outline",
+    onPress: () => void,
+  ) {
+    const color = theme.isDark ? "#D1D5DB" : "#334155";
+    return (
+      <TouchableOpacity
+        style={[styles.ankiCardAction, theme.isDark ? styles.ankiCardActionDark : styles.ankiCardActionLight]}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        hitSlop={4}
+        activeOpacity={0.85}
+        onPress={onPress}
+      >
+        <Ionicons name={icon} size={16} color={color} />
+        <Text style={[styles.ankiCardActionText, { color }]}>{label}</Text>
+      </TouchableOpacity>
+    );
+  }
+  const undoAction = onUndoLastAnswer && renderCardAction("Undo", "Undo last answer", "arrow-undo-outline", onUndoLastAnswer);
 
   const renderReviewMetadata = (inRow = false) => {
     const showLevelAndSrs =
@@ -5983,21 +6001,9 @@ export default function ReviewQuestionScreen({
           <Ionicons name="arrow-back" size={24} color="white" />
         </TouchableOpacity>
 
-        {onUndoLastAnswer && (
-          <TouchableOpacity
-            style={styles.undoButton}
-            accessibilityRole="button"
-            accessibilityLabel="Undo last answer"
-            onPress={onUndoLastAnswer}
-          >
-            <Ionicons name="arrow-undo-outline" size={18} color="white" />
-            <Text style={styles.undoLabel}>Undo</Text>
-          </TouchableOpacity>
-        )}
-
         {!isLessonFlow && (
           <View
-            style={[styles.statItem, onUndoLastAnswer && styles.compactStat]}
+            style={styles.statItem}
             accessibilityLabel={`${accuracyPercent}% answer accuracy`}
           >
             <Ionicons name="pie-chart" size={24} color="white" />
@@ -6006,7 +6012,7 @@ export default function ReviewQuestionScreen({
         )}
 
         <View
-          style={[styles.statItem, onUndoLastAnswer ? styles.compactStat : { marginHorizontal: 20 }]}
+          style={[styles.statItem, { marginHorizontal: 20 }]}
           accessibilityLabel={`${completedCount} items completed`}
         >
           <Ionicons name="checkmark-done" size={24} color="white" />
@@ -6014,7 +6020,7 @@ export default function ReviewQuestionScreen({
         </View>
 
         <View
-          style={[styles.statItem, onUndoLastAnswer && styles.compactStat]}
+          style={styles.statItem}
           accessibilityLabel={`${totalItems} total items`}
         >
           <Ionicons name="folder-open" size={24} color="white" />
@@ -6466,63 +6472,26 @@ export default function ReviewQuestionScreen({
                 styles.ankiButtonlessNaturalHeight,
             ]}
           >
-            <TouchableOpacity
-              style={[
-                styles.ankiAnswerContainer,
-                useContentSizedAnkiCard && styles.ankiContentSizedCard,
-                effectiveAnkiButtonlessMode && isCurrentQuestionAnkiRevealed && !ankiWrongOptionsVisible &&
-                  styles.ankiButtonlessNaturalHeight,
-              ]}
-              onPress={
-                !isCurrentQuestionAnkiRevealed ? handleAnkiRevealAnswer : undefined
-              }
-              activeOpacity={1}
-              disabled={isCurrentQuestionAnkiRevealed}
-              accessible={!isCurrentQuestionAnkiRevealed}
-              accessibilityRole={isCurrentQuestionAnkiRevealed ? undefined : "button"}
-              accessibilityLabel={isCurrentQuestionAnkiRevealed ? undefined : "Reveal answer"}
-            >
             {((shouldShowSrsProgressionCard && !shouldUseCompactSrsProgressionCard) ||
-              showAnkiSkipChip ||
+              hasCardActions ||
               shouldShowAnkiReviewItemMetadata) && (
               <View
                 pointerEvents="box-none"
                 onLayout={(event) => {
-                  const nextHeight = Math.ceil(event.nativeEvent.layout.height) + styles.ankiPreCardOverlayRow.marginBottom;
+                  const nextHeight = Math.ceil(event.nativeEvent.layout.height) + styles.ankiPreCardRow.marginBottom;
                   setAnkiPreCardOverlayHeight((current) => current === nextHeight ? current : nextHeight);
                 }}
                 style={[
-                  styles.ankiPreCardOverlayRow,
-                  { justifyContent: ankiPreCardOverlayJustification },
+                  styles.ankiPreCardRow,
+                  !onUndoLastAnswer && styles.ankiPreCardOverlayRow,
                 ]}
               >
                 {shouldShowAnkiReviewItemMetadata && renderReviewMetadata(true)}
-                {showAnkiSkipChip && (
-                  <TouchableOpacity
-                    style={[
-                      styles.ankiPreRevealSkipChip,
-                      theme.isDark
-                        ? styles.ankiPreRevealSkipChipDark
-                        : styles.ankiPreRevealSkipChipLight,
-                    ]}
-                    onPress={handleAnkiSkipButton}
-                    activeOpacity={0.85}
-                    accessibilityLabel="Skip this card"
-                  >
-                    <Ionicons
-                      name="play-skip-forward"
-                      size={16}
-                      color={theme.isDark ? "#D1D5DB" : "#334155"}
-                    />
-                    <Text
-                      style={[
-                        styles.ankiPreRevealSkipChipText,
-                        { color: theme.isDark ? "#D1D5DB" : "#334155" },
-                      ]}
-                    >
-                      Skip
-                    </Text>
-                  </TouchableOpacity>
+                {hasCardActions && (
+                  <View style={styles.ankiCardActions}>
+                    {showAnkiSkipChip && renderCardAction("Skip", "Skip this card", "play-skip-forward", handleAnkiSkipButton)}
+                    {undoAction}
+                  </View>
                 )}
                 {shouldShowSrsProgressionCard &&
                   !shouldUseCompactSrsProgressionCard &&
@@ -6530,6 +6499,7 @@ export default function ReviewQuestionScreen({
                   <Animated.View
                     style={[
                       styles.ankiSrsProgressionOverlay,
+                      onUndoLastAnswer && styles.srsAboveCardActions,
                       shouldOffsetSrsCardToSide
                         ? styles.ankiSrsProgressionOverlaySide
                         : styles.ankiSrsProgressionOverlayCentered,
@@ -6581,6 +6551,22 @@ export default function ReviewQuestionScreen({
               </View>
             )}
 
+            <TouchableOpacity
+              style={[
+                styles.ankiAnswerContainer,
+                useContentSizedAnkiCard && styles.ankiContentSizedCard,
+                effectiveAnkiButtonlessMode && isCurrentQuestionAnkiRevealed && !ankiWrongOptionsVisible &&
+                  styles.ankiButtonlessNaturalHeight,
+              ]}
+              onPress={
+                !isCurrentQuestionAnkiRevealed ? handleAnkiRevealAnswer : undefined
+              }
+              activeOpacity={1}
+              disabled={isCurrentQuestionAnkiRevealed}
+              accessible={!isCurrentQuestionAnkiRevealed}
+              accessibilityRole={isCurrentQuestionAnkiRevealed ? undefined : "button"}
+              accessibilityLabel={isCurrentQuestionAnkiRevealed ? undefined : "Reveal answer"}
+            >
             <View
               style={[
                 styles.banner,
@@ -7037,6 +7023,7 @@ export default function ReviewQuestionScreen({
               ],
             ]}
           >
+            {undoAction && <View style={styles.typedUndoRow}>{undoAction}</View>}
             {/* SRS Progression Card - above input field */}
             {shouldShowSrsProgressionCard &&
               !shouldUseCompactSrsProgressionCard &&
@@ -7735,9 +7722,6 @@ const styles = StyleSheet.create({
     paddingBottom: 10,
     paddingHorizontal: 16,
   },
-  compactStat: { minWidth: 0, flex: 1 },
-  undoButton: { minHeight: 44, paddingHorizontal: 6, flexDirection: "row", alignItems: "center", gap: 4 },
-  undoLabel: { color: "white", fontWeight: "600" },
   statItem: {
     flexDirection: "row",
     alignItems: "center",
@@ -8531,19 +8515,33 @@ const styles = StyleSheet.create({
       },
     }),
   },
+  ankiPreCardRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    marginBottom: 10,
+  },
   ankiPreCardOverlayRow: {
     position: "absolute",
     bottom: "100%",
     left: 0,
     right: 0,
-    backgroundColor: "transparent",
-    flexDirection: "row",
-    alignItems: "flex-end",
-    marginBottom: 10,
   },
-  ankiPreRevealSkipChip: {
+  ankiCardActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginLeft: "auto",
+    marginRight: 14,
+  },
+  typedUndoRow: {
     alignSelf: "flex-end",
     marginRight: 14,
+    marginBottom: 10,
+  },
+  srsAboveCardActions: {
+    bottom: "100%",
+  },
+  ankiCardAction: {
     zIndex: 10,
     flexDirection: "row",
     alignItems: "center",
@@ -8564,15 +8562,15 @@ const styles = StyleSheet.create({
       },
     }),
   },
-  ankiPreRevealSkipChipLight: {
+  ankiCardActionLight: {
     backgroundColor: "rgba(248, 250, 252, 0.95)",
     borderColor: "rgba(71, 85, 105, 0.2)",
   },
-  ankiPreRevealSkipChipDark: {
+  ankiCardActionDark: {
     backgroundColor: "rgba(15, 23, 42, 0.94)",
     borderColor: "rgba(148, 163, 184, 0.4)",
   },
-  ankiPreRevealSkipChipText: {
+  ankiCardActionText: {
     fontSize: 12,
     fontWeight: "700",
   },

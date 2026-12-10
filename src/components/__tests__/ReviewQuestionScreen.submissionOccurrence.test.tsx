@@ -2407,6 +2407,19 @@ describe("ReviewQuestionScreen question occurrences", () => {
     expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", true, false, false);
   });
 
+  it("keeps the previous Anki grade undoable above the input on a typed question", () => {
+    mockSettings.ankiCardMode = true;
+    const undo = jest.fn();
+    const screen = render(<ReviewQuestionScreen
+      item={radicalItem} questionType="meaning" onAnswer={jest.fn()}
+      ankiSettingsOverride={{ enabled: true, scope: "reading", groupQuestions: false }}
+      ankiUndoEnabled onUndoLastAnswer={undo}
+    />);
+    expect(screen.getByTestId("answer-input")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Undo last answer" }));
+    expect(undo).toHaveBeenCalledTimes(1);
+  });
+
   it("uses standard controls when a session disables global Anki mode", () => {
     mockSettings.ankiCardMode = true;
     mockSettings.ankiGroupQuestions = true;

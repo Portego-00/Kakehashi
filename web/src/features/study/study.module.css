@@ -970,6 +970,8 @@
   .quizTopbar { grid-template-columns: auto minmax(0, 1fr); }
   .quizTopbarActions { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
   .quizTopbar .quizTopbarActions > :is(button, a) { min-height: 2.5rem; }
+  /* Anchor the badge below the actual toolbar when its controls wrap. */
+  .previousSubjectLink[data-undo-available] { grid-area: 2 / 1; inset-block-start: var(--space-sm); }
 }
 
 /* Optional compact reviews keep details in the document flow below the answer. */
