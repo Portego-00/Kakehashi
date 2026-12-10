@@ -1,9 +1,14 @@
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import React from 'react';
 import { getStudyMaterials } from '../../src/utils/api';
 import { useDashboardData } from '../../src/hooks/useDashboardData';
-import { useAuthStore } from '../../src/utils/store';
+import type ReviewQuestionScreen from '../../src/components/ReviewQuestionScreen';
+import type RecentLessonsResultsScreen from '../../src/components/RecentLessonsResultsScreen';
+import { useAuthStore, useSettingsStore } from '../../src/utils/store';
 import RecentLessonsReview from '../(app)/recent-lessons-review';
+
+let mockReviewProps: React.ComponentProps<typeof ReviewQuestionScreen>;
+let mockResultsProps: React.ComponentProps<typeof RecentLessonsResultsScreen>;
 
 // Mock dependencies
 jest.mock('expo-router', () => ({
@@ -51,29 +56,9 @@ jest.mock('../../src/components/ReviewQuestionScreen', () => {
   const React = jest.requireActual('react');
   const { Text, TextInput, TouchableOpacity, View } = jest.requireActual('react-native');
 
-  return function MockReviewQuestionScreen({
-    item,
-    questionType,
-    isWrapUpAvailable,
-    isWrapUpMode,
-    remainingSubjectsCount,
-    onWrapUp,
-  }: {
-    item: {
-      subject: {
-        object: string;
-        data: {
-          characters?: string | null;
-          meanings: { meaning: string; primary?: boolean }[];
-        };
-      };
-    };
-    questionType: 'meaning' | 'reading';
-    isWrapUpAvailable?: boolean;
-    isWrapUpMode?: boolean;
-    remainingSubjectsCount?: number;
-    onWrapUp?: () => void;
-  }) {
+  return function MockReviewQuestionScreen(props: typeof mockReviewProps) {
+    mockReviewProps = props;
+    const { item, questionType, isWrapUpAvailable, isWrapUpMode, remainingSubjectsCount, onWrapUp } = props;
     const [answer, setAnswer] = React.useState('');
     const [feedback, setFeedback] = React.useState(null);
     const correctAnswer =
@@ -128,7 +113,8 @@ jest.mock('../../src/components/RecentLessonsResultsScreen', () => {
   const React = jest.requireActual('react');
   const { Text } = jest.requireActual('react-native');
 
-  return function MockRecentLessonsResultsScreen() {
+  return function MockRecentLessonsResultsScreen(props: typeof mockResultsProps) {
+    mockResultsProps = props;
     return <Text>Recent lessons results</Text>;
   };
 });
@@ -394,4 +380,29 @@ describe('RecentLessonsReview Screen', () => {
       expect(getByText('Wrap Up (12 left)')).toBeTruthy();
     });
   });
+  it('restores a grouped final recent-lesson card and its first-attempt statistics', async () => {
+    (useSettingsStore as unknown as jest.Mock).mockReturnValue({
+      ankiCardMode: true, ankiUndoEnabled: true, ankiGroupQuestions: true, ankiCardModeScope: 'both',
+    });
+    const screen = render(<RecentLessonsReview />);
+    await screen.findByText('漢');
+    const grade = () => {
+      const card = mockReviewProps;
+      act(() => {
+        card.onAnswer(card.item, 'meaning', true, false, true);
+        card.onAnswer(card.item, 'reading', true, false, true);
+      });
+    };
+    grade();
+    await screen.findByText('Recent lessons results');
+    expect(mockResultsProps.onUndoLastAnswer).toBeDefined();
+    await act(async () => mockResultsProps.onUndoLastAnswer?.());
+    expect(mockReviewProps.currentItem).toBe(0);
+    expect(mockReviewProps.completedCount).toBe(0);
+    expect(mockReviewProps.onUndoLastAnswer).toBeUndefined();
+    grade();
+    await screen.findByText('Recent lessons results');
+    expect(mockResultsProps.answerStats).toMatchObject({ answered: 2, correct: 2, meaningAttempts: 1, readingAttempts: 1 });
+  });
+
 });

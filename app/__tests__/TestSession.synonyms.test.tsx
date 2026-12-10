@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 
+import type ReviewResultsScreen from "../../src/components/ReviewResultsScreen";
 import type ReviewQuestionScreen from "../../src/components/ReviewQuestionScreen";
 import {
   AnswerCheckerResult,
@@ -10,6 +11,8 @@ import {
 import TestSessionRoute from "../(app)/test-session";
 
 let mockQuestionProps: React.ComponentProps<typeof ReviewQuestionScreen> | null = null;
+let mockResultsProps: React.ComponentProps<typeof ReviewResultsScreen>;
+let mockAnkiUndo = false;
 let mockAcceptUserSynonymsAsAnswers = true;
 const initialParams: Record<string, string> = {
   includeVocabulary: "true",
@@ -24,6 +27,7 @@ const mockSubject = {
   object: "vocabulary",
   data: {
     characters: "学校",
+    pronunciation_audios: [{ url: "https://example.test/school.mp3", content_type: "audio/mpeg", metadata: { pronunciation: "がっこう" } }],
     level: 1,
     meanings: [{ meaning: "school", primary: true, accepted_answer: true }],
     readings: [{ reading: "がっこう", primary: true, accepted_answer: true }],
@@ -56,7 +60,8 @@ jest.mock("../../src/hooks/useActivityTracking", () => ({
 jest.mock("../../src/utils/store", () => ({
   useAuthStore: () => ({ apiToken: "test-token", userData: { id: "user-1", level: 1 } }),
   useSettingsStore: () => ({
-    ankiCardMode: false,
+    ankiCardMode: mockAnkiUndo,
+    ankiUndoEnabled: mockAnkiUndo,
     ankiGroupQuestions: false,
     ankiCardModeScope: "both",
     backToBackQuestions: true,
@@ -91,7 +96,10 @@ jest.mock("../../src/components/ExtraStudyModeAccess", () => ({
   default: ({ children }: { children: React.ReactNode }) => children,
 }));
 jest.mock("../../src/components/audio-vocab-prompt", () => () => null);
-jest.mock("../../src/components/ReviewResultsScreen", () => () => null);
+jest.mock("../../src/components/ReviewResultsScreen", () => (props: typeof mockResultsProps) => {
+  mockResultsProps = props;
+  return null;
+});
 jest.mock("../../src/components/ReviewQuestionScreen", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
@@ -120,11 +128,32 @@ describe("Random test user synonyms", () => {
     jest.mocked(AsyncStorage.getItem).mockResolvedValue(null);
     mockParams = { ...initialParams };
     mockQuestionProps = null;
+    mockAnkiUndo = false;
     mockAcceptUserSynonymsAsAnswers = true;
     mockGetAssignments.mockResolvedValue({
       data: [{ id: 301, data: { subject_id: mockSubject.id, srs_stage: 1 } }],
     });
     mockGetStudyMaterials.mockResolvedValue({ data: [mockStudyMaterial] });
+  });
+
+  it.each(["random-test", "audio-vocab", "hiragana-vocab-meaning"])("undoes and regrades the final %s card", async mode => {
+    mockAnkiUndo = true;
+    mockParams.mode = mode;
+    const screen = render(<TestSessionRoute />);
+    await screen.findByText("Meaning question");
+    const grade = (correct: boolean) => {
+      const card = mockQuestionProps!;
+      act(() => card.onAnswer(card.item, card.questionType, correct, !correct));
+    };
+    grade(false);
+    expect(mockResultsProps.progress.correctAnswersCount).toBe(0);
+    await act(async () => mockResultsProps.onUndoLastAnswer?.());
+    await screen.findByText("Meaning question");
+    expect(mockQuestionProps?.currentItem).toBe(0);
+    expect(mockQuestionProps?.onUndoLastAnswer).toBeUndefined();
+    grade(true);
+    expect(mockResultsProps.progress).toMatchObject({ answeredCount: 1, correctAnswersCount: 1 });
+    expect(mockResultsProps.reviewItems[0].meaningIncorrect).toBe(0);
   });
 
   it("accepts a saved user synonym when synonym answers are enabled", async () => {

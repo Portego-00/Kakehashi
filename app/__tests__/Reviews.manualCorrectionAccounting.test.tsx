@@ -1,7 +1,7 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
 import React from "react";
-import { Alert } from "react-native";
+import { Alert, AppState } from "react-native";
 
 import type ReviewQuestionScreen from "../../src/components/ReviewQuestionScreen";
 import type ReviewResultsScreen from "../../src/components/ReviewResultsScreen";
@@ -29,6 +29,13 @@ let mockHonorReviewExclusions = false;
 let mockReviewOrder = "lowestLevelFirst";
 let mockAnkiCardMode = false;
 let mockAnkiGroupQuestions = false;
+let mockAnkiUndoEnabled = false;
+let mockAnkiScope = "both";
+const mockCancelGrade = jest.fn(async () => true);
+const mockReleaseGrade = jest.fn(async () => true);
+const mockHoldAnkiReview = jest.fn(async (_payload: unknown) => ({
+  cancel: mockCancelGrade, release: mockReleaseGrade,
+}));
 let mockReviewBatchSizeEnabled = false;
 let mockReviewBatchSize = 5;
 let mockReviewPresetId: string | undefined;
@@ -112,7 +119,8 @@ jest.mock("../../src/utils/store", () => ({
   useSettingsStore: Object.assign(() => ({
     ankiCardMode: mockAnkiCardMode,
     ankiGroupQuestions: mockAnkiGroupQuestions,
-    ankiCardModeScope: "both",
+    ankiCardModeScope: mockAnkiScope,
+    ankiUndoEnabled: mockAnkiUndoEnabled,
     reviewOrder: mockReviewOrder,
     reviewTypeOrderEnabled: false,
     prioritizeCriticalItems: false,
@@ -166,6 +174,7 @@ jest.mock("../../src/services/offlineStudyProgressService", () => ({
     mockQueueProgress(...args),
   getPendingProgressAssignmentIds: () => mockGetPendingProgressAssignmentIds(),
   getPendingProgressCounts: jest.fn(async () => ({ lesson: 0, review: 0 })),
+  holdAnkiReview: (_token: string, payload: unknown) => mockHoldAnkiReview(payload),
   queueProgress: (_token: string, payload: unknown) =>
     mockPersistProgress(payload),
   queueProgressAndAttemptSend: (...args: unknown[]) =>
@@ -194,9 +203,10 @@ jest.mock("../../src/components/ReviewResultsScreen", () => {
     jest.requireActual<typeof import("react-native")>("react-native");
   return {
     __esModule: true,
-    default: ({ submittingResults, onRedo }: React.ComponentProps<typeof ReviewResultsScreen>) => (
+    default: ({ submittingResults, onRedo, onUndoLastAnswer }: React.ComponentProps<typeof ReviewResultsScreen>) => (
       <View>
         <Text>{submittingResults ? "Submitting" : "Results"}</Text>
+        {onUndoLastAnswer && <Text onPress={onUndoLastAnswer}>Undo last answer</Text>}
         {!submittingResults ? <TouchableOpacity onPress={onRedo} accessibilityLabel="Redo"><Text>Redo</Text></TouchableOpacity> : null}
       </View>
     ),
@@ -273,6 +283,11 @@ describe("review parent manual-correction accounting", () => {
     mockReviewOrder = "lowestLevelFirst";
     mockAnkiCardMode = false;
     mockAnkiGroupQuestions = false;
+    mockAnkiUndoEnabled = false;
+    mockAnkiScope = "both";
+    mockHoldAnkiReview.mockClear();
+    mockReleaseGrade.mockClear();
+    mockCancelGrade.mockClear();
     mockReviewBatchSizeEnabled = false;
     mockReviewBatchSize = 5;
     mockReviewPresetId = undefined;
@@ -322,6 +337,152 @@ describe("review parent manual-correction accounting", () => {
           },
         },
       },
+    });
+  });
+
+  describe("opt-in Anki undo", () => {
+    beforeEach(() => {
+      mockAnkiUndoEnabled = true;
+      mockAnkiCardMode = true;
+    });
+
+    const undo = async () => {
+      expect(currentQuestion().onUndoLastAnswer).toBeDefined();
+      await act(async () => { await currentQuestion().onUndoLastAnswer!(); });
+    };
+
+    const grouped = async (meaning: boolean, reading: boolean) => {
+      const q = currentQuestion();
+      await act(async () => {
+        q.onAnswer(q.item, "meaning", meaning, !meaning, true);
+        q.onAnswer(q.item, "reading", reading, !reading, true);
+      });
+    };
+
+    it("restores a wrong answer and its retry queue without retaining a penalty", async () => {
+      const screen = render(<ReviewScreen />);
+      await screen.findByTestId("accounting-question");
+      expect(currentQuestion().onUndoLastAnswer).toBeUndefined();
+      await answerCurrent(false);
+      await undo();
+      expect(currentQuestion()).toMatchObject({ questionType: "meaning", currentItem: 0, correctAnswersCount: 0 });
+      expect(currentQuestion().onUndoLastAnswer).toBeUndefined();
+      await answerCurrent(true);
+      await answerCurrent(true);
+      await screen.findByText("Results");
+      expect(mockHoldAnkiReview).toHaveBeenCalledWith(expect.objectContaining({ meaningIncorrectCount: 0 }));
+      expect(mockQueueProgress).not.toHaveBeenCalled();
+      await act(async () => { fireEvent.press(screen.getByText("Undo last answer")); });
+      expect(mockCancelGrade).toHaveBeenCalledTimes(1);
+      expect(currentQuestion()).toMatchObject({ questionType: "reading", completedCount: 0, currentItem: 1 });
+      screen.unmount();
+      expect(mockReleaseGrade).not.toHaveBeenCalled();
+    });
+
+    it("undoes both parts of a grouped grade together and releases only the preceding card", async () => {
+      mockAnkiGroupQuestions = true;
+      addCachedReviews(2);
+      const screen = render(<ReviewScreen />);
+      await screen.findByTestId("accounting-question");
+      const first = currentQuestion().item.id;
+      await grouped(false, true);
+      await undo();
+      expect(currentQuestion().item.id).toBe(first);
+      expect(currentQuestion().currentItem).toBe(0);
+      await grouped(true, true);
+      expect(currentQuestion().item.id).not.toBe(first);
+      expect(mockQueueProgress).not.toHaveBeenCalled();
+      await grouped(true, true);
+      await screen.findByText("Results");
+      expect(mockHoldAnkiReview).toHaveBeenCalledTimes(2);
+      expect(mockReleaseGrade).toHaveBeenCalledTimes(1);
+      expect(mockQueueProgress).toHaveBeenCalledTimes(1);
+      expect(mockQueueProgress.mock.calls[0][1]).toBe(first);
+      screen.unmount();
+      await waitFor(() => expect(mockQueueProgress).toHaveBeenCalledTimes(2));
+    });
+
+    it("keeps Undo on a cancelled exit and commits the grade when exit is confirmed", async () => {
+      mockAnkiGroupQuestions = true;
+      addCachedReviews(2);
+      const screen = render(<ReviewScreen />);
+      await screen.findByTestId("accounting-question");
+      await grouped(true, true);
+      const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+      try {
+        act(() => currentQuestion().onExit?.());
+        const buttons = alert.mock.calls[0][2]!;
+        expect(buttons.find(button => button.text === "Cancel")?.style).toBe("cancel");
+        expect(currentQuestion().onUndoLastAnswer).toBeDefined();
+        expect(mockQueueProgress).not.toHaveBeenCalled();
+        await act(async () => { buttons.find(button => button.text === "Exit")!.onPress!(); });
+        expect(mockQueueProgress).toHaveBeenCalledTimes(1);
+        expect(currentQuestion().onUndoLastAnswer).toBeUndefined();
+      } finally { alert.mockRestore(); screen.unmount(); }
+    });
+
+    it("keeps live queue additions when undoing an Anki grade", async () => {
+      let finishRefresh!: (value: { data: typeof mockDashboard.assignments }) => void;
+      mockGetLiveAvailableReviews.mockImplementation(() => new Promise(resolve => { finishRefresh = resolve; }));
+      const screen = render(<ReviewScreen />);
+      await screen.findByTestId("accounting-question");
+      await answerCurrent(true);
+      await act(async () => { finishRefresh({ data: [
+        mockDashboard.assignments[0], { ...mockDashboard.assignments[0], id: 11 },
+      ] }); });
+      await undo();
+      expect(currentQuestion()).toMatchObject({ questionType: "meaning", totalItems: 2, currentItem: 0 });
+      await answerCurrent(true);
+      await answerCurrent(true);
+      expect(currentQuestion().item.id).toBe(11);
+      screen.unmount();
+    });
+
+    it("delivers a completed card when the screen closes during its local write", async () => {
+      let finishWrite!: (value: Awaited<ReturnType<typeof mockHoldAnkiReview>>) => void;
+      mockHoldAnkiReview.mockImplementationOnce(() => new Promise(resolve => { finishWrite = resolve; }));
+      mockAnkiGroupQuestions = true;
+      const screen = render(<ReviewScreen />);
+      await screen.findByTestId("accounting-question");
+      await grouped(true, true);
+      expect(mockHoldAnkiReview).toHaveBeenCalledTimes(1);
+      screen.unmount();
+      await act(async () => { finishWrite({ cancel: mockCancelGrade, release: mockReleaseGrade }); });
+      expect(mockReleaseGrade).toHaveBeenCalledTimes(1);
+      expect(mockQueueProgress).toHaveBeenCalledTimes(1);
+    });
+
+    it("closes undo on background and does not send the grade twice on exit", async () => {
+      mockAnkiGroupQuestions = true;
+      addCachedReviews(2);
+      const listener = jest.mocked(AppState.addEventListener);
+      listener.mockClear();
+      const screen = render(<ReviewScreen />);
+      await screen.findByTestId("accounting-question");
+      await grouped(true, true);
+      await act(async () => {
+        for (const [event, fn] of listener.mock.calls) if (event === "change") fn("background");
+      });
+      expect(currentQuestion().onUndoLastAnswer).toBeUndefined();
+      expect(mockQueueProgress).toHaveBeenCalledTimes(1);
+      screen.unmount();
+      expect(mockReleaseGrade).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(["disabled", "typing", "meanings only"])("keeps normal submission for %s", async mode => {
+      if (mode === "disabled") mockAnkiUndoEnabled = false;
+      if (mode === "typing") mockAnkiCardMode = false;
+      if (mode === "meanings only") mockAnkiScope = "meaning";
+      const screen = render(<ReviewScreen />);
+      await screen.findByTestId("accounting-question");
+      await answerCurrent(true);
+      expect(Boolean(currentQuestion().onUndoLastAnswer)).toBe(mode === "meanings only");
+      await answerCurrent(true);
+      await screen.findByText("Results");
+      expect(screen.queryByText("Undo last answer")).toBeNull();
+      expect(mockHoldAnkiReview).not.toHaveBeenCalled();
+      expect(mockPersistProgress).toHaveBeenCalledTimes(1);
+      screen.unmount();
     });
   });
 

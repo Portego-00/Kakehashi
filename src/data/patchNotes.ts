@@ -56,6 +56,42 @@ export const getCurrentPatchNotesVersion = (): string => {
 // Patch notes data - add new entries at the TOP of this array
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "1.6.2",
+    date: "2026-12-08",
+    changes: [
+      {
+        type: "feature",
+        title: "Vocabulary Review Exclusions",
+        description:
+          "Skip vocabulary you excluded in Tsurukame or Takashika. You can turn this off in Review Settings.",
+      },
+      {
+        type: "feature",
+        title: "Settings Import and Export",
+        description:
+          "Use Settings Transfer to back up your preferences or move them to another mobile device.",
+      },
+      {
+        type: "improvement",
+        title: "Jitai Fonts for Context Sentences",
+        description:
+          "Turn on Match context sentence font in Review Settings to use the same Jitai font for a vocabulary word and its Japanese example sentences.",
+      },
+      {
+        type: "fix",
+        title: "Paused Review Controls",
+        description:
+          "Floating review buttons no longer cover the next-card button when subject details are open after an answer.",
+      },
+      {
+        type: "fix",
+        title: "Custom Lesson Quizzes",
+        description:
+          "Mobile quizzes now retry missed or skipped prompts and finish correctly across multiple lesson batches.",
+      },
+    ],
+  },
+  {
     version: "1.6.1",
     date: "2026-11-10",
     changes: [

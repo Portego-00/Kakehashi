@@ -95,6 +95,7 @@ interface RecentLessonsResultsProps {
   answerStats: AnswerStats;
   incorrectAnswers: Record<number, { meaning: number; reading: number }>;
   answeredParts: Record<number, { meaning: boolean; reading: boolean }>;
+  onUndoLastAnswer?: () => void;
   onRestart: () => void;
   onBackToDashboard: () => void;
 }
@@ -111,6 +112,7 @@ export default function RecentLessonsResultsScreen({
   answerStats,
   incorrectAnswers,
   answeredParts,
+  onUndoLastAnswer,
   onRestart,
   onBackToDashboard,
 }: RecentLessonsResultsProps) {
@@ -610,6 +612,10 @@ export default function RecentLessonsResultsScreen({
         ]}
       >
         <View style={styles.actionButtons}>
+          {onUndoLastAnswer && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Undo last answer"
+            style={[styles.actionButton, { backgroundColor: theme.secondary }]} onPress={onUndoLastAnswer}>
+            <Text style={styles.actionButtonText}>Undo</Text>
+          </TouchableOpacity>}
           <TouchableOpacity
             style={[styles.actionButton, { backgroundColor: "#2196f3" }]}
             onPress={onRestart}

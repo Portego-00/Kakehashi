@@ -48,6 +48,7 @@ import { getPendingProgressAssignmentIds } from "../services/offlineStudyProgres
 import { apiDebugger } from "../utils/apiDebugger";
 import { getSubjectById, prefetchSubjectsByLevel } from "../utils/cache";
 import { getDashboardCache, saveDashboardCache } from "../utils/dashboardCache";
+import { getKnownKanjiBySubjectId } from "../utils/kanjiUtils";
 import {
   calculateLevelTimeRemaining,
   formatTimeInterval,
@@ -113,6 +114,8 @@ type DashboardDataType = {
   pendingReviewSyncCount: number;
   recentLessonCount: number;
   learnedKanjiCount: number;
+  // Kept in the dashboard cache independently of the larger subject catalog.
+  knownKanjiBySubjectId?: Record<number, string>;
   levelTimeRemaining: {
     timeText: string;
     isEstimate: boolean;
@@ -919,6 +922,13 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
           (assignment) => assignment.data.subject_type === "kanji" &&
             assignment.data.srs_stage >= 5
         ).length;
+        const previousDashboard = dashboardDataRef.current;
+        const knownKanjiBySubjectId = getKnownKanjiBySubjectId(
+          assignments.data,
+          allSubjects,
+          previousDashboard.knownKanjiBySubjectId ??
+            getKnownKanjiBySubjectId(assignments.data, previousDashboard.subjects)
+        );
 
         // Store learned kanji count for SWR pattern in header
         setLearnedKanjiCount(learnedKanjiCount);
@@ -1172,6 +1182,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
           subjects: allSubjects,
           assignments: assignments.data,
           learnedKanjiCount,
+          knownKanjiBySubjectId,
           pendingLessonSyncCount:
             latestPendingProgressAssignmentIdsForFinalSnapshot.lesson.size,
           pendingReviewSyncCount:
@@ -1207,6 +1218,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
             latestPendingProgressAssignmentIdsForFinalSnapshot.review.size,
           recentLessonCount,
           learnedKanjiCount,
+          knownKanjiBySubjectId,
           levelTimeRemaining: levelTimeRemainingData,
           subjects: allSubjects,
           assignments: assignments.data,

@@ -3,6 +3,7 @@
 import { getLessonSrsThresholdStatus } from "../../../../src/utils/lessonSrsThreshold";
 import { lessonsStartedToday, remainingDailyLessons } from "@/features/core-study/session-planning";
 
+import { useReviewSync } from "@/features/core-study/use-review-sync";
 import { StudyPacePlanner } from "@/features/level-goals/StudyPacePlanner";
 import { LevelGoalHomeWidget } from "@/features/level-goals/LevelGoalPanel";
 
@@ -91,6 +92,12 @@ export function Dashboard() {
   const userId = waniKaniUserId(liveUser ?? user);
   const currentVacationStartedAt = vacationStartedAt(liveUser);
   const isOnVacation = Boolean(currentVacationStartedAt);
+  // Leaving the quiz hands the last undoable grade to the outbox. Resume that
+  // delivery here even if the user never starts another review.
+  useReviewSync(username, Boolean(!isDemo && !isOnVacation && assignments.isSuccess && user), () => {
+    void assignments.refetch();
+    if (needsDailyStudy) void availableReviewCount.refetch();
+  }, "deferred-anki");
   const currentLevel = liveUser?.data.level || user?.data.level || 1;
   const currentSubjects = useQuery(subjectsQuery(`levels=${currentLevel}`));
   const allSubjects = useQuery({ ...subjectsQuery(), enabled: needsSubjectCatalog });

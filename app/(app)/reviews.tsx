@@ -19,11 +19,13 @@ import ReviewResultsScreen from "../../src/components/ReviewResultsScreen";
 import { useSession } from "../../src/contexts/AuthContext";
 import { useDashboardData } from "../../src/hooks/useDashboardData";
 import useBluetoothAudioKeepAlive from "../../src/hooks/useBluetoothAudioKeepAlive";
+import { useAnkiReviewUndo } from "../../src/hooks/useAnkiReviewUndo";
 import { useActivityTracking } from "../../src/hooks/useActivityTracking";
 import {
   attemptPendingProgressSend,
   getPendingProgressAssignmentIds,
   getPendingProgressCounts,
+  holdAnkiReview,
   queueProgress,
   syncPendingProgress,
 } from "../../src/services/offlineStudyProgressService";
@@ -147,6 +149,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
   const skippedItemIdsRef = useRef<number[]>([]);
   const wrapUpDeferredQuestionsRef = useRef<ReviewQueueQuestion[]>([]);
   const {
+    ankiUndoEnabled,
     ankiCardMode,
     ankiGroupQuestions,
     ankiCardModeScope,
@@ -254,6 +257,13 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     WRAP_UP_TARGET_SUBJECTS,
     DEFAULT_MAX_QUESTION_GAP,
   );
+
+  const orderingKey = JSON.stringify({ reviewOrder, reviewTypeOrderEnabled, reviewTypeOrder, prioritizeCriticalItems, backToBackQuestions, reviewQuestionOrderEnabled, preferredQuestionType, effectiveAnkiGrouping });
+  const undoEnabled = Boolean(ankiUndoEnabled && ankiCardMode && !mixed && apiToken);
+  const ankiUndo = useAnkiReviewUndo(undoEnabled, isFocused, orderingKey + ankiCardModeScope, apiToken);
+  const closeAnkiUndo = ankiUndo.close;
+  // Remount the restored card so its reveal, previous answer and input guards reset.
+  const [undoRevision, setUndoRevision] = useState(0);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -1571,6 +1581,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
 
   // Wrap up mode: toggle between the trimmed wrap-up queue and the full pool.
   const handleWrapUp = useCallback(() => {
+    closeAnkiUndo();
     if (isWrapUpMode) {
       const remainingInActive = currentQuestion
         ? activeQueue.slice(1)
@@ -1703,6 +1714,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     reviewItems,
     currentQuestion,
     WRAP_UP_TARGET_SUBJECTS,
+    closeAnkiUndo,
   ]);
 
   // Move to the next question
@@ -1971,7 +1983,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     void loadReviewsRef.current();
   }, [apiToken, isAuthLoading]);
 
-  const orderingKey = JSON.stringify({ reviewOrder, reviewTypeOrderEnabled, reviewTypeOrder, prioritizeCriticalItems, backToBackQuestions, reviewQuestionOrderEnabled, preferredQuestionType, effectiveAnkiGrouping });
+
   const appliedOrderingKey = useRef(orderingKey);
   useEffect(() => {
     if (isLoading || appliedOrderingKey.current === orderingKey) return;
@@ -2258,6 +2270,54 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     }
   };
 
+  const beginAnkiGrade = (itemId: number) => {
+    const original = reviewItemsRef.current.find(review => review.id === itemId);
+    const question = currentQuestionRef.current;
+    if (!original || !question || question.itemId !== itemId) return null;
+    const active = activeQueueRef.current;
+    const master = masterQueueRef.current;
+    const skipped = skippedItemIdsRef.current;
+    const generation = loadGenerationRef.current;
+    return ankiUndo.begin(() => {
+      if (!isMountedRef.current || generation !== loadGenerationRef.current) return;
+      const latest = reviewItemsRef.current.find(review => review.id === itemId);
+      if (!latest) return;
+      const items = reviewItemsRef.current.map(review => review.id === itemId
+        ? { ...original, subject: latest.subject, availableAt: latest.availableAt, srsStage: latest.srsStage }
+        : review);
+      reviewItemsRef.current = items;
+      setReviewItems(items);
+
+      // Live reconciliation may have added or removed unrelated work while
+      // this grade was undoable. Restore its queue position and keep those edits.
+      const currentQueue = [...activeQueueRef.current, ...masterQueueRef.current];
+      const key = (q: ReviewQueueQuestion) => `${q.itemId}:${q.type}`;
+      const liveKeys = new Set(currentQueue.map(key));
+      const wasPending = (q: ReviewQueueQuestion) => q.itemId === itemId || liveKeys.has(key(q));
+      const restoredActive = active.filter(wasPending);
+      const restoredMaster = master.filter(wasPending);
+      const originalKeys = new Set([...active, ...master].map(key));
+      const added = currentQueue.filter(q => q.itemId !== itemId && !originalKeys.has(key(q)));
+      activeQueueRef.current = restoredActive;
+      masterQueueRef.current = [...restoredMaster, ...added];
+      currentQuestionRef.current = question;
+      skippedItemIdsRef.current = skipped;
+      setActiveQueue(restoredActive);
+      setMasterQueue(masterQueueRef.current);
+      setCurrentQuestion(question);
+      const completed = latest.progressCounted && !original.progressCounted ? 1 : 0;
+      setProgress(now => ({
+        ...progress, total: now.total, totalItems: now.totalItems,
+        current: now.current - completed, completedItems: now.completedItems - completed,
+      }));
+      setSrsProgression(null);
+      isFinishedRef.current = false;
+      setIsFinished(false);
+      hasCheckedFinalSubmissionsRef.current = false;
+      setUndoRevision(value => value + 1);
+    });
+  };
+
   // Handle answer from ReviewQuestionScreen
   const handleAnswer = async (
     item: { id: number; subject: any },
@@ -2270,6 +2330,15 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     const answerKey = `${item.id}:${questionType}`;
     if (answerInFlightKeysRef.current.has(answerKey)) {
       return;
+    }
+
+    if (ankiUndo.cancelling.current) return;
+    let checkpoint = ankiUndo.grade.current;
+    if (!isGroupedAnswer || questionType === "meaning") {
+      closeAnkiUndo();
+      const ankiQuestion = undoEnabled && (ankiCardModeScope === "both" || ankiCardModeScope === questionType);
+      checkpoint = ankiQuestion && isFocused && AppState.currentState !== "background"
+        ? beginAnkiGrade(item.id) : null;
     }
 
     answerInFlightKeysRef.current.add(answerKey);
@@ -2455,8 +2524,10 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
 
       let advanceAfterPersist = shouldAdvanceAfterAnswer;
       const persistCompletedReview = async (): Promise<void> => {
+        let held: Awaited<ReturnType<typeof holdAnkiReview>> | undefined;
         try {
-          await queueProgress(apiToken, queuedReview);
+          if (checkpoint) held = await holdAnkiReview(apiToken, queuedReview);
+          else await queueProgress(apiToken, queuedReview);
         } catch (error) {
           const latestItems = reviewItemsRef.current.map((reviewItem) =>
             reviewItem.id === item.id
@@ -2520,6 +2591,29 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
           current: prev.current + 1,
         }));
 
+        if (held && checkpoint) {
+          const { release, cancel } = held;
+          ankiUndo.offer(checkpoint, {
+            cancel,
+            commit: async () => {
+              pendingSubmissionCountRef.current += 1;
+              try {
+                if (await release()) deliverCompletedReview(apiToken);
+              } finally {
+                pendingSubmissionCountRef.current -= 1;
+              }
+            },
+          });
+        } else {
+          deliverCompletedReview(apiToken);
+        }
+
+        if (advanceAfterPersist) {
+          moveToNextQuestion(queueQuestionBeingAnswered);
+        }
+      };
+
+      function deliverCompletedReview(token: string) {
         // The pending-progress row is already durable. Keep this derived cache
         // update off the answer path so it cannot delay the next question.
         const assignmentCacheUpdate = markReviewSubmittedInAssignmentCaches({
@@ -2540,7 +2634,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
         assignmentCacheUpdate
           .then(() =>
             sendQueuedReview(
-              apiToken,
+              token,
               queuedReview.assignmentId,
               queuedReview.meaningIncorrectCount,
               queuedReview.readingIncorrectCount,
@@ -2608,11 +2702,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
               pendingSubmissionCountRef.current - 1,
             );
           });
-
-        if (advanceAfterPersist) {
-          moveToNextQuestion(queueQuestionBeingAnswered);
-        }
-      };
+      }
 
       const hasQuestionsAfterThisOne = [
         ...activeQueueRef.current,
@@ -2623,6 +2713,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
           question.type !== queueQuestionBeingAnswered.type,
       );
       if (
+        !checkpoint &&
         allowMarkingCorrectAnswersWrong &&
         !mixedRef.current &&
         !isGroupedAnswer &&
@@ -2657,6 +2748,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
 
     reviewItemsRef.current = updatedItems;
     setReviewItems(updatedItems);
+    if (checkpoint && (!isGroupedAnswer || questionType === "reading")) ankiUndo.offer(checkpoint);
     if (shouldAdvanceAfterAnswer) {
       moveToNextQuestion(queueQuestionBeingAnswered);
     }
@@ -2761,6 +2853,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     questionType: "meaning" | "reading",
   ) => {
     if (mixedRef.current && (!mixedRef.current.active || currentQuestionRef.current?.itemId !== item.id)) return;
+    closeAnkiUndo();
     void flushDeferredCompletion();
     const newQuestion: ReviewQueueQuestion = {
       type: questionType,
@@ -2776,6 +2869,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     questionType: "meaning" | "reading",
   ) => {
     if (mixedRef.current && (!mixedRef.current.active || currentQuestionRef.current?.itemId !== item.id)) return;
+    closeAnkiUndo();
     void flushDeferredCompletion();
     lastAdvancedItemIdRef.current = null;
     setQuestionOccurrence((value) => value + 1);
@@ -2955,6 +3049,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
 
   // Handle back to dashboard
   const handleBackToDashboard = () => {
+    closeAnkiUndo();
     void flushDeferredCompletion();
     void refreshRecentMistakes();
     router.dismissAll();
@@ -3022,6 +3117,9 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
 
     return (
       <ReviewQuestionScreen
+        key={undoRevision || undefined}
+        onUndoLastAnswer={ankiUndo.undo}
+        ankiUndoEnabled={undoEnabled}
         hidePreviousAnswer={Boolean(mixed)}
         reviewActive={mixed?.active}
         item={{
@@ -3050,6 +3148,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
             return;
           }
           const exitReviews = () => {
+            closeAnkiUndo();
             void flushDeferredCompletion();
             void refreshRecentMistakes();
             router.dismissAll();
@@ -3066,7 +3165,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
 
           Alert.alert(
             "Exit Reviews",
-            "Are you sure you want to exit? Your progress will not be saved.",
+            undoEnabled ? "Completed reviews will be saved. Unfinished items will be available next time." : "Are you sure you want to exit? Your progress will not be saved.",
             [
               { text: "Cancel", style: "cancel" },
               {
@@ -3177,11 +3276,13 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
         <View style={styles.reviewContainer}>{questionContent}</View>
       ) : (
         <ReviewResultsScreen
+          onUndoLastAnswer={ankiUndo.undo}
           reviewItems={reviewItems as any}
           progress={progress}
           submittingResults={submittingResults}
           onBackToDashboard={handleBackToDashboard}
           onRedo={() => {
+            closeAnkiUndo();
             router.replace({
               pathname: "/custom-review",
               params: {

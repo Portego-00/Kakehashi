@@ -7,6 +7,12 @@ import { act, renderRouter, testRouter } from "expo-router/testing-library";
 import type { MemoryContext } from "expo-router/build/testing-library/context-stubs";
 
 import * as appLayout from "../(app)/_layout";
+import * as tabsLayout from "../(app)/(tabs)/_layout";
+
+jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+jest.mock("../../src/hooks/useTabNavigation", () => ({
+  useTabNavigation: () => ({ direct: [{ id: "home" }], overflow: [] }),
+}));
 
 const appDirectory = path.join(process.cwd(), "app");
 
@@ -24,10 +30,11 @@ function routeFiles(directory: string): string[] {
 
 // Exercise the installed router with the app's real route inventory and stack
 // settings, without startup services or data-fetching screen components.
-function routeContext(): MemoryContext {
+function routeContext(useRealTabs = false): MemoryContext {
   return Object.fromEntries(routeFiles(appDirectory).filter((route) => !route.includes("+")).map((route) => {
     if (route === "(app)/_layout") return [route, appLayout];
     if (route === "_layout") return [route, { default: () => <Slot /> }];
+    if (route === "(app)/(tabs)/_layout" && useRealTabs) return [route, tabsLayout];
     if (route === "(app)/(tabs)/_layout") return [route, { default: () =>
       <Tabs screenOptions={{ headerShown: false }}><Tabs.Screen name="index" /></Tabs>,
     }];
@@ -40,6 +47,15 @@ function routeContext(): MemoryContext {
     return [route, { default: () => <Text>{route}</Text> }];
   }));
 }
+
+it("keeps the legacy search open when launched from Home", async () => {
+  const screen = await renderRouter(routeContext(true), { initialUrl: "/" });
+  await testRouter.push("/search");
+  expect(screen.getPathname()).toBe("/search");
+  expect(screen.getByText("(app)/(tabs)/search/index")).toBeTruthy();
+  await testRouter.back();
+  expect(screen.getPathname()).toBe("/");
+});
 
 it.each(["/", "/(app)/(tabs)"])("opens Home once from %s, with no screen behind it", async (initialUrl) => {
   const screen = await renderRouter(routeContext(), { initialUrl });

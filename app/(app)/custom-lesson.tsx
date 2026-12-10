@@ -1,3 +1,4 @@
+import { useExtraStudyAnkiUndo } from "../../src/hooks/useExtraStudyAnkiUndo";
 import { router, useLocalSearchParams } from "expo-router";
 import { useActivityTracking } from "../../src/hooks/useActivityTracking";
 import { useSubjectLists } from "../../src/hooks/useSubjectLists";
@@ -380,6 +381,18 @@ export default function CustomLessonScreen() {
     setReviewQueue(remaining);
   };
 
+  const undo = useExtraStudyAnkiUndo(() => () => {
+    setReviewQueue(reviewQueue);
+    setQuizStats(quizStats);
+    setTypeCounts(typeCounts);
+    setProgress(progress);
+    setMode(LessonsMode.REVIEW);
+    setCompletedBatchStats(null);
+    setSessionCompleting(false);
+    groupedMeaningCorrect.current = false;
+  });
+  const isFinalBatch = currentBatchIndex === lessonBatches.length - 1;
+
   // Handle session completion
   const handleSessionComplete = () => {
     if (sessionCompleting) return;
@@ -415,7 +428,7 @@ export default function CustomLessonScreen() {
     }));
 
     // Move to next batch or finish
-    if (currentBatchIndex < lessonBatches.length - 1) {
+    if (!isFinalBatch || undo.hasGrade()) {
       setCompletedBatchStats({
         batchNumber: currentBatchIndex + 1,
         itemCount: completedBatch.items.length,
@@ -446,6 +459,7 @@ export default function CustomLessonScreen() {
   };
 
   const handleContinueToNextBatch = () => {
+    undo.close();
     setCurrentBatchIndex(currentBatchIndex + 1);
     setCurrentItemIndex(0);
     setMode(LessonsMode.LESSON);
@@ -462,6 +476,7 @@ export default function CustomLessonScreen() {
     isGroupedAnswer = false,
   ) => {
     if (sessionCompleting || currentQuestion?.itemId !== item.id) return;
+    undo.record(item.id, questionType, isGroupedAnswer);
     // A grouped card reports meaning first and reading second in the same submission.
     if (isGroupedAnswer && questionType === "meaning") {
       groupedMeaningCorrect.current = isCorrect;
@@ -632,10 +647,13 @@ export default function CustomLessonScreen() {
     
     return (
       <ReviewQuestionScreen
+        key={undo.revision}
+        ankiUndoEnabled={undo.enabled}
+        onUndoLastAnswer={undo.undo}
         item={{ id: currentItem.id, subject: adaptedSubject }}
         questionType={currentQuestion.type}
         onAnswer={handleAnswer}
-        onSkip={requeueQuestion}
+        onSkip={() => { undo.close(); requeueQuestion(); }}
         onExit={() => {
           Alert.alert(
             "Exit Custom Lessons",
@@ -681,7 +699,7 @@ export default function CustomLessonScreen() {
               <Text
                 style={[styles.batchCompleteTitle, { color: theme.textColor }]}
               >
-                Batch Complete!
+                {isFinalBatch ? "Custom Lessons Complete" : "Batch Complete!"}
               </Text>
               <Text
                 style={[
@@ -778,6 +796,10 @@ export default function CustomLessonScreen() {
             </View>
 
             <View style={styles.batchActionRow}>
+              {undo.undo && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Undo last answer"
+                style={[styles.batchHomeButton, { borderColor: theme.border }]} onPress={undo.undo}>
+                <Ionicons name="arrow-undo-outline" size={20} color={theme.textColor} />
+              </TouchableOpacity>}
               <TouchableOpacity
                 style={[
                   styles.batchHomeButton,
@@ -792,9 +814,9 @@ export default function CustomLessonScreen() {
                   styles.batchContinueButton,
                   { backgroundColor: subjectColors.kanji },
                 ]}
-                onPress={handleContinueToNextBatch}
+                onPress={isFinalBatch ? navigateToDashboard : handleContinueToNextBatch}
               >
-                <Text style={styles.batchContinueButtonText}>Next batch</Text>
+                <Text style={styles.batchContinueButtonText}>{isFinalBatch ? "Return to Dashboard" : "Next batch"}</Text>
                 <Ionicons name="chevron-forward" size={20} color="white" />
               </TouchableOpacity>
             </View>

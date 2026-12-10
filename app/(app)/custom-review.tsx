@@ -1,3 +1,4 @@
+import { useExtraStudyAnkiUndo } from "../../src/hooks/useExtraStudyAnkiUndo";
 import { router, useLocalSearchParams } from "expo-router";
 import { useActivityTracking } from "../../src/hooks/useActivityTracking";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -778,6 +779,18 @@ export default function CustomReviewScreen() {
   };
 
   // Handle answer from ReviewQuestionScreen
+  const undo = useExtraStudyAnkiUndo((itemId) => {
+    // This practice flow updates the graded item in place. Copy it before either half.
+    const items = reviewItems.map(item => item.id === itemId ? { ...item } : item);
+    return () => {
+      setReviewItems(items);
+      setActiveQueue(activeQueue);
+      setCurrentQuestion(currentQuestion);
+      setProgress(progress);
+      setIsFinished(false);
+    };
+  }, sessionAnkiSettings);
+
   const handleAnswer = (
     item: { id: number; subject: any },
     questionType: "meaning" | "reading",
@@ -785,6 +798,7 @@ export default function CustomReviewScreen() {
     _wasIncorrect: boolean,
     isGroupedAnswer: boolean = false
   ) => {
+    undo.record(item.id, questionType, isGroupedAnswer);
     const updatedItems = [...reviewItems];
     const itemIndex = updatedItems.findIndex((ri) => ri.id === item.id);
 
@@ -927,14 +941,17 @@ export default function CustomReviewScreen() {
 
     return (
       <ReviewQuestionScreen
+        onUndoLastAnswer={undo.undo}
+        key={undo.revision}
+        ankiUndoEnabled={undo.enabled}
         ankiSettingsOverride={sessionAnkiSettings}
         item={{ id: item.id, subject: item.subject, srsStage: item.srsStage }}
         studyMaterials={studyMaterialsMap.get(item.subjectId)}
         onSynonymAdded={handleSynonymAdded}
         questionType={currentQuestion.type}
         onAnswer={handleAnswer}
-        onAskAgain={handleAskAgain}
-        onSkip={handleSkip}
+        onAskAgain={(...args) => { undo.close(); handleAskAgain(...args); }}
+        onSkip={(...args) => { undo.close(); handleSkip(...args); }}
         onExit={() => {
           Alert.alert(
             "Exit Review",
@@ -979,7 +996,7 @@ export default function CustomReviewScreen() {
         isWrapUpAvailable={isWrapUpAvailable && !isWrapUpMode}
         isWrapUpMode={isWrapUpMode}
         remainingSubjectsCount={getRemainingSubjectsCount()}
-        onWrapUp={handleWrapUp}
+        onWrapUp={() => { undo.close(); handleWrapUp(); }}
       />
     );
   };
@@ -1037,11 +1054,12 @@ export default function CustomReviewScreen() {
         <ExtraStudyCompletionTransition />
       ) : (
         <ReviewResultsScreen
+          onUndoLastAnswer={undo.undo}
           reviewItems={reviewItems}
           progress={progress}
           submittingResults={false} // No submission for custom reviews
           onBackToDashboard={handleBackToDashboard}
-          onRedo={handleRedo}
+          onRedo={() => { undo.close(); handleRedo(); }}
         />
       )}
     </View>

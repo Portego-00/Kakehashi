@@ -39,11 +39,7 @@ WaniKani meaning notes, including exclusions made in Tsurukame or Takashika.
 **Settings → Review Settings → Honor Vocabulary Exclusions** is enabled by default;
 turn it off to review marked items without deleting the markers.
 
-Open a vocabulary or kana-vocabulary subject from Browse to **Exclude from
-reviews** or **Restore to reviews**. These controls update only the marker in the
-meaning note, preserving other note content and synonyms. Saving requires a
-connection and WaniKani study-material write permissions. Existing exclusions
-must have synced to WaniKani before another app can import them.
+Existing exclusions must have synced to WaniKani before another app can import them.
 
 Exclusions apply when starting a formal WaniKani review session (including mixed
 sessions), and to unstarted items during live queue reconciliation. They do not

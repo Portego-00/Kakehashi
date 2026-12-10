@@ -9,6 +9,7 @@ import { createStudyMaterial, updateStudyMaterial } from "../../src/utils/api";
 let mockFlushedNoteText: string | undefined;
 let mockInitialNoteText = "";
 let mockHasStudyMaterial = true;
+let mockHonorReviewExclusions = true;
 const mockOpenURL = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
 const mockEditorFlush = jest.fn((value?: string) =>
   Promise.resolve(mockFlushedNoteText ?? value ?? ""),
@@ -46,7 +47,7 @@ jest.mock("react-native-safe-area-context", () => ({
 
 jest.mock("../../src/utils/store", () => ({
   useAuthStore: () => ({ apiToken: "test-token", userData: { level: 1 } }),
-  useSettingsStore: () => ({ visuallySimilarKanjiSource: "wanikani" }),
+  useSettingsStore: () => ({ visuallySimilarKanjiSource: "wanikani", honorReviewExclusions: mockHonorReviewExclusions }),
 }));
 
 jest.mock("../../src/utils/theme", () => ({
@@ -80,7 +81,10 @@ jest.mock("../../src/utils/niaiSimilarKanji", () => ({
 
 jest.mock("../../src/components/AddToSubjectListsModal", () => () => null);
 jest.mock("../../src/components/KanjiDetails", () => () => null);
-jest.mock("../../src/components/VocabularyDetails", () => () => null);
+jest.mock("../../src/components/VocabularyDetails", () => {
+  const { View } = jest.requireActual<typeof import("react-native")>("react-native");
+  return () => <View testID="vocabulary-details" />;
+});
 
 jest.mock("../../src/components/RadicalDetails", () => {
   const React = jest.requireActual<typeof import("react")>("react");
@@ -139,6 +143,7 @@ beforeEach(() => {
   jest.mocked(createStudyMaterial).mockClear();
   mockOpenURL.mockClear();
   mockHasStudyMaterial = true;
+  mockHonorReviewExclusions = true;
   mockFlushedNoteText = undefined;
   mockInitialNoteText = "";
 });
@@ -269,14 +274,13 @@ it.each([
 
 
 it.each([
-  ["vocabulary", "My note", "Exclude vocabulary from reviews", "My note\n#tsurukameExclude", "Restore vocabulary to reviews"],
-  ["kana_vocabulary", "My note\n#tsurukameExclude", "Restore vocabulary to reviews", "My note\n", "Exclude vocabulary from reviews"],
-])("saves the %s exclusion control without replacing note content", async (type, note, label, expected, nextLabel) => {
+  ["vocabulary", true], ["vocabulary", false],
+  ["kana_vocabulary", true], ["kana_vocabulary", false],
+] as const)("shows %s details without an exclusions banner when the preference is %s", async (type, enabled) => {
   mockSubject.object = type;
-  mockInitialNoteText = note;
+  mockHonorReviewExclusions = enabled;
   const screen = render(<SubjectDetailsScreen />);
-  await waitFor(() => expect(screen.getByLabelText(label).props.accessibilityState.disabled).toBe(false));
-  fireEvent.press(screen.getByLabelText(label));
-  await waitFor(() => expect(updateStudyMaterial).toHaveBeenCalledWith("test-token", 1, { meaning_note: expected }));
-  await waitFor(() => expect(screen.getByLabelText(nextLabel)).toBeTruthy());
+  await screen.findByTestId("vocabulary-details");
+  expect(screen.queryByRole("button", { name: /vocabulary (from|to) reviews/i })).toBeNull();
+  expect(screen.queryByText(/applies to new review sessions|exclusions are saved/i)).toBeNull();
 });

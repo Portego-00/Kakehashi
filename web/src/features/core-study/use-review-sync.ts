@@ -4,11 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Assignment, ReviewCreateResponse } from "@/types/wanikani";
 import { wkRequest } from "@/lib/wanikani/client";
 import { deliverLesson, deliverReview, type ReviewOutboxEntry, type StudySubmissionKind } from "./review-outbox";
+import { hasDeferredAnkiGrades, holdAnkiGrade, recoverHeldAnkiGrades } from "./held-anki-review";
 import { createReviewSync, REVIEW_PERMISSION_MESSAGE } from "./review-sync";
 
 export type ReviewConfirmation = { stage?: number; availableAt?: string | null; assignment?: Assignment };
 
-export function useReviewSync(username: string, enabled: boolean, onConfirmed: (entry: ReviewOutboxEntry, confirmation: ReviewConfirmation) => void, kind: StudySubmissionKind = "review") {
+export function useReviewSync(username: string, enabled: boolean, onConfirmed: (entry: ReviewOutboxEntry, confirmation: ReviewConfirmation) => void, lane: StudySubmissionKind | "deferred-anki" = "review") {
+  const kind = lane === "deferred-anki" ? "review" : lane;
   const [pendingCount, setPendingCount] = useState(0);
   const [permissionError, setPermissionError] = useState("");
   const callback = useRef(onConfirmed);
@@ -16,7 +18,7 @@ export function useReviewSync(username: string, enabled: boolean, onConfirmed: (
   const worker = useRef<ReturnType<typeof createReviewSync<ReviewConfirmation>> | null>(null);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || (lane === "deferred-anki" && !hasDeferredAnkiGrades(window.localStorage, username))) return;
     const sync = createReviewSync<ReviewConfirmation>({
       storage: window.localStorage,
       username,
@@ -52,17 +54,25 @@ export function useReviewSync(username: string, enabled: boolean, onConfirmed: (
       },
     });
     worker.current = sync;
-    sync.retryPending();
-    const online = () => sync.retryPending();
+    const online = () => {
+      if (kind === "review") recoverHeldAnkiGrades(window.localStorage, username, sync.enqueue);
+      sync.retryPending();
+    };
+    online();
     window.addEventListener("online", online);
-    const retryTimer = window.setInterval(() => sync.retryPending(), 30_000);
+    const retryTimer = window.setInterval(online, 30_000);
     return () => { window.clearInterval(retryTimer); worker.current = null; sync.dispose(); window.removeEventListener("online", online); };
-  }, [enabled, username, kind]);
+  }, [enabled, username, kind, lane]);
 
   const enqueue = useCallback((entry: Omit<ReviewOutboxEntry, "attempts" | "lastError">) => {
     if (!worker.current) throw new Error("Review saving is not ready. Please try again.");
     worker.current.enqueue(entry);
   }, []);
+  const hold = useCallback((entry: Omit<ReviewOutboxEntry, "attempts" | "lastError">) => {
+    const sync = worker.current;
+    if (!sync) throw new Error("Review saving is not ready. Please try again.");
+    return holdAnkiGrade(window.localStorage, username, entry, sync.enqueue);
+  }, [username]);
   const finish = useCallback(() => worker.current?.finish(), []);
-  return { pendingCount, permissionError, enqueue, finish };
+  return { pendingCount, permissionError, enqueue, hold, finish };
 }

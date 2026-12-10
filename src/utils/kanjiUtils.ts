@@ -1,3 +1,5 @@
+import type { Assignment, Subject } from "./api";
+
 /**
  * Extracts unique kanji characters from a given text.
  * Filters out hiragana, katakana, punctuation, and other non-kanji characters.
@@ -34,4 +36,27 @@ export function calculateKnownKanjiPercentage(text: string, passedKanji: Set<str
   const knownCount = uniqueKanji.filter(char => passedKanji.has(char)).length;
   
   return Math.round((knownCount / uniqueKanji.length) * 100);
+}
+/** Use cached characters when the current assignment has no local subject details. */
+export function getKnownKanjiBySubjectId(
+  assignments: readonly Assignment[] | null,
+  subjects: readonly Subject[],
+  cachedCharacters: Readonly<Record<number, string>> = {}
+): Record<number, string> {
+  if (!assignments) return { ...cachedCharacters };
+
+  const charactersById = new Map<number, string>();
+  for (const subject of subjects) {
+    if (subject.object === "kanji" && subject.data.characters) {
+      charactersById.set(subject.id, subject.data.characters);
+    }
+  }
+
+  const knownKanji: Record<number, string> = {};
+  for (const { data } of assignments) {
+    if (data.subject_type !== "kanji" || (data.srs_stage < 5 && !data.passed_at)) continue;
+    const character = charactersById.get(data.subject_id) ?? cachedCharacters[data.subject_id];
+    if (character) knownKanji[data.subject_id] = character;
+  }
+  return knownKanji;
 }

@@ -1726,7 +1726,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-keyboard-controller (1.22.7):
+  - react-native-keyboard-controller (1.22.8):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -1740,7 +1740,7 @@ PODS:
     - React-graphics
     - React-ImageManager
     - React-jsi
-    - react-native-keyboard-controller/common (= 1.22.7)
+    - react-native-keyboard-controller/common (= 1.22.8)
     - React-NativeModulesApple
     - React-RCTFabric
     - React-renderercss
@@ -1750,7 +1750,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-keyboard-controller/common (1.22.7):
+  - react-native-keyboard-controller/common (1.22.8):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3403,7 +3403,7 @@ SPEC CHECKSUMS:
   React-microtasksnativemodule: b8478c203a5d65f5729a5d72564b5625306246d2
   React-mutationobservernativemodule: 4b42b9a136d149799864720e5201a9ce190d2bef
   react-native-external-keyboard: 4bdefcdb1ce96fe202e2750316ee805ef13d5dda
-  react-native-keyboard-controller: 84028e707b5dfb9fa72f1c253f9a117c6428ad0b
+  react-native-keyboard-controller: ae47f943069c3d8e33388208101952205e013586
   react-native-mmkv: 96dd2cc19805f257d4ed271eab00cf9955b388ab
   react-native-pager-view: cb4b875f347ac1e720fce98f7ffdb582b1e7ef57
   react-native-safe-area-context: 0b8493ec23174c2d819f3281f80d5505557fcdbe

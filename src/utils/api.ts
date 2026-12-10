@@ -842,9 +842,9 @@ async function getPermanentAssignmentsCollection(): Promise<
   );
 }
 
-async function getCachedAssignmentsCollection(): Promise<
-  CollectionResponse<Assignment> | null
-> {
+async function getCachedAssignmentsCollection(
+  { allowPermanentFallback = true } = {}
+): Promise<CollectionResponse<Assignment> | null> {
   try {
     const cachedAssignments =
       await getFromCache<CollectionResponse<Assignment>>(
@@ -852,14 +852,17 @@ async function getCachedAssignmentsCollection(): Promise<
         undefined,
         { ignoreTTL: true }
       );
-    if (cachedAssignments?.data) {
-      return cachedAssignments.data;
+    const collection = cachedAssignments?.data;
+    if (collection?.pages?.next_url === null &&
+        Array.isArray(collection.data) &&
+        collection.data.length >= collection.total_count) {
+      return collection;
     }
   } catch {
     // The permanent snapshot below is an independent fallback.
   }
 
-  return getPermanentAssignmentsCollection();
+  return allowPermanentFallback ? getPermanentAssignmentsCollection() : null;
 }
 
 // Note: WaniKani doesn't provide a direct email/password API
@@ -1468,7 +1471,6 @@ export async function getAssignmentsOptimized(
     return pendingRequest;
   }
 
-  const cacheKey = 'assignments_all';
   const fetchStartMutationRevision =
     captureAssignmentCacheMutationRevision();
 
@@ -1479,61 +1481,34 @@ export async function getAssignmentsOptimized(
 
       // If we have a timestamp and not forcing full refresh, use updated_after
       if (lastUpdatedAt && !options.forceFullRefresh) {
-        // Fetch only updated assignments
-        const updatedParams = { ...params, updated_after: lastUpdatedAt };
-        const updatedResponse = await getAssignments(apiToken, updatedParams);
-        const allUpdated = await fetchAllPages(updatedResponse, apiToken);
-
-        if (allUpdated.data.length > 0) {
-          // Merge with cached data
-          const cached = await getFromCache<CollectionResponse<Assignment>>(
-            cacheKey,
-            undefined,
-            { ignoreTTL: true }
-          );
-          if (cached?.data) {
-            // Create a map of existing assignments for quick lookup
-            const existingMap = new Map(cached.data.data.map((a) => [a.id, a]));
-
-            // Update/add new assignments
-            allUpdated.data.forEach((assignment) => {
-              existingMap.set(assignment.id, assignment);
-            });
-
-            // Convert back to array and save
-            const mergedData = {
-              ...cached.data,
-              data: Array.from(existingMap.values()),
-              data_updated_at: allUpdated.data_updated_at,
-            };
-
-            const persistedData = await persistAssignmentCollectionInCaches(
-              mergedData,
-              fetchStartMutationRevision
-            );
-
-            timer.end({
-              result: 'incremental_update',
-              updatedCount: allUpdated.data.length,
-              totalCount: persistedData.data.length,
-            });
-            return persistedData;
+        // A cursor can be newer than the durable copy. Start a full sync when
+        // the collection that owns the cursor is missing or incomplete.
+        const cached = await getCachedAssignmentsCollection({ allowPermanentFallback: false });
+        if (cached) {
+          const updatedResponse = await getAssignments(apiToken, {
+            ...params,
+            updated_after: lastUpdatedAt,
+          });
+          const updates = await fetchAllPages(updatedResponse, apiToken);
+          const assignmentsById = new Map(cached.data.map((assignment) => [assignment.id, assignment]));
+          for (const assignment of updates.data) {
+            assignmentsById.set(assignment.id, assignment);
           }
-        } else {
-          // Return cached data
-          const cached = await getFromCache<CollectionResponse<Assignment>>(
-            cacheKey,
-            undefined,
-            { ignoreTTL: true }
+
+          const persistedData = await persistAssignmentCollectionInCaches(
+            {
+              ...cached,
+              data: Array.from(assignmentsById.values()),
+              data_updated_at: updates.data.length ? updates.data_updated_at : cached.data_updated_at,
+            },
+            fetchStartMutationRevision
           );
-          if (cached?.data) {
-            const persistedData = await persistAssignmentCollectionInCaches(
-              cached.data,
-              fetchStartMutationRevision
-            );
-            timer.end({ result: 'no_updates' });
-            return persistedData;
-          }
+          timer.end({
+            result: 'incremental_update',
+            updatedCount: updates.data.length,
+            totalCount: persistedData.data.length,
+          });
+          return persistedData;
         }
       }
 
@@ -1550,20 +1525,10 @@ export async function getAssignmentsOptimized(
       return persistedAssignments;
     } catch (error) {
       // Fallback to cache on error
-      const cached = await getFromCache<CollectionResponse<Assignment>>(
-        cacheKey,
-        undefined,
-        { ignoreTTL: true }
-      );
-      if (cached?.data) {
+      const cached = await getCachedAssignmentsCollection();
+      if (cached) {
         timer.end({ result: 'cache_fallback' });
-        return cached.data;
-      }
-
-      const permanentAssignments = await getPermanentAssignmentsCollection();
-      if (permanentAssignments) {
-        timer.end({ result: 'permanent_cache_fallback' });
-        return permanentAssignments;
+        return cached;
       }
 
       timer.end(

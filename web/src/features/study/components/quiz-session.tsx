@@ -11,6 +11,7 @@ import { reorderPendingStudyQuestions, reviewOrderingChanged } from "@/features/
 import { reviewSubjectFont } from "@/features/core-study/review-subject-font";
 import { ReviewAccuracy } from "./ReviewAccuracy";
 
+import { useAnkiUndo } from "@/features/core-study/use-anki-undo";
 import { studyShortcutAction, shortcutLabel, DEFAULT_STUDY_SHORTCUTS } from "@/features/settings/study-shortcuts";
 import { ReviewDetailsReveal, REVIEW_DETAILS_DURATION_MS } from "./ReviewDetailsReveal";
 import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -18,7 +19,7 @@ import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { ImmersionKitSceneImage } from "./ImmersionKitSceneImage";
 import Link from "next/link";
-import { AlertCircle, ArrowRight, BookOpen, Check, ChevronDown, ChevronUp, ExternalLink, Headphones, LoaderCircle, Plus, RotateCcw, Search, SkipForward, Volume2, X } from "lucide-react";
+import { AlertCircle, ArrowRight, BookOpen, Check, ChevronDown, ChevronUp, ExternalLink, Headphones, LoaderCircle, Plus, RotateCcw, Search, SkipForward, Undo2, Volume2, X } from "lucide-react";
 import { AnkiExportButton } from "../../anki-export/AnkiExportButton";
 import { ReviewItemMetadata } from "./ReviewItemMetadata";
 import { LoadingState } from "@/components/ui/States";
@@ -201,7 +202,7 @@ function resultSubjectPresentation(group: ResultSubjectGroup) {
   return { characters, primaryMeaning, type };
 }
 
-function SessionResults({ scope, session, subjects, showListeningTranslation, onExit }: { scope: StudyStorageScope; session: StudySession; subjects: Subject[]; showListeningTranslation: boolean; onExit: () => void }) {
+function SessionResults({ scope, session, subjects, showListeningTranslation, onExit, onUndo }: { onUndo?: () => void; scope: StudyStorageScope; session: StudySession; subjects: Subject[]; showListeningTranslation: boolean; onExit: () => void }) {
   const sentencePlaybackRef = useRef<object | null>(null);
   useEffect(() => () => {
     if (!sentencePlaybackRef.current) return;
@@ -255,7 +256,7 @@ function SessionResults({ scope, session, subjects, showListeningTranslation, on
         </ol>
       </section>
 
-      <div className={styles.resultActions}><button className={styles.primaryButton} data-result-action type="button" onClick={() => { clearStudySession(scope, session.mode); onExit(); }}>Back to setup</button></div>
+      <div className={styles.resultActions}>{onUndo && <button className={styles.secondaryButton} data-result-action type="button" onClick={onUndo}>Undo last answer</button>}<button className={styles.primaryButton} data-result-action type="button" onClick={() => { clearStudySession(scope, session.mode); onExit(); }}>Back to setup</button></div>
     </section>
   );
 }
@@ -400,7 +401,13 @@ function QuizSessionContent({ scope, initialSession, subjects = [], assignments 
   // Audio vocab uses the same answer settings as custom review.
   const customReviewPreferences = reviewPreferences;
   const reviewKind = question ? reviewKindForStudyQuestion(question) : null;
-  const ankiEnabled = Boolean(!voiceEntry && customReviewPreferences && reviewKind && usesSelfAssessment(reviewKind, customReviewPreferences));
+  // Kana to Kanji normally uses a written answer. Its opt-in flashcard
+  // follows the same reading scope as the native exercise.
+  const kanjiFlashcard = question?.kind === "kana-to-kanji" && reviewPreferences?.ankiUndoEnabled;
+  const flashcardKind = kanjiFlashcard ? "reading" : reviewKind;
+  const ankiEnabled = Boolean(!voiceEntry && customReviewPreferences && flashcardKind && usesSelfAssessment(flashcardKind, customReviewPreferences));
+  const undo = useAnkiUndo(Boolean(reviewPreferences?.ankiUndoEnabled && reviewPreferences.ankiMode !== "off"),
+    session.id + ":" + reviewPreferences?.ankiMode + ":" + reviewPreferences?.ankiGroupQuestions);
   const choiceSubmissionRef = useRef<string | null>(null);
   const [choiceSeed] = useState(() => String(Math.random()));
   const supportsReviewChoices = Boolean(question && ["meaning", "reading", "meaning-to-reading", "kana-to-meaning"].includes(question.kind));
@@ -553,6 +560,7 @@ function QuizSessionContent({ scope, initialSession, subjects = [], assignments 
       }
       semanticStatus = result.status;
     }
+    undo.close();
     setAnswerWarning(null);
     const next = answerStudyQuestion(session, candidate, new Date(), semanticStatus);
     const submittedAnswer = next.answers.find((item) => item.questionId === question.id);
@@ -576,7 +584,19 @@ function QuizSessionContent({ scope, initialSession, subjects = [], assignments 
   }
 
   function gradeAnkiAnswer(correct: boolean) {
-    if (!question || !ankiEnabled || !ankiRevealed || answer) return;
+    if (!question || !ankiEnabled || !ankiRevealed || answer || advancingQuestionRef.current) return;
+    undo.begin(() => {
+      setSession(session);
+      saveStudySession(scope, session);
+      setValue("");
+      setAnkiRevealed(false);
+      setVoiceQuestionKey(null);
+      setContextTranslationOpen(false);
+      setDetailsOverride(null);
+      setDetailsExpanded(false);
+      setDetailsTab(itemDetailsTabForQuestion(question));
+      setAnswerWarning(null);
+    });
     if (!correct && showDetailsOnWrongAnswer) setDetailsOverride(null);
     const answeredAt = new Date().toISOString();
     const gradedQuestions = ankiQuestions.length ? ankiQuestions : [question];
@@ -603,6 +623,7 @@ function QuizSessionContent({ scope, initialSession, subjects = [], assignments 
     if (!remaining.some((candidate) => candidate.subjectId !== question.subjectId && unanswered(candidate))) return;
     const currentSubjectQuestions = [question, ...remaining.filter((candidate) => candidate.subjectId === question.subjectId && unanswered(candidate))];
     const otherQuestions = remaining.filter((candidate) => candidate.subjectId !== question.subjectId || !unanswered(candidate));
+    undo.close();
     const nextSession = { ...session, questions: [...prefix, ...otherQuestions, ...currentSubjectQuestions], updatedAt: new Date().toISOString() };
     setSession(nextSession);
     setValue("");
@@ -654,7 +675,7 @@ function QuizSessionContent({ scope, initialSession, subjects = [], assignments 
     };
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
     if (!phoneInput) window.scrollTo({ top: 0, behavior: reducedMotion ? "auto" : "smooth" });
-    if (detailsVisible && !reducedMotion) {
+    if (detailsVisible && !reducedMotion && !undo.active.current) {
       advancingQuestionRef.current = true;
       detailsShouldOpenRef.current = false;
       setAdvancingQuestion(true);
@@ -663,7 +684,7 @@ function QuizSessionContent({ scope, initialSession, subjects = [], assignments 
       return;
     }
     advanceNow();
-  }, [answer, closeAnswerNeedsResolution, detailsVisible, phoneInput, scope, session, waitingForNextQuestion]);
+  }, [undo.active, answer, closeAnswerNeedsResolution, detailsVisible, phoneInput, scope, session, waitingForNextQuestion]);
   const resolveCloseAnswer = useCallback((status: Exclude<StudyAnswerStatus, "close">) => {
     if (!question || !answer || advancingQuestionRef.current) return;
     const updated = { ...session, answers: session.answers.map((entry) => entry.questionId === question.id ? { ...entry, status, correct: status === "correct" } : entry), updatedAt: new Date().toISOString() };
@@ -773,7 +794,7 @@ function QuizSessionContent({ scope, initialSession, subjects = [], assignments 
   }, [keyboardShortcuts]);
 
   if (session.complete || !question) {
-    return <SessionResults scope={scope} session={session} subjects={subjects} showListeningTranslation={showListeningTranslation} onExit={onExit} />;
+    return <SessionResults onUndo={undo.undo} scope={scope} session={session} subjects={subjects} showListeningTranslation={showListeningTranslation} onExit={onExit} />;
   }
 
   const reviewCharacterScale = customReviewPreferences?.reviewCharacterFontScale ?? 1;
@@ -811,13 +832,14 @@ function QuizSessionContent({ scope, initialSession, subjects = [], assignments 
         <div className={styles.progressTrack} role="progressbar" aria-valuenow={displayedCurrent} aria-valuemin={1} aria-valuemax={visibleTotal}><span style={{ transform: `scaleX(${progress / 100})` }} /></div>
         <div className={styles.quizTopbarActions}><ReviewAccuracy correct={[...firstAnswers.values()].filter(Boolean).length} answered={firstAnswers.size} />
           {canSkipQuestion ? <button type="button" className={styles.skipButton} onClick={skipQuestion} aria-label="Skip review"><SkipForward size={17} />Skip</button> : null}
+          {undo.undo && <button className={styles.undoButton} type="button" aria-label="Undo last answer" title="Undo last answer" onClick={undo.undo}><Undo2 size={18} aria-hidden />Undo</button>}
           {reviewPreferences?.reviewSearchButtonEnabled ? <Link className={styles.iconButton} href={`/search?q=${encodeURIComponent(searchQuery)}`} target="_blank" rel="noopener noreferrer" aria-label="Search this item"><Search size={17} /></Link> : null}
 
-          <ReviewSettingsButton order="customReviewOrder" ankiSupported={Boolean(reviewKind)} disabled={advancingQuestion} onOpenChange={setReviewSettingsOpen} onStudyChange={(next, previous) => { if (reviewOrderingChanged(next, previous)) { const reordered = reorderPendingStudyQuestions(session, subjects, assignments, next); setSession(reordered); saveStudySession(scope, reordered); } }} /><button type="button" className={styles.iconButton} onClick={onExit} aria-label="Pause and exit session"><X size={19} /></button>
+          <ReviewSettingsButton order="customReviewOrder" ankiSupported={Boolean(reviewKind || question.kind === "kana-to-kanji")} disabled={advancingQuestion} onOpenChange={setReviewSettingsOpen} onStudyChange={(next, previous) => { if (reviewOrderingChanged(next, previous)) { undo.close(); const reordered = reorderPendingStudyQuestions(session, subjects, assignments, next); setSession(reordered); saveStudySession(scope, reordered); } }} /><button type="button" className={styles.iconButton} onClick={onExit} aria-label="Pause and exit session"><X size={19} /></button>
         </div>
       </div>
 
-      {previousCompletedSubject ? <Link className={styles.previousSubjectLink} data-type={subjects.find((subject) => subject.id === previousCompletedSubject.id)?.object} href={`/subjects/${previousCompletedSubject.id}`} target="_blank" rel="noopener noreferrer" aria-label={`Previous subject: ${previousCompletedSubject.characters}`}><span lang="ja">{previousCompletedSubject.characters}</span><span className={styles.previousSubjectStatus} data-correct={previousCompletedSubject.correct} aria-hidden="true">{previousCompletedSubject.correct ? <Check size={13} /> : <X size={13} />}</span></Link> : null}
+      {previousCompletedSubject ? <Link className={styles.previousSubjectLink} data-undo-available={Boolean(undo.undo) || undefined} data-type={subjects.find((subject) => subject.id === previousCompletedSubject.id)?.object} href={`/subjects/${previousCompletedSubject.id}`} target="_blank" rel="noopener noreferrer" aria-label={`Previous subject: ${previousCompletedSubject.characters}`}><span lang="ja">{previousCompletedSubject.characters}</span><span className={styles.previousSubjectStatus} data-correct={previousCompletedSubject.correct} aria-hidden="true">{previousCompletedSubject.correct ? <Check size={13} /> : <X size={13} />}</span></Link> : null}
 
       <div className={styles.questionCard} data-type={question.subjectType}>
         {question.imageUrl ? <div className={styles.sceneFrame}><ImmersionKitSceneImage className={styles.contextImage} src={question.imageUrl} alt={`Scene from ${question.sourceTitle ?? "the listening example"}`} width={560} height={315} sizes="(max-width: 42rem) 90vw, 28rem" /></div> : null}
@@ -846,13 +868,13 @@ function QuizSessionContent({ scope, initialSession, subjects = [], assignments 
           {!answer ? <ExtraStudyAnkiAnswer hideAnswerCompletely={customReviewPreferences.ankiHideAnswerCompletely} studyKeys={studyKeys} detailsOpen={detailsOpen} keyboardShortcuts={keyboardShortcuts}
             subject={currentSubject}
             revealed={ankiRevealed}
-            questionKind={reviewKind ?? "meaning"}
+            questionKind={flashcardKind ?? "meaning"}
             groupQuestions={groupedAnkiQuestions}
             meaningAnswer={ankiMeaningAnswer}
-            readingAnswer={question.kind === "audio-vocab" ? question.reading || ankiReadingAnswer || question.characters || undefined : ankiReadingAnswer}
+            readingAnswer={kanjiFlashcard ? question.displayAnswer : question.kind === "audio-vocab" ? question.reading || ankiReadingAnswer || question.characters || undefined : ankiReadingAnswer}
             showReadingWithMeaning={question.kind === "audio-vocab"}
             otherMeaningAnswers={otherMeaningAnswers}
-            otherReadingAnswers={otherReadingAnswers}
+            otherReadingAnswers={kanjiFlashcard ? [] : otherReadingAnswers}
             userSynonyms={currentSubject ? studyMaterialBySubjectId.get(currentSubject.id)?.data.meaning_synonyms : undefined}
             partsOfSpeech={currentSubject?.data.parts_of_speech}
             showOtherAcceptedAnswersAndUserSynonyms={customReviewPreferences.ankiShowOtherAcceptedAnswersAndUserSynonyms}

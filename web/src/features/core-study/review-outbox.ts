@@ -3,6 +3,7 @@ import type { Assignment } from "@/types/wanikani";
 export interface ReviewOutboxEntry {
   assignmentId: number;
   operation?: "lesson";
+  deferredAnki?: true;
   incorrectMeaningAnswers: number;
   incorrectReadingAnswers: number;
   createdAt: string;

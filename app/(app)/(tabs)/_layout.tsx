@@ -112,7 +112,10 @@ function TabsContent() {
         <Tabs.Screen
           name="search"
           options={{
-            href: null,
+            // Expo Router redirects away from hidden tabs. Only hide the button
+            // so the search action in the header can still open this route.
+            tabBarButton: () => null,
+            tabBarItemStyle: { display: "none" },
           }}
         />
         {/* Hide previous Anki tab just in case file still exists temporarily, but we will delete it */}
