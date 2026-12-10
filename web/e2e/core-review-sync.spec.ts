@@ -222,6 +222,7 @@ test("opt-in Anki Undo holds one grouped review, restores mistakes, and recovers
   await expect(undo).toHaveCount(0);
   await grade("Wrong");
   const skip = page.getByRole("button", { name: "Skip review" });
+  await expect(undo).toHaveText("Undo");
   await expect(skip.locator("xpath=following-sibling::*[1]")).toHaveAccessibleName("Undo last answer");
   await undo.click();
   await expect(undo).toHaveCount(0);

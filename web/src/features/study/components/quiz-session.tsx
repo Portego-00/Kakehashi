@@ -19,7 +19,7 @@ import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { ImmersionKitSceneImage } from "./ImmersionKitSceneImage";
 import Link from "next/link";
-import { AlertCircle, ArrowRight, BookOpen, Check, ChevronDown, ChevronUp, ExternalLink, Headphones, LoaderCircle, Plus, RotateCcw, Search, SkipForward, Volume2, X } from "lucide-react";
+import { AlertCircle, ArrowRight, BookOpen, Check, ChevronDown, ChevronUp, ExternalLink, Headphones, LoaderCircle, Plus, RotateCcw, Search, SkipForward, Undo2, Volume2, X } from "lucide-react";
 import { AnkiExportButton } from "../../anki-export/AnkiExportButton";
 import { ReviewItemMetadata } from "./ReviewItemMetadata";
 import { LoadingState } from "@/components/ui/States";
@@ -832,7 +832,7 @@ function QuizSessionContent({ scope, initialSession, subjects = [], assignments 
         <div className={styles.progressTrack} role="progressbar" aria-valuenow={displayedCurrent} aria-valuemin={1} aria-valuemax={visibleTotal}><span style={{ transform: `scaleX(${progress / 100})` }} /></div>
         <div className={styles.quizTopbarActions}><ReviewAccuracy correct={[...firstAnswers.values()].filter(Boolean).length} answered={firstAnswers.size} />
           {canSkipQuestion ? <button type="button" className={styles.skipButton} onClick={skipQuestion} aria-label="Skip review"><SkipForward size={17} />Skip</button> : null}
-          {undo.undo && <button className={styles.iconButton} type="button" aria-label="Undo last answer" title="Undo last answer" onClick={undo.undo}><RotateCcw size={18} aria-hidden /></button>}
+          {undo.undo && <button className={styles.undoButton} type="button" aria-label="Undo last answer" title="Undo last answer" onClick={undo.undo}><Undo2 size={18} aria-hidden />Undo</button>}
           {reviewPreferences?.reviewSearchButtonEnabled ? <Link className={styles.iconButton} href={`/search?q=${encodeURIComponent(searchQuery)}`} target="_blank" rel="noopener noreferrer" aria-label="Search this item"><Search size={17} /></Link> : null}
 
           <ReviewSettingsButton order="customReviewOrder" ankiSupported={Boolean(reviewKind || question.kind === "kana-to-kanji")} disabled={advancingQuestion} onOpenChange={setReviewSettingsOpen} onStudyChange={(next, previous) => { if (reviewOrderingChanged(next, previous)) { undo.close(); const reordered = reorderPendingStudyQuestions(session, subjects, assignments, next); setSession(reordered); saveStudySession(scope, reordered); } }} /><button type="button" className={styles.iconButton} onClick={onExit} aria-label="Pause and exit session"><X size={19} /></button>

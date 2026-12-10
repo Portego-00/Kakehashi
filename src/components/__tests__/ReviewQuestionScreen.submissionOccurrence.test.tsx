@@ -2392,13 +2392,16 @@ describe("ReviewQuestionScreen question occurrences", () => {
 
   it("offers Undo for the preceding grade and records an opted-in tap before unmount", () => {
     mockSettings.ankiCardMode = true;
+    mockSettings.allowSkippingReviews = true;
     const onUndoLastAnswer = jest.fn();
     const onAnswer = jest.fn();
     const screen = render(<ReviewQuestionScreen
       item={radicalItem} questionType="meaning" onAnswer={onAnswer}
-      ankiUndoEnabled onUndoLastAnswer={onUndoLastAnswer}
+      ankiUndoEnabled onUndoLastAnswer={onUndoLastAnswer} onSkip={jest.fn()}
     />);
-    fireEvent.press(screen.getByRole("button", { name: "Undo last answer" }));
+    const actions = screen.getAllByRole("button", { name: /^(Undo last answer|Skip this card)$/ });
+    expect(actions.map(action => action.props.accessibilityLabel)).toEqual(["Undo last answer", "Skip this card"]);
+    fireEvent.press(actions[0]);
     expect(onUndoLastAnswer).toHaveBeenCalledTimes(1);
     expect(onAnswer).not.toHaveBeenCalled();
     fireEvent.press(screen.getByText("Tap anywhere to see the answer"));

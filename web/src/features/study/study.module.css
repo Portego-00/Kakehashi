@@ -959,6 +959,14 @@
   line-height: 1;
   white-space: nowrap;
 }
+.quizTopbar .quizTopbarActions > .undoButton {
+  --color-subject-scrim: var(--color-surface);
+  --color-subject-text: var(--color-ink);
+  --color-subject-rule: var(--color-rule);
+  border-radius: var(--radius-pill);
+  padding-inline: var(--space-sm);
+  cursor: pointer;
+}
 .quizTopbar .quizTopbarActions > :is(button, a) > svg { width: 1.125rem; height: 1.125rem; }
 .quizTopbar .quizTopbarActions > :is(button, a):is(:disabled, [aria-disabled="true"]) { opacity: .5; }
 @media (hover: hover) {
@@ -970,6 +978,7 @@
   .quizTopbar { grid-template-columns: auto minmax(0, 1fr); }
   .quizTopbarActions { grid-column: 1 / -1; justify-content: flex-start; flex-wrap: wrap; }
   .quizTopbar .quizTopbarActions > :is(button, a) { min-height: 2.5rem; }
+  .quizTopbar .quizTopbarActions > .undoButton { gap: var(--space-2xs); padding-inline: var(--space-xs); }
   /* Anchor the badge below the actual toolbar when its controls wrap. */
   .previousSubjectLink[data-undo-available] { grid-area: 2 / 1; inset-block-start: var(--space-sm); }
 }

@@ -6489,8 +6489,8 @@ export default function ReviewQuestionScreen({
                 {shouldShowAnkiReviewItemMetadata && renderReviewMetadata(true)}
                 {hasCardActions && (
                   <View style={styles.ankiCardActions}>
-                    {showAnkiSkipChip && renderCardAction("Skip", "Skip this card", "play-skip-forward", handleAnkiSkipButton)}
                     {undoAction}
+                    {showAnkiSkipChip && renderCardAction("Skip", "Skip this card", "play-skip-forward", handleAnkiSkipButton)}
                   </View>
                 )}
                 {shouldShowSrsProgressionCard &&
