@@ -1,5 +1,7 @@
 "use client";
 
+import { findRadicalMatches } from "@/features/subjects/search";
+import { RadicalMatch } from "@/features/subjects/components/RadicalMatch";
 import { useDeferredValue, useMemo, useRef, useState } from "react";
 import { Plus, Search, X } from "lucide-react";
 import type { Subject, SubjectType } from "@/types/wanikani";
@@ -29,7 +31,8 @@ export default function NotebookSubjectPicker({ subjects, subjectsLoading = fals
   const [type, setType] = useState<SubjectType | "all">("all");
   const [inline, setInline] = useState(initialInline);
   const search = useDeferredValue(query);
-  const results = useMemo(() => findNotebookSubjects(subjects, search, RESULT_LIMIT + 1, type === "all" ? undefined : { types: [type] }), [subjects, search, type]);
+  const radicalMatches = useMemo(() => findRadicalMatches(subjects, search), [subjects, search]);
+  const results = useMemo(() => findNotebookSubjects(subjects, search, RESULT_LIMIT + 1, { radicalMatches, types: type === "all" ? undefined : [type] }), [subjects, search, type, radicalMatches]);
   const visible = results.slice(0, RESULT_LIMIT);
 
   return <div className={styles.picker}>
@@ -54,7 +57,7 @@ export default function NotebookSubjectPicker({ subjects, subjectsLoading = fals
         const readings = subject.data.readings?.filter((entry) => entry.primary).map((entry) => entry.reading).join(" · ") || subject.data.readings?.slice(0, 2).map((entry) => entry.reading).join(" · ");
         return <button key={subject.id} className={styles.result} data-type={subject.object} type="button" aria-label={`Link ${TYPE_LABELS[subject.object].toLocaleLowerCase()}: ${label}, ${meaning}`} onClick={() => onSelect(subject, inline)}>
           <SubjectCharacter subject={subject} fallbackText={meaning.slice(0, 2)} imageSize="2rem" className={styles.character} data-length={Math.min(Array.from(label).length, 12)} title={label} aria-hidden />
-          <span className={styles.copy}><span className={styles.meta}>{TYPE_LABELS[subject.object]}<span aria-hidden>·</span>Level {subject.data.level}</span><strong>{meaning}</strong>{readings ? <span className={styles.reading} lang="ja">{readings}</span> : null}</span>
+          <span className={styles.copy}><span className={styles.meta}>{TYPE_LABELS[subject.object]}<span aria-hidden>·</span>Level {subject.data.level}</span><strong>{meaning}</strong><RadicalMatch match={radicalMatches.get(subject.id)} />{readings ? <span className={styles.reading} lang="ja">{readings}</span> : null}</span>
           <Plus size={17} className={styles.add} aria-hidden />
         </button>;
       })}

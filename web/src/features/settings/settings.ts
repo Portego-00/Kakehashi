@@ -82,6 +82,7 @@ export interface WebStudyPreferences {
   dailyLessonLimit: number;
   minimumRadicalKanjiPerBatchEnabled: boolean;
   lessonOrder: LessonOrderSetting | "subject-type";
+  interleaveLessonTypesEnabled: boolean;
   excludeKanaVocabularyFromLessons: boolean;
   showLessonVocabularyUnlockCounts: boolean;
   apprenticeLessonThreshold: number;
@@ -367,6 +368,7 @@ export const DEFAULT_WEB_SETTINGS: WebSettings = {
     dailyLessonLimit: 0,
     minimumRadicalKanjiPerBatchEnabled: false,
     lessonOrder: DEFAULT_LESSON_ORDER,
+    interleaveLessonTypesEnabled: false,
     excludeKanaVocabularyFromLessons: false,
     showLessonVocabularyUnlockCounts: false,
     apprenticeLessonThreshold: 0,
@@ -607,6 +609,7 @@ export function readWebSettings(storage: Pick<ListStorage, "getItem">, username:
       dailyLessonLimit: Number.isInteger(parsed.study?.dailyLessonLimit) && parsed.study!.dailyLessonLimit >= 0 && parsed.study!.dailyLessonLimit <= 500 ? parsed.study!.dailyLessonLimit : DEFAULT_WEB_SETTINGS.study.dailyLessonLimit,
       minimumRadicalKanjiPerBatchEnabled: typeof parsed.study?.minimumRadicalKanjiPerBatchEnabled === "boolean" ? parsed.study.minimumRadicalKanjiPerBatchEnabled : DEFAULT_WEB_SETTINGS.study.minimumRadicalKanjiPerBatchEnabled,
       lessonOrder: normalizeLessonOrder(parsed.study?.lessonOrder),
+      interleaveLessonTypesEnabled: parsed.study?.lessonOrder !== "subject-type" && parsed.study?.interleaveLessonTypesEnabled === true,
       excludeKanaVocabularyFromLessons: typeof parsed.study?.excludeKanaVocabularyFromLessons === "boolean" ? parsed.study.excludeKanaVocabularyFromLessons : DEFAULT_WEB_SETTINGS.study.excludeKanaVocabularyFromLessons,
       showLessonVocabularyUnlockCounts: parsed.study?.showLessonVocabularyUnlockCounts === true,
       apprenticeLessonThreshold: normalizeLessonSrsThreshold(parsed.study?.apprenticeLessonThreshold ?? 0),

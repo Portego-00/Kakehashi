@@ -121,6 +121,9 @@ button { touch-action: manipulation; }
 .nb-results { padding: 0 12px; }
 .nb-result { display: flex; width: 100%; align-items: center; gap: 14px; min-height: 56px; padding: 10px 8px; border: 0; border-bottom: 1px solid var(--nb-border); background: transparent; text-align: left; }
 .nb-result-character { flex-shrink: 0; min-width: 56px; max-width: 45%; font-size: 24px; color: #8442b3; }
+.nb-result-description:has(> .nb-radical-match) { position: relative; padding-right: 26px; }
+.nb-result-description > .nb-radical-match { position: absolute; top: 0; right: 0; display: grid; place-items: center; width: 22px; height: 22px; background: #2299ee; color: white; border-radius: 5px; font-size: 15px; }
+.nb-result-description .nb-radical-match img { filter: brightness(0) invert(1); }
 .nb-result-description { display: flex; flex: 1; flex-direction: column; gap: 3px; font-size: 15px; min-width: 0; }
 .nb-result-description > :nth-child(2) { font-size: 13px; color: var(--nb-muted); }
 .nb-result-level { font-size: 12px; color: var(--nb-muted); flex-shrink: 0; }

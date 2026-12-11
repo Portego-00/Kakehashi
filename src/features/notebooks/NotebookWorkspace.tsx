@@ -123,6 +123,7 @@ function AuthorizedNotebookWorkspace({ showBackButton }: { showBackButton: boole
         data: {
           characters: subject.data.characters ?? null,
           slug: subject.data.slug,
+          ...(subject.object === "kanji" && subject.data.component_subject_ids ? { component_subject_ids: subject.data.component_subject_ids } : {}),
           level: subject.data.level,
           meanings: subject.data.meanings.map(({ meaning, primary }) => ({ meaning, primary })),
           ...(subject.data.auxiliary_meanings?.length ? { auxiliary_meanings: subject.data.auxiliary_meanings } : {}),

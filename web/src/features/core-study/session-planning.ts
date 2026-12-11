@@ -29,6 +29,7 @@ export function orderCoreAssignments(assignments: Assignment[], subjects: Subjec
     return sortLessonItemsForQueue(items, {
       lessonOrder: settings.lessonOrder === "subject-type" ? "ascendingSubjectId" : settings.lessonOrder,
       lessonTypeOrderEnabled: settings.lessonOrder === "subject-type",
+      interleaveLessonTypesEnabled: settings.interleaveLessonTypesEnabled,
       prioritizeCriticalItems: settings.prioritizeCriticalItems,
       userLevel: options.userLevel ?? 1,
       randomFn: options.randomFn,

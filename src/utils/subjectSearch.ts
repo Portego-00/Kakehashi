@@ -1,3 +1,4 @@
+import { type RadicalMatchInfo, findRadicalMatches } from "../../shared/radicalSearch";
 import * as wanakana from "wanakana";
 
 const CANDIDATE_EMPTY_SCORE = -1;
@@ -8,6 +9,7 @@ export interface SearchableSubjectLike {
   data: {
     level: number;
     characters: string | null;
+    component_subject_ids?: number[] | null;
     meanings: {
       meaning: string;
       primary?: boolean | null;
@@ -24,6 +26,7 @@ export interface SearchableSubjectLike {
 export interface RankedSubject<T extends SearchableSubjectLike> {
   subject: T;
   score: number;
+  radicalMatch?: RadicalMatchInfo;
 }
 
 interface QueryVariant {
@@ -393,7 +396,7 @@ function getSubjectMatchScore(
 export function rankSubjectsByQuery<T extends SearchableSubjectLike>(
   subjects: T[],
   query: string,
-  options: { minScore?: number } = {}
+  options: { minScore?: number; radicalMatches?: ReadonlyMap<number, RadicalMatchInfo> } = {}
 ): RankedSubject<T>[] {
   const trimmedQuery = query.trim();
   if (!trimmedQuery) {
@@ -407,12 +410,15 @@ export function rankSubjectsByQuery<T extends SearchableSubjectLike>(
   const minScore =
     options.minScore ??
     getDefaultSubjectSearchConfig(trimmedQuery.length).minScore;
+  const radicalMatches = options.radicalMatches ?? findRadicalMatches(subjects, trimmedQuery);
   const scoredMatches: RankedSubject<T>[] = [];
 
   for (const subject of subjects) {
-    const score = getSubjectMatchScore(subject, queryVariants);
+    const radicalMatch = radicalMatches.get(subject.id);
+    // Keep exact and prefix hits ahead of component hits, then fuzzy matches.
+    const score = Math.max(getSubjectMatchScore(subject, queryVariants), radicalMatch ? 1190 : -1);
     if (score >= minScore) {
-      scoredMatches.push({ subject, score });
+      scoredMatches.push({ subject, score, radicalMatch });
     }
   }
 

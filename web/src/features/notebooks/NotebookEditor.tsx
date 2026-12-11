@@ -1,5 +1,6 @@
 "use client";
 
+import { findRadicalMatches } from "@/features/subjects/search";
 import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { BlockNoteView } from "@blocknote/mantine";
 import { en } from "@blocknote/core/locales";
@@ -158,8 +159,9 @@ export default function NotebookEditor({ value, onChange, sentences, pages, subj
   }, [editor]);
 
   const subjectSuggestions = useCallback(async (query: string): Promise<SubjectSuggestionItem[]> => {
-    const matches = findNotebookSubjects(subjects, query, 15).map((subject) => ({
-      title: subjectLabel(subject), subtext: [subjectReading(subject), subjectMeaning(subject)].filter(Boolean).join(" · "), icon: <BookOpen size={16} />, onItemClick: () => insertWord(subject, true),
+    const radicalMatches = findRadicalMatches(subjects, query);
+    const matches = findNotebookSubjects(subjects, query, 15, { radicalMatches }).map((subject) => ({
+      title: subjectLabel(subject), subtext: [subjectReading(subject), subjectMeaning(subject), radicalMatches.get(subject.id)?.label].filter(Boolean).join(" · "), icon: <BookOpen size={16} />, onItemClick: () => insertWord(subject, true),
     }));
     if (matches.length || (!subjectsLoading && !subjectsError)) return matches;
     // A real action keeps BlockNote from treating an unfinished catalog load as

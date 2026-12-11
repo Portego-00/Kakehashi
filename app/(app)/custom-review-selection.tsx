@@ -1,3 +1,5 @@
+import { findRadicalMatches } from "../../shared/radicalSearch";
+import { RadicalMatch } from "../../src/components/RadicalMatch";
 import { useLearningDisplay } from "../../src/features/translation-packages/display";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -133,6 +135,10 @@ export default function CustomReviewSelectionScreen() {
     new Set(),
   );
   const [allSubjects, setAllSubjects] = useState<Subject[] | null>(null);
+  const radicalMatches = useMemo(
+    () => findRadicalMatches(allSubjects ?? [], searchQuery),
+    [allSubjects, searchQuery],
+  );
   const [subjectSrsStageMap, setSubjectSrsStageMap] = useState<
     Map<number, number>
   >(new Map());
@@ -647,11 +653,11 @@ export default function CustomReviewSelectionScreen() {
   const subjectsMatchingSearchAndNonFrequencyFacets = useMemo(() => {
     const query = searchQuery.trim();
     return query
-      ? rankSubjectsByQuery(subjectsMatchingNonFrequencyFacets, query).map(
+      ? rankSubjectsByQuery(subjectsMatchingNonFrequencyFacets, query, { radicalMatches }).map(
           ({ subject }) => subject,
         )
       : sortSubjectsByLevelAndType(subjectsMatchingNonFrequencyFacets);
-  }, [searchQuery, subjectsMatchingNonFrequencyFacets]);
+  }, [searchQuery, radicalMatches, subjectsMatchingNonFrequencyFacets]);
 
   const hasActiveFrequencyFilter =
     showVocabularyFrequency && filters.maxFrequencyRank !== null;
@@ -1177,7 +1183,7 @@ export default function CustomReviewSelectionScreen() {
         activeOpacity={0.7}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: isSelected }}
-        accessibilityLabel={`${displayName}, ${display.meaning(item, item.data.meanings[0]?.meaning ?? "")}, ${accessibilityMetadata}`}
+        accessibilityLabel={[`${displayName}, ${display.meaning(item, item.data.meanings[0]?.meaning ?? "")}, ${accessibilityMetadata}`, radicalMatches.get(item.id)?.label].filter(Boolean).join(", ")}
         accessibilityHint={
           isSelected ? "Deselects this subject" : "Selects this subject"
         }
@@ -1213,9 +1219,10 @@ export default function CustomReviewSelectionScreen() {
           )}
         </TouchableOpacity>
         <View style={styles.itemDetails}>
-          <Text style={[styles.itemMeaning, { color: theme.textColor }]}>
+          <Text style={[styles.itemMeaning, { color: theme.textColor }, radicalMatches.has(item.id) && { paddingRight: 26 }]}>
             {display.meaning(item, item.data.meanings[0]?.meaning ?? "")}
           </Text>
+          <RadicalMatch match={radicalMatches.get(item.id)} />
           <View style={styles.itemMetadata}>
             <Text style={[styles.itemType, { color: theme.textSecondary }]}>
               {item.object}
@@ -1390,7 +1397,7 @@ export default function CustomReviewSelectionScreen() {
           <Ionicons name="search" size={20} color={theme.textSecondary} />
           <TextInput
             style={[styles.searchInput, { color: theme.textColor }]}
-            placeholder="Search by character, meaning, or reading..."
+            placeholder="Character, meaning, reading, or radical"
             placeholderTextColor={theme.textSecondary}
             value={searchQuery}
             onChangeText={setSearchQuery}

@@ -252,3 +252,22 @@ it("toggles counts from the picker without losing the selected lessons", async (
   fireEvent.press(screen.getByText("Start 1 Lesson"));
   expect(router.replace).toHaveBeenCalledWith({ pathname: "/lessons", params: { selectedLessonIds: "[5001]" } });
 });
+
+it("finds kanji by a radical outside the current lessons and keeps the assignment ID", async () => {
+  jest.mocked(getAvailableLessons).mockResolvedValue({
+    data: [{ id: 5001, data: { subject_id: 101 } }],
+  } as Awaited<ReturnType<typeof getAvailableLessons>>);
+  jest.mocked(getSubjects)
+    .mockResolvedValueOnce({ data: [
+      { id: 101, object: "kanji", data: { characters: "休", meanings: [{ meaning: "Rest" }], level: 4, component_subject_ids: [12] } },
+    ] } as Awaited<ReturnType<typeof getSubjects>>)
+    .mockResolvedValueOnce({ data: [
+      { id: 12, object: "radical", data: { characters: "木", meanings: [{ meaning: "Tree" }], level: 1 } },
+    ] } as Awaited<ReturnType<typeof getSubjects>>);
+  const screen = render(<LessonPickerScreen />);
+  fireEvent.changeText(await screen.findByPlaceholderText("Meaning, character, or radical"), "tree");
+  expect(await screen.findByLabelText("木 Tree radical")).toBeTruthy();
+  fireEvent.press(screen.getByText("休"));
+  fireEvent.press(screen.getByText("Start 1 Lesson"));
+  expect(router.replace).toHaveBeenCalledWith({ pathname: "/lessons", params: { selectedLessonIds: "[5001]" } });
+});

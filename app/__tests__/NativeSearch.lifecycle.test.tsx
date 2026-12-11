@@ -85,7 +85,7 @@ beforeEach(() => {
 afterEach(() => jest.useRealTimers());
 
 it.each([
-  { name: "WaniKani", Layout: MainTabs, tab: "search", placeholder: "Search kanji, vocabulary, or meanings...", focus: mockSearchFocus },
+  { name: "WaniKani", Layout: MainTabs, tab: "search", placeholder: "Kanji, vocab, meanings, or radicals", focus: mockSearchFocus },
   { name: "Bunpro", Layout: BunproTabs, tab: "bunpro-search", placeholder: "Search Bunpro grammar or vocabulary...", focus: mockBunproSearchFocus },
 ])("attaches $name search only after the native tab finishes appearing", ({ Layout, tab, placeholder, focus }) => {
   // This tests the real tab/search layouts and their native lifecycle boundary.
@@ -114,10 +114,10 @@ it.each([
 it("keeps appearance readiness local to each mounted tab navigator", () => {
   const screen = render(<><MainTabs /><BunproTabs /></>);
   fireEvent(screen.getByTestId("native-tab-search"), "didAppear");
-  expect(screen.getByLabelText("Search kanji, vocabulary, or meanings...")).toBeTruthy();
+  expect(screen.getByLabelText("Kanji, vocab, meanings, or radicals")).toBeTruthy();
   expect(screen.queryByLabelText("Search Bunpro grammar or vocabulary...")).toBeNull();
 
   screen.unmount();
   const reloaded = render(<MainTabs />);
-  expect(reloaded.queryByLabelText("Search kanji, vocabulary, or meanings...")).toBeNull();
+  expect(reloaded.queryByLabelText("Kanji, vocab, meanings, or radicals")).toBeNull();
 });

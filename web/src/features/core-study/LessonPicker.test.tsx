@@ -78,3 +78,14 @@ describe("lesson picker", () => {
     expect(screen.getByRole("button", { name: /^Start/ })).toBeDisabled();
   });
 });
+
+it("can find and select a lesson by a previously learned radical", () => {
+  const start = vi.fn();
+  const rest = subject(4, "kanji", "休", "Rest", 4);
+  rest.data.component_subject_ids = [5];
+  render(<LessonPicker subjects={[rest]} radicals={[subject(5, "radical", "木", "Tree", 1)]} limit={10} onStart={start} />);
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "tree" } });
+  fireEvent.click(screen.getByTitle("木 Tree radical"));
+  fireEvent.click(screen.getByRole("button", { name: "Start 1 lesson" }));
+  expect(start).toHaveBeenCalledWith([4]);
+});

@@ -1,5 +1,6 @@
 "use client";
 
+import { findRadicalMatches } from "@/features/subjects/search";
 import Link from "next/link";
 import { useDeferredValue, useId, useMemo, useState } from "react";
 import { ArrowDownToLine, ArrowRight, Search, X } from "lucide-react";
@@ -69,16 +70,20 @@ export function KanjiWallWidget({ assignments, subjects, expanded = false }: Pro
   const [level, setLevel] = useState("all");
   const [sort, setSort] = useState("level");
   const deferred = useDeferredValue(query.trim().toLowerCase());
+  const radicalMatches = useMemo(() => findRadicalMatches(subjects, deferred), [subjects, deferred]);
   const index = useMemo(() => coverageIndex(assignments, subjects), [assignments, subjects]);
   const entries = useMemo(() => [...index.kanji].map(([character, subject]) => ({ character, subject, stage: index.stages.get(subject.id) ?? 0 })).filter((entry) => {
-    const matchesSearch = !deferred || entry.character.includes(deferred) || entry.subject.data.meanings.some((item) => item.meaning.toLowerCase().includes(deferred)) || entry.subject.data.readings?.some((item) => toHiragana(item.reading).includes(toHiragana(deferred)));
+    const matchesSearch = !deferred || radicalMatches.has(entry.subject.id) || entry.character.includes(deferred) || entry.subject.data.meanings.some((item) => item.meaning.toLowerCase().includes(deferred)) || entry.subject.data.readings?.some((item) => toHiragana(item.reading).includes(toHiragana(deferred)));
     return matchesSearch && (level === "all" || entry.subject.data.level === Number(level)) && (stage === "all" || srsBucketForStage(entry.stage) === stage);
-  }).sort((a, b) => sort === "stage" ? b.stage - a.stage || a.subject.data.level - b.subject.data.level : a.subject.data.level - b.subject.data.level || a.subject.id - b.subject.id), [index, deferred, level, stage, sort]);
+  }).sort((a, b) => sort === "stage" ? b.stage - a.stage || a.subject.data.level - b.subject.data.level : a.subject.data.level - b.subject.data.level || a.subject.id - b.subject.id), [index, deferred, radicalMatches, level, stage, sort]);
   const searchId = useId();
   return <>
     <label className={styles.search} htmlFor={searchId}><Search size={16} aria-hidden /><input id={searchId} type="search" aria-label="Search kanji, meaning or reading" placeholder="Kanji, meaning or reading" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
     <div className={shared.controls}><label>Stage<select value={stage} onChange={(event) => setStage(event.target.value)}><option value="all">All stages</option>{stages.map((value) => <option key={value} value={value}>{value === "Locked" ? "Not started" : value}</option>)}</select></label><label>Level<select value={level} onChange={(event) => setLevel(event.target.value)}><option value="all">All levels</option>{Array.from({ length: 60 }, (_, index) => index + 1).map((value) => <option key={value} value={value}>{value}</option>)}</select></label><label>Sort<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="level">Level</option><option value="stage">SRS stage</option></select></label></div>
     <div className={shared.controls}><span className={shared.note} aria-live="polite">{formatNumber(entries.length)} kanji · {formatNumber(entries.filter((item) => item.stage >= 5).length)} Guru+</span>{query || level !== "all" || stage !== "all" ? <button type="button" className={shared.textButton} onClick={() => { setQuery(""); setLevel("all"); setStage("all"); }}>Reset filters</button> : null}</div>
+    {entries.some(({ subject }) => radicalMatches.has(subject.id)) && (
+      <span className={shared.note}>Includes kanji with the {Array.from(new Set(Array.from(radicalMatches.values(), (match) => match.label))).join(" or ")}.</span>
+    )}
     <Legend />
     {entries.length ? <SubjectTiles key={`${deferred}-${stage}-${level}-${sort}`} entries={entries} limit={expanded ? 240 : 80} /> : <EmptyAnalytics>No kanji match these filters.</EmptyAnalytics>}
     <Link href="/progress/kanji" className={shared.textButton}>Full catalog <ArrowRight size={15} aria-hidden /></Link>

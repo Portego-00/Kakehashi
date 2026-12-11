@@ -1,5 +1,7 @@
 "use client";
 
+import { findRadicalMatches } from "@/features/subjects/search";
+import { RadicalMatch } from "@/features/subjects/components/RadicalMatch";
 import { useMemo, useState, type CSSProperties } from "react";
 import { LayoutGrid, List } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui/Button";
@@ -12,8 +14,9 @@ const labels = { radical: "Radicals", kanji: "Kanji", vocabulary: "Vocabulary" }
 function typeOf(subject: Subject) { return subject.object === "kana_vocabulary" ? "vocabulary" : subject.object; }
 function meaningOf(subject: Subject) { return subject.data.meanings.find((meaning) => meaning.primary)?.meaning ?? subject.data.meanings[0]?.meaning ?? subject.data.slug; }
 
-export function LessonPicker({ subjects, limit, batchSize = 5, onStart, vocabularyUnlockCounts, vocabularyUnlockStatus, onRetryVocabularyUnlockCounts }: {
+export function LessonPicker({ subjects, radicals, limit, batchSize = 5, onStart, vocabularyUnlockCounts, vocabularyUnlockStatus, onRetryVocabularyUnlockCounts }: {
   subjects: Subject[];
+  radicals?: Subject[];
   limit: number;
   batchSize?: number;
   onStart: (ids: number[]) => void;
@@ -27,10 +30,11 @@ export function LessonPicker({ subjects, limit, batchSize = 5, onStart, vocabula
   const [view, setView] = useState<"grid" | "list">("grid");
   const availableIds = useMemo(() => new Set(subjects.map((subject) => subject.id)), [subjects]);
   const selectedIds = [...selected].filter((id) => availableIds.has(id));
+  const radicalMatches = useMemo(() => findRadicalMatches(radicals ?? subjects, query, subjects), [radicals, subjects, query]);
   const filtered = useMemo(() => {
     const search = query.trim().toLocaleLowerCase();
-    return subjects.filter((subject) => (type === "all" || typeOf(subject) === type) && (!search || [subject.data.characters, ...subject.data.meanings.map((meaning) => meaning.meaning), ...(subject.data.readings ?? []).map((reading) => reading.reading)].some((value) => value?.toLocaleLowerCase().includes(search))));
-  }, [subjects, query, type]);
+    return subjects.filter((subject) => (type === "all" || typeOf(subject) === type) && (!search || radicalMatches.has(subject.id) || [subject.data.characters, ...subject.data.meanings.map((meaning) => meaning.meaning), ...(subject.data.readings ?? []).map((reading) => reading.reading)].some((value) => value?.toLocaleLowerCase().includes(search))));
+  }, [subjects, query, type, radicalMatches]);
   const levels = [...new Set(filtered.map((subject) => subject.data.level))].sort((a, b) => a - b);
   const toggleGroup = (items: Subject[]) => setSelected((previous) => {
     const next = new Set([...previous].filter((id) => availableIds.has(id)));
@@ -69,9 +73,9 @@ export function LessonPicker({ subjects, limit, batchSize = 5, onStart, vocabula
             const unlockCount = subject.object === "kanji" ? vocabularyUnlockCounts?.get(subject.id) : undefined;
             const unlockLabel = unlockCount !== undefined ? `${unlockCount} same-level vocabulary ${unlockCount === 1 ? "word depends" : "words depend"} on this kanji reaching Guru` : undefined;
             const unlockDescriptionId = unlockCount !== undefined ? `lesson-vocabulary-unlocks-${subject.id}` : undefined;
-            return <button key={subject.id} type="button" className={styles.item} style={{ "--lesson-color": `var(--color-${subjectType})` } as CSSProperties} aria-label={`${subject.data.characters ?? meaning}: ${meaning}`} aria-describedby={unlockDescriptionId} aria-pressed={checked} disabled={!checked && selectedIds.length >= limit} onClick={() => toggleGroup([subject])}>
+            return <button key={subject.id} type="button" className={styles.item} style={{ "--lesson-color": `var(--color-${subjectType})` } as CSSProperties} aria-label={[`${subject.data.characters ?? meaning}: ${meaning}`, radicalMatches.get(subject.id)?.label].filter(Boolean).join(", ")} aria-describedby={unlockDescriptionId} aria-pressed={checked} disabled={!checked && selectedIds.length >= limit} onClick={() => toggleGroup([subject])}>
               <SubjectCharacter subject={subject} imageSize="2rem" imageTone="subject" className={styles.character} />
-              <span className={styles.copy}><strong>{meaning}</strong>{reading ? <span lang="ja">{reading}</span> : null}{unlockCount !== undefined ? <span className={styles.unlockBadge} title={unlockLabel}><span aria-hidden>{unlockCount} vocab</span><span id={unlockDescriptionId} className="sr-only">{unlockLabel}</span></span> : null}</span>
+              <span className={styles.copy}><strong>{meaning}</strong><RadicalMatch match={radicalMatches.get(subject.id)} />{reading ? <span lang="ja">{reading}</span> : null}{unlockCount !== undefined ? <span className={styles.unlockBadge} title={unlockLabel}><span aria-hidden>{unlockCount} vocab</span><span id={unlockDescriptionId} className="sr-only">{unlockLabel}</span></span> : null}</span>
               <span className={styles.check} aria-hidden>{checked ? "✓" : ""}</span>
             </button>;
           })}</div></div>;

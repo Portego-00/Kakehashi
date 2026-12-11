@@ -11,6 +11,7 @@ export interface NotebookEditorSubject {
   data: {
     characters: string | null;
     slug?: string;
+    component_subject_ids?: number[];
     level?: number;
     meanings: { meaning: string; primary?: boolean }[];
     auxiliary_meanings?: { meaning: string; type: "whitelist" | "blacklist" }[];

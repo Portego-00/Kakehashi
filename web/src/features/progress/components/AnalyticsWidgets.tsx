@@ -1,5 +1,7 @@
 "use client";
 
+import { type RadicalMatchData, findRadicalMatches } from "@/features/subjects/search";
+import { RadicalMatch } from "@/features/subjects/components/RadicalMatch";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ArrowRight, Award, ChevronLeft, ChevronRight, Clock3, SlidersHorizontal } from "lucide-react";
@@ -65,13 +67,13 @@ export function AccuracyWidget({ insights, statistics, subjects, expanded }: Ana
   </>;
 }
 
-export function SubjectRows({ subjects, assignments, limit = 15 }: { subjects: Subject[]; assignments: Assignment[]; limit?: number }) {
+export function SubjectRows({ subjects, assignments, radicalMatches, limit = 15 }: { subjects: Subject[]; radicalMatches?: ReadonlyMap<number, RadicalMatchData | undefined>; assignments: Assignment[]; limit?: number }) {
   const [page, setPage] = useState(0);
   const lastPage = Math.max(0, Math.ceil(subjects.length / limit) - 1);
   const activePage = Math.min(page, lastPage);
   const bySubject = useMemo(() => new Map(assignments.map((assignment) => [assignment.data.subject_id, assignment])), [assignments]);
   if (!subjects.length) return <EmptyAnalytics>No items match these filters.</EmptyAnalytics>;
-  return <><div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Item</th><th>Meaning</th><th>Level</th><th>SRS</th></tr></thead><tbody>{subjects.slice(activePage * limit, (activePage + 1) * limit).map((subject) => <tr key={subject.id}><td><Link className={styles.itemLink} href={`/subjects/${subject.id}`} data-tone={subject.object}><strong><SubjectCharacter subject={subject} imageTone="subject" /></strong></Link></td><td>{subject.data.meanings.find((meaning) => meaning.primary)?.meaning}</td><td>{subject.data.level}</td><td>{srsBucketForStage(bySubject.get(subject.id)?.data.srs_stage ?? 0)}</td></tr>)}</tbody></table></div>{lastPage > 0 ? <div className={styles.pagination}><span>{activePage * limit + 1}–{Math.min((activePage + 1) * limit, subjects.length)} of {subjects.length}</span><button type="button" className={styles.iconButton} disabled={!activePage} aria-label="Previous items" onClick={() => setPage(activePage - 1)}><ChevronLeft size={16} /></button><button type="button" className={styles.iconButton} disabled={activePage === lastPage} aria-label="Next items" onClick={() => setPage(activePage + 1)}><ChevronRight size={16} /></button></div> : null}</>;
+  return <><div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>Item</th><th>Meaning</th><th>Level</th><th>SRS</th></tr></thead><tbody>{subjects.slice(activePage * limit, (activePage + 1) * limit).map((subject) => <tr key={subject.id}><td><Link className={styles.itemLink} href={`/subjects/${subject.id}`} data-tone={subject.object}><strong><SubjectCharacter subject={subject} imageTone="subject" /></strong></Link></td><td>{subject.data.meanings.find((meaning) => meaning.primary)?.meaning}<RadicalMatch match={radicalMatches?.get(subject.id)} /></td><td>{subject.data.level}</td><td>{srsBucketForStage(bySubject.get(subject.id)?.data.srs_stage ?? 0)}</td></tr>)}</tbody></table></div>{lastPage > 0 ? <div className={styles.pagination}><span>{activePage * limit + 1}–{Math.min((activePage + 1) * limit, subjects.length)} of {subjects.length}</span><button type="button" className={styles.iconButton} disabled={!activePage} aria-label="Previous items" onClick={() => setPage(activePage - 1)}><ChevronLeft size={16} /></button><button type="button" className={styles.iconButton} disabled={activePage === lastPage} aria-label="Next items" onClick={() => setPage(activePage + 1)}><ChevronRight size={16} /></button></div> : null}</>;
 }
 
 export function SrsWidget({ insights, assignments, subjects, expanded }: AnalyticsWidgetProps) {
@@ -82,7 +84,8 @@ export function SrsWidget({ insights, assignments, subjects, expanded }: Analyti
   const totals = Object.fromEntries(STAGES.map((stage) => [stage, rows.reduce((sum, row) => sum + row.stages[stage], 0)])) as Record<typeof STAGES[number], number>;
   const total = STAGES.reduce((sum, stage) => sum + totals[stage], 0);
   const bySubject = new Map(assignments.filter((a) => !a.data.hidden).map((a) => [a.data.subject_id, a]));
-  const filtered = subjects.filter((subject) => !subject.data.hidden_at && (type === "all" || subject.object === type || type === "vocabulary" && subject.object === "kana_vocabulary") && (!selected || srsBucketForStage(bySubject.get(subject.id)?.data.srs_stage ?? 0) === selected) && `${subject.data.characters} ${subject.data.meanings.map((m) => m.meaning).join(" ")}`.toLowerCase().includes(query.toLowerCase()));
+  const radicalMatches = useMemo(() => findRadicalMatches(subjects, query), [subjects, query]);
+  const filtered = subjects.filter((subject) => !subject.data.hidden_at && (type === "all" || subject.object === type || type === "vocabulary" && subject.object === "kana_vocabulary") && (!selected || srsBucketForStage(bySubject.get(subject.id)?.data.srs_stage ?? 0) === selected) && (radicalMatches.has(subject.id) || `${subject.data.characters} ${subject.data.meanings.map((m) => m.meaning).join(" ")}`.toLowerCase().includes(query.toLowerCase())));
   return <>
     <Segments label="SRS subject type" value={type} onChange={setType} options={TYPES} />
     <div className={layout.srsVisual}>
@@ -98,7 +101,7 @@ export function SrsWidget({ insights, assignments, subjects, expanded }: Analyti
       <div className={layout.srsLegend}>{STAGES.map((stage) => <button type="button" key={stage} data-tone={stage.toLowerCase()} aria-label={`${stage}: ${totals[stage]} items`} aria-pressed={selected === stage} onClick={() => setSelected(selected === stage ? null : stage)}><SrsStageIcon level={stage} size={20} /><span>{stage}</span><strong>{formatNumber(totals[stage])}</strong></button>)}</div>
     </div>
     <p className={styles.note}>{formatNumber(rows.reduce((sum, row) => sum + row.stages.Locked, 0))} not started</p>
-    {expanded || selected ? <><label className={styles.controls}>Search items<input className={styles.search} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Character or meaning" /></label><SubjectRows subjects={filtered} assignments={assignments} /></> : null}
+    {expanded || selected ? <><label className={styles.controls}>Search items<input className={styles.search} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Character or meaning" /></label><SubjectRows subjects={filtered} assignments={assignments} radicalMatches={radicalMatches} /></> : null}
   </>;
 }
 

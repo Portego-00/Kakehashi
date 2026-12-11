@@ -6,7 +6,7 @@ import { SrsStageIcon } from "@/components/SrsStageIcon";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/States";
 import type { Assignment, ReviewStatistic, Subject, SubjectType } from "@/types/wanikani";
-import { DEFAULT_SEARCH_FILTERS, searchSubjects } from "../search";
+import { DEFAULT_SEARCH_FILTERS, limitSearchResults, searchSubjects } from "../search";
 import { VocabularyTypeFilter } from "./VocabularyTypeFilter";
 import { SubjectTile } from "./SubjectTile";
 import styles from "../subjects.module.css";
@@ -60,7 +60,7 @@ export function AddSubjectsDialog({
     minLevel,
     maxLevel,
   }) : [], [assignments, deferredQuery, maxLevel, minLevel, open, srs, subjects, types, vocabularyTypes]);
-  const results = allResults.slice(0, RESULT_LIMIT);
+  const results = limitSearchResults(allResults, RESULT_LIMIT);
   const activeFilters = types.length + vocabularyTypes.length + srs.length + (minLevel > 1 ? 1 : 0) + (maxLevel < 60 ? 1 : 0);
 
   useEffect(() => {
@@ -95,7 +95,7 @@ export function AddSubjectsDialog({
     </header>
 
     <div className={styles.addDialogSearch}>
-      <label className={styles.searchInput}><Search size={20} aria-hidden /><span className="sr-only">Search subjects to add</span><input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Try 日本, Japan, or nihon" autoComplete="off" />{query ? <button type="button" onClick={() => { setQuery(""); searchRef.current?.focus(); }} aria-label="Clear search"><X size={17} /></button> : null}</label>
+      <label className={styles.searchInput}><Search size={20} aria-hidden /><span className="sr-only">Search subjects to add</span><input ref={searchRef} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Try 日本, Japan, nihon, or a radical" autoComplete="off" />{query ? <button type="button" onClick={() => { setQuery(""); searchRef.current?.focus(); }} aria-label="Clear search"><X size={17} /></button> : null}</label>
       <Button className={styles.filterToggle} type="button" onClick={() => setShowFilters((value) => !value)} aria-expanded={showFilters} aria-controls="add-subjects-filters"><Filter size={17} aria-hidden /> Filters{activeFilters ? ` (${activeFilters})` : ""}</Button>
     </div>
 
@@ -110,12 +110,13 @@ export function AddSubjectsDialog({
       </div> : null}
 
       <div className={styles.addDialogResults}>
-        <p className={styles.addDialogResultCount} aria-live="polite">{allResults.length > RESULT_LIMIT ? `First ${RESULT_LIMIT} of ${allResults.length} matches` : `${allResults.length} ${allResults.length === 1 ? "match" : "matches"}`}</p>
+        <p className={styles.addDialogResultCount} aria-live="polite">{allResults.length > results.length ? `First ${results.length} of ${allResults.length} matches` : `${allResults.length} ${allResults.length === 1 ? "match" : "matches"}`}</p>
         {results.length ? <section aria-label="Subjects to add" className={styles.subjectList}>{results.map((result) => {
           const added = savedSubjectIds.has(result.subject.id);
           return <SubjectTile
             key={result.subject.id}
             subject={result.subject}
+            radicalMatch={result.radicalMatch}
             assignment={result.assignment}
             statistic={statisticBySubject.get(result.subject.id)}
             action={<Button type="button" size="small" state={added ? "success" : "idle"} disabled={added} onClick={() => onAdd(result.subject.id)}>{added ? "Added" : "Add"}</Button>}

@@ -1,3 +1,5 @@
+import { findRadicalMatches } from "../../shared/radicalSearch";
+import { RadicalMatch } from "../../src/components/RadicalMatch";
 import { useLearningDisplay } from "../../src/features/translation-packages/display";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
@@ -62,6 +64,10 @@ export default function CustomLessonSelectionScreen() {
     new Set(),
   );
   const [allSubjects, setAllSubjects] = useState<Subject[] | null>(null);
+  const radicalMatches = useMemo(
+    () => findRadicalMatches(allSubjects ?? [], searchQuery),
+    [allSubjects, searchQuery],
+  );
   const [filteredSubjects, setFilteredSubjects] = useState<Subject[]>([]);
   const [subjectSrsStageMap, setSubjectSrsStageMap] = useState<
     Map<number, number>
@@ -305,7 +311,7 @@ export default function CustomLessonSelectionScreen() {
 
     const query = searchQuery.trim();
     let filtered = query
-      ? rankSubjectsByQuery(filteredByFacets, query).map(
+      ? rankSubjectsByQuery(filteredByFacets, query, { radicalMatches }).map(
           ({ subject }) => subject,
         )
       : sortSubjectsByLevelAndType(filteredByFacets);
@@ -321,6 +327,7 @@ export default function CustomLessonSelectionScreen() {
     setFilteredSubjects(filtered);
   }, [
     searchQuery,
+    radicalMatches,
     allSubjects,
     filters,
     selectedListIds,
@@ -515,9 +522,10 @@ export default function CustomLessonSelectionScreen() {
           )}
         </TouchableOpacity>
         <View style={styles.itemDetails}>
-          <Text style={[styles.itemMeaning, { color: theme.textColor }]}>
+          <Text style={[styles.itemMeaning, { color: theme.textColor }, radicalMatches.has(item.id) && { paddingRight: 26 }]}>
             {display.meaning(item, item.data.meanings[0]?.meaning ?? "")}
           </Text>
+          <RadicalMatch match={radicalMatches.get(item.id)} />
           <View style={styles.itemMetadata}>
             <Text style={[styles.itemType, { color: theme.textSecondary }]}>
               {item.object}
@@ -569,7 +577,7 @@ export default function CustomLessonSelectionScreen() {
           <Ionicons name="search" size={20} color={theme.textSecondary} />
           <TextInput
             style={[styles.searchInput, { color: theme.textColor }]}
-            placeholder="Search by character, meaning, or reading..."
+            placeholder="Character, meaning, reading, or radical"
             placeholderTextColor={theme.textSecondary}
             value={searchQuery}
             onChangeText={setSearchQuery}

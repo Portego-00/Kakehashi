@@ -20,8 +20,17 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import Reanimated, {
+  Easing,
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SvgXml } from "react-native-svg";
+import { type RadicalMatchInfo, findRadicalMatches, limitSearchResults } from "../../shared/radicalSearch";
+import { RadicalMatch } from "../components/RadicalMatch";
 import { GlassButton } from "../components/GlassButton";
 import { useDashboardData } from "../hooks/useDashboardData";
 import {
@@ -60,6 +69,7 @@ interface SearchResultReading {
 }
 
 interface SearchResult {
+  radicalMatch?: RadicalMatchInfo;
   id: number;
   characters: string;
   meaning: string;
@@ -155,6 +165,67 @@ function subjectToSearchResult(subject: Subject): SearchResult {
   };
 }
 
+function RadicalFilters({ count, radicalOnly, onChange }: {
+  count: number;
+  radicalOnly: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  const { theme } = useTheme();
+  const visible = count > 0;
+  const progress = useSharedValue(0);
+  const height = useSharedValue(0);
+  // Keep the previous label and selection while the row collapses.
+  const [lastMatch, setLastMatch] = useState({ count, radicalOnly });
+  if (visible && (count !== lastMatch.count || radicalOnly !== lastMatch.radicalOnly)) {
+    setLastMatch({ count, radicalOnly });
+  }
+
+  useEffect(() => {
+    progress.value = withTiming(visible ? 1 : 0, {
+      duration: visible ? 220 : 160,
+      easing: Easing.bezier(0.2, 0, 0, 1),
+      reduceMotion: ReduceMotion.System,
+    });
+  }, [visible, progress]);
+
+  const reveal = useAnimatedStyle(() => ({
+    height: height.value * progress.value,
+    opacity: progress.value,
+    transform: [{ translateY: -6 * (1 - progress.value) }],
+  }));
+
+  return (
+    <Reanimated.View
+      style={[styles.matchFilterReveal, reveal]}
+      pointerEvents={visible ? "auto" : "none"}
+      accessibilityElementsHidden={!visible}
+      importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
+    >
+      <View
+        style={styles.matchFilters}
+        onLayout={({ nativeEvent }) => { height.value = nativeEvent.layout.height; }}
+      >
+        {["All results", `By radical · ${lastMatch.count}`].map((label, index) => {
+          const selected = lastMatch.radicalOnly === (index === 1);
+          return (
+            <TouchableOpacity
+              key={index}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => onChange(index === 1)}
+              style={[styles.matchFilter, { backgroundColor: selected ? theme.textColor : theme.cardBackground }]}
+            >
+              <Text style={{ fontSize: 14, fontWeight: "600", color: selected ? theme.backgroundColor : theme.textColor }}>
+                {label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </Reanimated.View>
+  );
+}
+
 type SubjectSearchScreenProps = {
   forceInlineSearchBar?: boolean;
   topPadding?: number;
@@ -183,7 +254,11 @@ export default function SubjectSearchScreen({
       paddingRight: insets.right,
     },
   ];
-  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  // Keep the result set and its source query together while the next search is debouncing.
+  const [{ items: searchResults, query: resultsQuery }, setSearchResults] = useState<{
+    items: SearchResult[];
+    query: string;
+  }>({ items: [], query: "" });
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingSubjects, setIsLoadingSubjects] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -196,7 +271,12 @@ export default function SubjectSearchScreen({
   const [isRebuildingCache, setIsRebuildingCache] = useState(false);
   const [cacheRebuildProgress, setCacheRebuildProgress] = useState(0);
   // Search and Filter State
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setQuery] = useState("");
+  const [radicalOnly, setRadicalOnly] = useState(false);
+  const setSearchQuery = useCallback((value: string) => {
+    setQuery(value);
+    setRadicalOnly(false);
+  }, []);
   const [showFilters, setShowFilters] = useState(false);
 
   // Filter State
@@ -228,18 +308,13 @@ export default function SubjectSearchScreen({
     if (!usesNativeTabSearch) {
       return;
     }
-    setSearchQuery((prev) => {
-      if (prev === headerSearchQuery) {
-        return prev;
-      }
-      return headerSearchQuery;
-    });
+    setSearchQuery(headerSearchQuery);
 
     // Sync native input with header query
     if (textInputRef.current) {
       textInputRef.current.setNativeProps({ text: headerSearchQuery });
     }
-  }, [headerSearchQuery, usesNativeTabSearch]);
+  }, [headerSearchQuery, usesNativeTabSearch, setSearchQuery]);
 
   useFocusEffect(
     useCallback(() => {
@@ -353,7 +428,7 @@ export default function SubjectSearchScreen({
         .slice(0, 200)
         .map(subjectToSearchResult);
 
-      setSearchResults(initialResults);
+      setSearchResults({ items: initialResults, query: "" });
     }
   }, [allSubjects, filters, searchQuery, subjectSrsStageMap]);
 
@@ -367,7 +442,7 @@ export default function SubjectSearchScreen({
       }
       router.push("/secret/youtube-search");
     }
-  }, [debouncedSearchQuery, router]);
+  }, [debouncedSearchQuery, router, setSearchQuery]);
 
   // Secret MUX videos mode trigger
   useEffect(() => {
@@ -379,7 +454,7 @@ export default function SubjectSearchScreen({
       }
       router.push("/secret/mux-videos");
     }
-  }, [debouncedSearchQuery, router]);
+  }, [debouncedSearchQuery, router, setSearchQuery]);
 
   // Perform search when debounced query changes
   useEffect(() => {
@@ -403,7 +478,7 @@ export default function SubjectSearchScreen({
         .slice(0, 200)
         .map(subjectToSearchResult);
 
-      setSearchResults(initialResults);
+      setSearchResults({ items: initialResults, query: "" });
       setIsLoading(false);
       return;
     }
@@ -548,11 +623,11 @@ export default function SubjectSearchScreen({
         const searchConfig = getDefaultSubjectSearchConfig(query.length);
         const scoredMatches = rankSubjectsByQuery(filteredSubjects, query, {
           minScore: searchConfig.minScore,
+          radicalMatches: findRadicalMatches(allSubjects, query, filteredSubjects),
         });
 
-        const results = scoredMatches
-          .slice(0, searchConfig.maxResults)
-          .map(({ subject }) => subjectToSearchResult(subject));
+        const results = limitSearchResults(scoredMatches, searchConfig.maxResults)
+          .map(({ subject, radicalMatch }) => ({ ...subjectToSearchResult(subject), radicalMatch }));
 
         let vocabCount = 0;
         let kanjiCount = 0;
@@ -570,9 +645,9 @@ export default function SubjectSearchScreen({
           }
         }
 
-        setSearchResults(results);
+        setSearchResults({ items: results, query });
         console.log(
-          `Search for "${query}" returned ${results.length}/${searchConfig.maxResults} results from ${scoredMatches.length} scored matches`
+          `Search for "${query}" returned ${results.length} results from ${scoredMatches.length} scored matches`
         );
         console.log(
           `Breakdown: ${radicalCount} radicals, ${kanjiCount} kanji, ${vocabCount} vocabulary`
@@ -692,7 +767,7 @@ export default function SubjectSearchScreen({
           )}
         </View>
         <View style={styles.itemDetails}>
-          <Text style={[styles.itemMeaning, { color: theme.textColor }]}>
+          <Text style={[styles.itemMeaning, { color: theme.textColor }, item.radicalMatch && { paddingRight: 26 }]}>
             {item.meaning}
           </Text>
           <View style={styles.itemMetadata}>
@@ -754,19 +829,22 @@ export default function SubjectSearchScreen({
               Level {item.level}
             </Text>
           </View>
+          <RadicalMatch match={item.radicalMatch} />
         </View>
       </TouchableOpacity>
     );
   };
 
-  const flatListData = useMemo(() => searchResults, [searchResults]);
+  const radicalResults = useMemo(() => searchResults.filter((item) => item.radicalMatch), [searchResults]);
+  const showRadicalFilter = radicalResults.length > 0 && searchQuery.trim() === resultsQuery;
+  const flatListData = radicalOnly && showRadicalFilter ? radicalResults : searchResults;
 
   // Scroll to top when search results change
   useEffect(() => {
-    if (flatListRef.current && searchResults.length > 0) {
+    if (flatListRef.current && flatListData.length > 0) {
       flatListRef.current.scrollToOffset({ offset: 0, animated: false });
     }
-  }, [searchResults]);
+  }, [flatListData]);
 
   const handleFocus = useCallback(() => {
     setIsFocused(true);
@@ -1076,7 +1154,7 @@ export default function SubjectSearchScreen({
                 onChangeText={setSearchQuery}
                 onFocus={handleFocus}
                 onBlur={handleBlur}
-                placeholder="Search kanji, vocabulary, or meanings..."
+                placeholder="Kanji, vocab, meanings, or radicals"
                 placeholderTextColor={theme.textSecondary}
                 autoCorrect={false}
                 returnKeyType="search"
@@ -1173,6 +1251,12 @@ export default function SubjectSearchScreen({
           )}
         </View>
       )}
+
+      <RadicalFilters
+        count={showRadicalFilter ? radicalResults.length : 0}
+        radicalOnly={radicalOnly}
+        onChange={setRadicalOnly}
+      />
 
       {/* Main Content */}
       {renderContent()}
@@ -1363,6 +1447,24 @@ const styles = StyleSheet.create({
     color: "white",
     fontWeight: "600",
     fontSize: 16,
+  },
+  matchFilterReveal: { overflow: "hidden" },
+  matchFilters: {
+    // Measure the full row independently of its animated container, including wrapped chips.
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingBottom: 12,
+  },
+  matchFilter: {
+    borderRadius: 24,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
   listContent: {
     paddingHorizontal: 16,

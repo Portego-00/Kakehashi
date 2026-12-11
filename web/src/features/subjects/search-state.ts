@@ -9,6 +9,7 @@ export type SearchState = {
   minLevel: number;
   maxLevel: number;
   visiblePages: number;
+  radicalOnly?: boolean;
 };
 
 const SUBJECT_TYPES = new Set<SubjectType>(["radical", "kanji", "vocabulary", "kana_vocabulary"]);
@@ -49,6 +50,7 @@ export function searchStateFromParams(params: Record<string, SearchParamValue>):
     srs: list(params.srs).filter((value) => SRS_STAGES.has(value)),
     minLevel,
     maxLevel,
+    ...(first(params.radical) === "1" ? { radicalOnly: true } : {}),
     visiblePages: boundedInteger(params.pages, 1, 1, 50),
   };
 }
@@ -56,6 +58,7 @@ export function searchStateFromParams(params: Record<string, SearchParamValue>):
 export function searchHref(state: SearchState) {
   const params = new URLSearchParams();
   if (state.query.trim()) params.set("q", state.query);
+  if (state.radicalOnly && state.query.trim()) params.set("radical", "1");
   if (state.types.length) params.set("types", state.types.join(","));
   if (state.vocabularyTypes.length) params.set("vocab", normalizeVocabularyTypes(state.vocabularyTypes).join(","));
   if (state.srs.length) params.set("srs", state.srs.join(","));

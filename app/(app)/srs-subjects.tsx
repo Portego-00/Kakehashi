@@ -12,6 +12,8 @@ import {
   View,
 } from 'react-native';
 import { SvgXml } from 'react-native-svg';
+import { findRadicalMatches } from '../../shared/radicalSearch';
+import { RadicalMatch } from '../../src/components/RadicalMatch';
 import { useDashboardData } from '../../src/hooks/useDashboardData';
 import { getSubjectTypeColor } from '../../src/utils/subjectColors';
 import { useTheme } from '../../src/utils/theme';
@@ -248,6 +250,11 @@ export default function SrsSubjectsScreen() {
     setSubjects(subjectsForStage);
   }, [dashboardData.subjects, dashboardData.assignments, exactStage, srsStage]);
 
+  const radicalMatches = useMemo(
+    () => findRadicalMatches(dashboardData.subjects ?? [], searchQuery),
+    [dashboardData.subjects, searchQuery],
+  );
+
   // Filter subjects based on search query
   useEffect(() => {
     const matchingSubjects = subjects.filter(subject =>
@@ -259,7 +266,7 @@ export default function SrsSubjectsScreen() {
     }
 
     const query = searchQuery.toLowerCase().trim();
-    const kanaQuery = convertToKana(query); // Convert romaji to hiragana
+    const kanaQuery = convertToKana(query) || query; // Convert romaji to hiragana
     
     const filtered = matchingSubjects.filter(subject => {
       // Search in meanings
@@ -277,11 +284,11 @@ export default function SrsSubjectsScreen() {
       const characterMatch = subject.characters?.toLowerCase().includes(query) || 
                            subject.characters?.includes(kanaQuery) || false;
 
-      return meaningMatch || readingMatch || characterMatch;
+      return meaningMatch || readingMatch || characterMatch || radicalMatches.has(subject.id);
     });
 
     setFilteredSubjects(filtered);
-  }, [subjects, searchQuery, vocabularyTypes]);
+  }, [subjects, searchQuery, vocabularyTypes, radicalMatches]);
 
   const getSubjectColor = (object: string) => {
     if (
@@ -367,9 +374,10 @@ export default function SrsSubjectsScreen() {
         </View>
         
         <View style={styles.subjectInfo}>
-          <Text style={[styles.subjectMeaning, { color: theme.textColor }]}>
+          <Text style={[styles.subjectMeaning, { color: theme.textColor }, radicalMatches.has(item.id) && { paddingRight: 26 }]}>
             {primaryMeaning}
           </Text>
+          <RadicalMatch match={radicalMatches.get(item.id)} />
           <View style={styles.subjectMeta}>
             <Text style={[styles.subjectLevel, { color: theme.textSecondary }]}>
               Level {item.level}

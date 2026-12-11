@@ -3,7 +3,7 @@ import React from 'react';
 export { pickBestImage, pickBestPng } from './radicalImage';
 
 // Cache for downloaded SVG XML strings
-const svgCache: Record<string, string> = {};
+const svgCache = new Map<string, Promise<string>>();
 
 /**
  * WaniKani radicals often rely on CSS in <style> blocks, which react-native-svg doesn't support.
@@ -143,24 +143,22 @@ export function useRemoteSvg(url?: string | null, color: string = '#3c9bff') {
     // Create cache key with color
     const cacheKey = `${url}_${color}`;
 
-    // Memory cache first
-    if (cacheKey in svgCache) {
-      setXml(svgCache[cacheKey]);
-      return;
+    // The radical and all its matching kanji can mount in the same frame.
+    let request = svgCache.get(cacheKey);
+    if (!request) {
+      request = fetch(url)
+        .then(response => {
+          if (!response.ok) throw new Error("Could not load radical SVG");
+          return response.text();
+        })
+        .then(text => sanitizeSvg(text, color));
+      svgCache.set(cacheKey, request);
+      request.catch(() => svgCache.delete(cacheKey));
     }
-
-    fetch(url)
-      .then(r => r.text())
-      .then(txt => {
-        if (!cancelled) {
-          const cleaned = sanitizeSvg(txt, color);
-          svgCache[cacheKey] = cleaned;
-          setXml(cleaned);
-        }
-      })
-      .catch(() => {
-        // Silent failure for SVG fetching
-      });
+    request.then(
+      value => { if (!cancelled) setXml(value); },
+      () => { if (!cancelled) setXml(null); },
+    );
 
     return () => {
       cancelled = true;

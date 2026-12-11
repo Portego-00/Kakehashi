@@ -34,3 +34,9 @@ describe("subject search URL state", () => {
     expect(searchStateFromParams(Object.fromEntries(new URL(href, "https://example.com").searchParams))).toEqual(state);
   });
 });
+
+it("keeps the radical filter when returning from subject detail", () => {
+  const state = { ...DEFAULT_SEARCH_STATE, query: "tree", radicalOnly: true };
+  const url = new URL(searchHref(state), "https://example.com");
+  expect(searchStateFromParams(Object.fromEntries(url.searchParams))).toEqual(state);
+});

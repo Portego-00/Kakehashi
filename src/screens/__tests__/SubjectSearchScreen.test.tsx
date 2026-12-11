@@ -2,6 +2,7 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import { FlatList, StyleSheet, View } from "react-native";
 
+import { withTiming } from "react-native-reanimated";
 import SubjectSearchScreen from "../SubjectSearchScreen";
 
 const mockRouter = { push: jest.fn() };
@@ -23,9 +24,11 @@ jest.mock("react-native-reanimated", () => ({
   ReduceMotion: { System: "system" },
   useSharedValue: (value: number) => jest.requireActual("react").useRef({ value }).current,
   useAnimatedStyle: (callback: () => object) => callback(),
-  withTiming: (value: number) => value,
+  withTiming: jest.fn((value: number) => value),
 }));
 const mockSubjects = [
+  { id: 1010, object: "radical", data: { level: 1, characters: "木", meanings: [{ meaning: "Tree", primary: true }] } },
+  { id: 1011, object: "kanji", data: { level: 4, characters: "休", meanings: [{ meaning: "Rest", primary: true }], component_subject_ids: [1010] } },
   ...Array.from({ length: 220 }, (_, index) => ({
     id: index + 1,
     object: "vocabulary",
@@ -129,7 +132,7 @@ it("finds ドキドキ by romaji and opens its subject details", async () => {
   const screen = render(<SubjectSearchScreen />);
   await waitFor(() => expect(screen.UNSAFE_getByType(FlatList).props.data).toHaveLength(200));
 
-  fireEvent.changeText(screen.getByPlaceholderText("Search kanji, vocabulary, or meanings..."), "Dokidoki");
+  fireEvent.changeText(screen.getByPlaceholderText("Kanji, vocab, meanings, or radicals"), "Dokidoki");
   await act(async () => { jest.advanceTimersByTime(400); });
 
   await screen.findByText("Pounding Heart");
@@ -155,7 +158,7 @@ it("filters browsing and ranked search before result limits, and restores result
   });
   expect(screen.getByLabelText("Search filters, 1 active")).toBeTruthy();
 
-  fireEvent.changeText(screen.getByPlaceholderText("Search kanji, vocabulary, or meanings..."), "place");
+  fireEvent.changeText(screen.getByPlaceholderText("Kanji, vocab, meanings, or radicals"), "place");
   await act(async () => { jest.advanceTimersByTime(400); });
   await screen.findByText("Place in Japan");
   await waitFor(() => {
@@ -198,4 +201,30 @@ it("keeps native search actions reachable as the window opens, closes, and moves
   screen.rerender(<SubjectSearchScreen />);
   expect(floatingControls()).toBeUndefined();
   expect(screen.getAllByLabelText("Search filters")).toHaveLength(1);
+});
+
+it("can isolate radical matches and returns to all results when the query changes", async () => {
+  const screen = render(<SubjectSearchScreen />);
+  const input = await screen.findByPlaceholderText("Kanji, vocab, meanings, or radicals");
+  fireEvent.changeText(input, "tre");
+  await act(async () => { jest.advanceTimersByTime(400); });
+  expect(screen.queryByText("All results")).toBeNull();
+  fireEvent.changeText(input, "tree");
+  await act(async () => { jest.advanceTimersByTime(400); });
+  const badge = await screen.findByLabelText("木 Tree radical");
+  expect(StyleSheet.flatten(badge.props.style)).toMatchObject({ position: "absolute", right: 0 });
+  expect(screen.queryByText("木 Tree radical")).toBeNull();
+  expect(screen.getByText("Tree")).toBeTruthy();
+  fireEvent.press(screen.getByText("By radical · 1"));
+  expect(screen.getByText("Rest")).toBeTruthy();
+  expect(screen.queryByText("Tree")).toBeNull();
+  jest.mocked(withTiming).mockClear();
+  fireEvent.changeText(input, "dokidoki");
+  expect(screen.queryByText("By radical · 1")).toBeNull();
+  await act(async () => { jest.advanceTimersByTime(400); });
+  expect(await screen.findByText("Pounding Heart")).toBeTruthy();
+  expect(screen.queryByText("By radical · 1")).toBeNull();
+  // Finishing the debounce must not reopen the chips for stale matches.
+  expect(withTiming).toHaveBeenCalledWith(0, expect.anything());
+  expect(withTiming).not.toHaveBeenCalledWith(1, expect.anything());
 });

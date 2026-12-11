@@ -8,6 +8,8 @@ import {
   Text,
   View,
 } from "react-native";
+import { getAllSubjects } from "../../src/utils/cache";
+import type { SearchableSubjectLike } from "../../src/utils/subjectSearch";
 import LessonPicker, {
   LessonPickerItem,
 } from "../../src/components/LessonPicker";
@@ -50,6 +52,7 @@ export default function LessonPickerScreen() {
     getLearningPage(state.learningPages, learningPageId)
   );
   const [isLoading, setIsLoading] = useState(true);
+  const [radicals, setRadicals] = useState<SearchableSubjectLike[]>([]);
   const [allLessons, setAllLessons] = useState<LessonPickerItem[]>([]);
   const [lessonUnlocks, setLessonUnlocks] = useState<LessonUnlocks>();
   const [unlockStatus, setUnlockStatus] = useState<"loading" | "error">();
@@ -155,6 +158,7 @@ export default function LessonPickerScreen() {
             id: subject.id,
             object: subject.object,
             data: {
+              component_subject_ids: subject.data.component_subject_ids,
               parts_of_speech: subject.data.parts_of_speech,
               characters: subject.data.characters,
               meanings: subject.data.meanings,
@@ -178,6 +182,20 @@ export default function LessonPickerScreen() {
       }
 
       setAllLessons(items);
+      // Available lessons rarely include the radicals already learned for these kanji.
+      const componentIds = new Set(items.flatMap(({ subject }) =>
+        subject.object === "kanji" ? subject.data.component_subject_ids ?? [] : [],
+      ));
+      if (componentIds.size) {
+        void getAllSubjects().then(async (catalog) => {
+          const cached = catalog.filter((item) => componentIds.delete(item.id));
+          setRadicals(cached);
+          if (componentIds.size) {
+            const missing = await getSubjects(apiToken, { ids: [...componentIds] });
+            setRadicals([...cached, ...missing.data]);
+          }
+        }).catch((error) => console.warn("Could not load lesson radicals", error));
+      }
     } catch (error) {
       console.error("Error loading lessons:", error);
       Alert.alert("Error", "Failed to load lessons. Please try again.", [
@@ -277,6 +295,7 @@ export default function LessonPickerScreen() {
   return (
     <LessonPicker
       lessons={allLessons}
+      radicals={radicals}
       onStart={handleStartLessons}
       onCancel={handleCancel}
       lessonUnlocks={showUnlockCounts ? lessonUnlocks : undefined}

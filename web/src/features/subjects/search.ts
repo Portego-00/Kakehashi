@@ -1,7 +1,11 @@
+import { type RadicalMatchInfo, findRadicalMatches, limitSearchResults } from "../../../../shared/radicalSearch";
 import { toHiragana, toRomaji } from "wanakana";
 import type { Assignment, Subject, SubjectType } from "@/types/wanikani";
 import { matchesVocabularyTypes } from "./vocabulary-types";
 import { srsBucketForStage } from "@/features/progress/calculations";
+
+export type RadicalMatchData = RadicalMatchInfo<Subject>;
+export { findRadicalMatches, limitSearchResults };
 
 export interface SubjectSearchFilters {
   query: string;
@@ -17,6 +21,7 @@ export interface SubjectSearchResult {
   assignment?: Assignment;
   score: number;
   matchedOn: string;
+  radicalMatch?: RadicalMatchData;
 }
 
 const SPACE_RE = /\s+/g;
@@ -66,6 +71,7 @@ function subjectFields(subject: Subject) {
 export function searchSubjects(subjects: Subject[], assignments: Assignment[], filters: SubjectSearchFilters): SubjectSearchResult[] {
   const assignmentBySubject = new Map(assignments.map((assignment) => [assignment.data.subject_id, assignment]));
   const query = normalize(filters.query);
+  const radicalMatches = findRadicalMatches(subjects, query);
   const hiraganaQuery = query ? toHiragana(query) : "";
   const queries = Array.from(new Set([query, hiraganaQuery].filter(Boolean)));
   const types = new Set(filters.types);
@@ -93,7 +99,13 @@ export function searchSubjects(subjects: Subject[], assignments: Assignment[], f
         }
       }
     }
-    if (score > 0) results.push({ subject, assignment, score, matchedOn });
+    const radicalMatch = radicalMatches.get(subject.id);
+    // Exact and strong prefix matches come first, ahead of components and fuzzy hits.
+    if (radicalMatch && score < 96) {
+      score = 96;
+      matchedOn = "radical";
+    }
+    if (score > 0) results.push({ subject, assignment, score, matchedOn, radicalMatch });
   }
 
   return results.sort((a, b) => b.score - a.score || a.subject.data.level - b.subject.data.level || a.subject.id - b.subject.id);
