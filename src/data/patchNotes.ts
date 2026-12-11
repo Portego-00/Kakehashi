@@ -56,6 +56,22 @@ export const getCurrentPatchNotesVersion = (): string => {
 // Patch notes data - add new entries at the TOP of this array
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "1.6.3",
+    date: "2026-12-10",
+    changes: [
+      {
+        type: "feature",
+        title: "Undo Your Last Anki Answer",
+        description:
+          "Turn on “Undo last answer” in Anki Settings to regrade your last flashcard in WaniKani reviews and Extra Study on mobile and web. You can also undo the final answer from the results screen.",
+        link: {
+          route: "/anki-settings",
+          label: "Open Anki Settings",
+        },
+      },
+    ],
+  },
+  {
     version: "1.6.2",
     date: "2026-12-08",
     changes: [
