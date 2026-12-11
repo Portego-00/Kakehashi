@@ -222,6 +222,23 @@ function LoadedSettingsWorkspace({ username, settings }: { username: string; set
     catch { setSaved(false); setSettingsError(WEB_SETTINGS_SAVE_ERROR); return false; }
   };
   const updateStudy = <Key extends keyof WebSettings["study"],>(key: Key, value: WebSettings["study"][Key]) => update((settings) => ({ ...settings, study: { ...settings.study, [key]: value } }));
+  const updateLessonOrder = (lessonOrder: WebSettings["study"]["lessonOrder"]) => update((current) => ({
+    ...current,
+    study: {
+      ...current.study,
+      lessonOrder,
+      interleaveLessonTypesEnabled: lessonOrder !== "subject-type" && current.study.interleaveLessonTypesEnabled,
+    },
+  }));
+  const updateLessonInterleaving = (enabled: boolean) => update((current) => ({
+    ...current,
+    study: {
+      ...current.study,
+      // Fixed type groups already use ascending subject IDs within each group.
+      lessonOrder: enabled && current.study.lessonOrder === "subject-type" ? "ascendingSubjectId" : current.study.lessonOrder,
+      interleaveLessonTypesEnabled: enabled,
+    },
+  }));
   const updateReviewTypePosition = (position: number, value: WebSettings["study"]["reviewTypeOrder"][number]) => update((current) => {
     const reviewTypeOrder = [...current.study.reviewTypeOrder];
     const previousPosition = reviewTypeOrder.indexOf(value);
@@ -357,7 +374,15 @@ function LoadedSettingsWorkspace({ username, settings }: { username: string; set
     <section data-settings-category="lessons" className={styles.settingsSection} aria-labelledby="lessons-heading">
       <div className={styles.sectionIntro}><BookOpenText size={19} aria-hidden /><div><h2 id="lessons-heading">Lessons</h2><SettingsDescription>Choose how lessons are selected, grouped, and quizzed.</SettingsDescription></div></div>
       <Card padding="none" className={styles.preferenceCard}><label data-settings-search="" className={styles.selectRow} htmlFor="settings-lesson-batch-size"><span className={styles.preferenceLabel}><SettingsRowIcon setting="lesson-count"/><span><strong>Lesson batch size</strong><SettingsDescription>Subjects shown together in one lesson batch.</SettingsDescription></span></span><select aria-label="Lesson batch size" value={settings.study.lessonsBatchSize} onChange={(event) => updateStudy("lessonsBatchSize", Number(event.target.value))} id="settings-lesson-batch-size">{LESSON_BATCH_SIZE_VALUES.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
-<label data-settings-search="" className={styles.selectRow} htmlFor="settings-daily-lesson-limit"><span className={styles.preferenceLabel}><SettingsRowIcon setting="daily-cap"/><span><strong>Daily lesson limit</strong><SettingsDescription>Limit new WaniKani lessons per day, including lessons completed on other devices. Set 0 for no limit.</SettingsDescription></span></span><input aria-label="Daily lesson limit" type="number" min={0} max={500} step={1} value={settings.study.dailyLessonLimit} onChange={(event) => { const value = Number(event.target.value); if (Number.isInteger(value) && value >= 0 && value <= 500) updateStudy("dailyLessonLimit", value); }} id="settings-daily-lesson-limit" /></label></Card><div className={styles.disclosureStack}><SettingsDisclosure title="Lesson order & content" description="Order, type balance and lesson quizzes" icon="lessons"><label data-settings-search="" className={styles.selectRow} htmlFor="settings-lesson-order"><span className={styles.preferenceLabel}><SettingsRowIcon setting="lesson-order"/><span><strong>Lesson order</strong><SettingsDescription>Choose how available lessons enter a batch.</SettingsDescription></span></span><select aria-label="Lesson order" value={settings.study.lessonOrder} onChange={(event) => updateStudy("lessonOrder", event.target.value as WebSettings["study"]["lessonOrder"])} id="settings-lesson-order">{LESSON_ORDER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}<option value="subject-type">Radicals, kanji, vocabulary</option></select></label>
+<label data-settings-search="" className={styles.selectRow} htmlFor="settings-daily-lesson-limit"><span className={styles.preferenceLabel}><SettingsRowIcon setting="daily-cap"/><span><strong>Daily lesson limit</strong><SettingsDescription>Limit new WaniKani lessons per day, including lessons completed on other devices. Set 0 for no limit.</SettingsDescription></span></span><input aria-label="Daily lesson limit" type="number" min={0} max={500} step={1} value={settings.study.dailyLessonLimit} onChange={(event) => { const value = Number(event.target.value); if (Number.isInteger(value) && value >= 0 && value <= 500) updateStudy("dailyLessonLimit", value); }} id="settings-daily-lesson-limit" /></label></Card><div className={styles.disclosureStack}><SettingsDisclosure title="Lesson order & content" description="Order, interleaving and lesson quizzes" icon="lessons"><label data-settings-search="" className={styles.selectRow} htmlFor="settings-lesson-order"><span className={styles.preferenceLabel}><SettingsRowIcon setting="lesson-order"/><span><strong>Lesson order</strong><SettingsDescription>Choose how available lessons enter a batch.</SettingsDescription></span></span><select aria-label="Lesson order" value={settings.study.lessonOrder} onChange={(event) => updateLessonOrder(event.target.value as WebSettings["study"]["lessonOrder"])} id="settings-lesson-order">{LESSON_ORDER_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}<option value="subject-type">Radicals, kanji, vocabulary</option></select></label>
+<ToggleRow
+  setting="shuffle-subjects"
+  label="Interleave item types"
+  keywords="interleave lessons interleaving mix WaniKani"
+  description="Mix radicals, kanji, and vocabulary in proportion to the lessons available. This turns off fixed grouping by item type."
+  checked={settings.study.interleaveLessonTypesEnabled}
+  onChange={updateLessonInterleaving}
+/>
 <ToggleRow setting="priority" label="Prioritize critical lesson items" description="Put current-level radicals and kanji first. Also applies to reviews." checked={settings.study.prioritizeCriticalItems} onChange={(value) => updateStudy("prioritizeCriticalItems", value)} />
 <ToggleRow setting="exclude-kana" label="Hide kana vocabulary" description="Exclude kana-only vocabulary from lessons and lesson counts." checked={settings.study.excludeKanaVocabularyFromLessons} onChange={(value) => updateStudy("excludeKanaVocabularyFromLessons", value)} />
 <ToggleRow setting="balance-types" label="Minimum radicals and kanji" description="Pull at least one radical and one kanji into each lesson batch when those item types are available." checked={settings.study.minimumRadicalKanjiPerBatchEnabled} onChange={(value) => updateStudy("minimumRadicalKanjiPerBatchEnabled", value)} />

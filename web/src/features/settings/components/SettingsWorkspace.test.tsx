@@ -292,6 +292,24 @@ describe("review question preferences", () => {
     }));
   });
 
+  it("persists interleaving and keeps it mutually exclusive with fixed type ordering", () => {
+    const { unmount } = render(<SettingsWorkspace />);
+    const order = screen.getByRole("combobox", { name: "Lesson order" });
+    const toggle = screen.getByRole("checkbox", { name: "Interleave item types" });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    fireEvent.change(order, { target: { value: "lowestLevelFirst" } });
+    expect(toggle).toBeChecked();
+    fireEvent.change(order, { target: { value: "subject-type" } });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(order).toHaveValue("ascendingSubjectId");
+    unmount();
+    render(<SettingsWorkspace />);
+    expect(screen.getByRole("checkbox", { name: "Interleave item types" })).toBeChecked();
+    expect(screen.getByRole("combobox", { name: "Lesson order" })).toHaveValue("ascendingSubjectId");
+  });
+
   it("saves the lesson batch minimum toggle", async () => {
     const { unmount } = render(<SettingsWorkspace />);
     const toggle = screen.getByRole("checkbox", { name: /Minimum radicals and kanji/ });

@@ -45,6 +45,23 @@ describe("core session planning", () => {
     }
   });
 
+  it("mixes available types proportionally before applying the lesson cap only when enabled", () => {
+    const rows = [assignment(1, "radical"), assignment(2, "kanji"), assignment(3, "kanji"),
+      ...[4, 5, 6, 7, 8, 9].map((id) => assignment(id, "vocabulary"))];
+    const settings = { ...DEFAULT_WEB_SETTINGS.study, lessonOrder: "ascendingSubjectId" as const };
+    const mixed = { ...settings, interleaveLessonTypesEnabled: true };
+    expect(selectCoreAssignments(rows, [], "lessons", settings, 5).map((row) => row.id)).toEqual([1, 2, 3, 4, 5]);
+    expect(selectCoreAssignments(rows, [], "lessons", mixed, 5).map((row) => row.id)).toEqual([4, 2, 5, 6, 1]);
+  });
+
+  it("interleaves within each level without pulling newer lessons into the batch", () => {
+    const rows = [assignment(1, "radical"), assignment(2, "kanji"), assignment(3, "kanji"),
+      assignment(4, "vocabulary"), assignment(5, "vocabulary")];
+    const subjects = rows.map((row) => subject(row.id, row.id === 1 ? 2 : 1, row.data.subject_type));
+    const settings = { ...DEFAULT_WEB_SETTINGS.study, lessonOrder: "lowestLevelFirst" as const, interleaveLessonTypesEnabled: true };
+    expect(selectCoreAssignments(rows, subjects, "lessons", settings, 4).map((row) => row.id)).toEqual([2, 4, 3, 5]);
+  });
+
   it("prioritizes current-level radicals and kanji before applying the lesson cap", () => {
     const rows = [assignment(1, "vocabulary"), assignment(2, "radical"), assignment(3, "kanji"), assignment(4, "radical")];
     const subjects = [subject(1, 5, "vocabulary"), subject(2, 5, "radical"), subject(3, 5), subject(4, 1, "radical")];
