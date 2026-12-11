@@ -1,3 +1,4 @@
+import { limitSearchResults } from "../../../shared/radicalSearch";
 import { rankSubjectsByQuery, type SearchableSubjectLike } from "../subjectSearch";
 
 const dokidoki: SearchableSubjectLike = {
@@ -58,4 +59,39 @@ describe("kana subject search", () => {
     };
     expect(rankSubjectsByQuery([bag], "cat")).toEqual([]);
   });
+});
+
+describe("kanji by radical", () => {
+  const tree = { id: 12, object: "radical", data: {
+    level: 1, characters: "木", meanings: [{ meaning: "Tree", primary: true }, { meaning: "Wood" }],
+  } };
+  const rest = { id: 500, object: "kanji", data: {
+    level: 4, characters: "休", meanings: [{ meaning: "Rest" }], component_subject_ids: [1, tree.id],
+  } };
+  const vocabulary = { ...rest, id: 501, object: "vocabulary" };
+
+  it.each(["  TrEe ", "木", "wood"])("expands the complete radical %s only to kanji", (query) => {
+    const results = rankSubjectsByQuery([rest, vocabulary, tree], query);
+    expect(results.map(({ subject }) => subject.id)).toEqual([tree.id, rest.id]);
+    expect(results[1].radicalMatch?.label).toMatch(/^木 (Tree|Wood) radical$/);
+  });
+
+  it("does not expand prefixes, missing components or hidden radicals", () => {
+    expect(rankSubjectsByQuery([tree, rest], "tre").map(({ subject }) => subject.id)).toEqual([tree.id]);
+    expect(rankSubjectsByQuery([rest], "木")).toEqual([]);
+    const retired = { ...tree, data: { ...tree.data, hidden_at: "2026-01-01" } };
+    expect(rankSubjectsByQuery([retired, rest], "木").some(({ subject }) => subject === rest)).toBe(false);
+  });
+
+  it("supports image-only radicals and normalizes spaces", () => {
+    const image = { ...tree, data: { ...tree.data, characters: null, meanings: [{ meaning: "Gun Powder" }] } };
+    const results = rankSubjectsByQuery([image, rest], "gun   powder");
+    expect(results.find(({ subject }) => subject === rest)?.radicalMatch?.label).toBe("Gun Powder radical");
+  });
+});
+
+it("keeps all component hits without consuming the direct result limit", () => {
+  const component = { radicalMatch: { label: "木 Tree radical" } };
+  const direct = { radicalMatch: undefined };
+  expect(limitSearchResults([component, direct, component, direct], 1)).toEqual([component, direct, component]);
 });

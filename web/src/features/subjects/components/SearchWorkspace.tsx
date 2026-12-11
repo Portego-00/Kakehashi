@@ -1,6 +1,7 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Filter, Search, X } from "lucide-react";
 import { SrsStageIcon } from "@/components/SrsStageIcon";
 import { Button } from "@/components/ui/Button";
@@ -32,10 +33,16 @@ export function SearchWorkspace({ initialState = DEFAULT_SEARCH_STATE }: { initi
   const [visiblePages, setVisiblePages] = useState(initialState.visiblePages);
   const deferredQuery = useDeferredValue(query);
   const statisticBySubject = useMemo(() => new Map(statistics.map((statistic) => [statistic.data.subject_id, statistic])), [statistics]);
-  const results = useMemo(() => searchSubjects(subjects, assignments, { ...DEFAULT_SEARCH_FILTERS, query: deferredQuery, types, vocabularyTypes, srs, minLevel, maxLevel }), [assignments, deferredQuery, maxLevel, minLevel, srs, subjects, types, vocabularyTypes]);
+  const [radicalOnly, setRadicalOnly] = useState(initialState.radicalOnly ?? false);
+  const allResults = useMemo(() => searchSubjects(subjects, assignments, { ...DEFAULT_SEARCH_FILTERS, query: deferredQuery, types, vocabularyTypes, srs, minLevel, maxLevel }), [assignments, deferredQuery, maxLevel, minLevel, srs, subjects, types, vocabularyTypes]);
+  const radicalResults = allResults.filter((result) => result.radicalMatch);
+  const showMatchFilters = query === deferredQuery && radicalResults.length > 0;
+  const reducedMotion = useReducedMotion();
+  const showingRadicals = radicalOnly && radicalResults.length > 0;
+  const results = showingRadicals ? radicalResults : allResults;
   const visibleResults = results.slice(0, visiblePages * RESULTS_PER_PAGE);
   const activeFilters = types.length + vocabularyTypes.length + srs.length + (minLevel > 1 ? 1 : 0) + (maxLevel < 60 ? 1 : 0);
-  const currentSearchHref = useMemo(() => searchHref({ query, types, vocabularyTypes, srs, minLevel, maxLevel, visiblePages }), [maxLevel, minLevel, query, srs, types, vocabularyTypes, visiblePages]);
+  const currentSearchHref = useMemo(() => searchHref({ query, types, vocabularyTypes, srs, minLevel, maxLevel, visiblePages, radicalOnly }), [radicalOnly, maxLevel, minLevel, query, srs, types, vocabularyTypes, visiblePages]);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -54,7 +61,7 @@ export function SearchWorkspace({ initialState = DEFAULT_SEARCH_STATE }: { initi
 
   return <main className={`page ${styles.page}`}>
     <section className={styles.searchControls} aria-label="Search controls">
-      <label className={styles.searchInput}><Search size={20} aria-hidden /><span className="sr-only">Search subjects</span><input autoFocus value={query} onChange={(event) => { setQuery(event.target.value); resetVisiblePages(); }} placeholder="Try 日本, Japan, or nihon" autoComplete="off" />{query ? <button type="button" onClick={() => { setQuery(""); resetVisiblePages(); }} aria-label="Clear search"><X size={17} /></button> : null}</label>
+      <label className={styles.searchInput}><Search size={20} aria-hidden /><span className="sr-only">Search subjects</span><input autoFocus value={query} onChange={(event) => { setQuery(event.target.value); setRadicalOnly(false); resetVisiblePages(); }} placeholder="Try 日本, Japan, nihon, or a radical" autoComplete="off" />{query ? <button type="button" onClick={() => { setQuery(""); setRadicalOnly(false); resetVisiblePages(); }} aria-label="Clear search"><X size={17} /></button> : null}</label>
       <Button className={styles.filterToggle} type="button" onClick={() => setShowFilters((value) => !value)} aria-expanded={showFilters} aria-controls="subject-search-filters"><Filter size={17} aria-hidden /> Filters{activeFilters ? ` (${activeFilters})` : ""}</Button>
     </section>
 
@@ -67,6 +74,27 @@ export function SearchWorkspace({ initialState = DEFAULT_SEARCH_STATE }: { initi
       </div>
     </Card> : null}
 
-    {isLoading ? <div className={styles.subjectList} aria-busy="true">{Array.from({ length: 8 }, (_, index) => <SubjectTileSkeleton key={index} />)}</div> : isError ? <EmptyState title="Search is unavailable" description="WaniKani did not return your subject catalog. Refresh to try again." /> : results.length === 0 ? <EmptyState title="No subjects found" description="Try a broader spelling, level range, subject type, vocabulary type, or SRS stage." /> : <section aria-label="Search results" className={styles.subjectList} {...firstResultsReveal}>{visibleResults.map((result) => <SubjectTile key={result.subject.id} subject={result.subject} assignment={result.assignment} statistic={statisticBySubject.get(result.subject.id)} returnTo={currentSearchHref} />)}{visibleResults.length < results.length ? <div className={styles.resultPager}><p>Showing {visibleResults.length.toLocaleString()} of {results.length.toLocaleString()} matches</p><Button type="button" tone="ghost" onClick={() => setVisiblePages((pages) => pages + 1)}>Show {Math.min(RESULTS_PER_PAGE, results.length - visibleResults.length)} more</Button></div> : null}</section>}
+    <div>
+      <div inert={!showMatchFilters} aria-hidden={!showMatchFilters}>
+        <AnimatePresence initial={false}>
+          {showMatchFilters && (
+            <motion.div
+              className={styles.matchFilterReveal}
+              initial={{ height: 0, opacity: 0, y: -6 }}
+              animate={{ height: "auto", opacity: 1, y: 0 }}
+              exit={{ height: 0, opacity: 0, y: -6, transition: { duration: reducedMotion ? 0 : 0.16 } }}
+              transition={{ duration: reducedMotion ? 0 : 0.22, ease: [0.2, 0, 0, 1] }}
+            >
+              <div role="group" aria-label="Match type" className={styles.matchFilters}>
+                <button type="button" aria-pressed={!showingRadicals} onClick={() => { setRadicalOnly(false); resetVisiblePages(); }}>All results</button>
+                <button type="button" aria-pressed={showingRadicals} onClick={() => { setRadicalOnly(true); resetVisiblePages(); }}>By radical · {radicalResults.length}</button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {isLoading ? <div className={styles.subjectList} aria-busy="true">{Array.from({ length: 8 }, (_, index) => <SubjectTileSkeleton key={index} />)}</div> : isError ? <EmptyState title="Search is unavailable" description="WaniKani did not return your subject catalog. Refresh to try again." /> : results.length === 0 ? <EmptyState title="No subjects found" description="Try a broader spelling, level range, subject type, vocabulary type, or SRS stage." /> : <section aria-label="Search results" className={styles.subjectList} {...firstResultsReveal}>{visibleResults.map((result) => <SubjectTile key={result.subject.id} subject={result.subject} radicalMatch={result.radicalMatch} assignment={result.assignment} statistic={statisticBySubject.get(result.subject.id)} returnTo={currentSearchHref} />)}{visibleResults.length < results.length ? <div className={styles.resultPager}><p>Showing {visibleResults.length.toLocaleString()} of {results.length.toLocaleString()} matches</p><Button type="button" tone="ghost" onClick={() => setVisiblePages((pages) => pages + 1)}>Show {Math.min(RESULTS_PER_PAGE, results.length - visibleResults.length)} more</Button></div> : null}</section>}
+    </div>
   </main>;
 }

@@ -50,3 +50,25 @@ describe("subject fuzzy search", () => {
     expect(searchSubjects(catalog, [], { ...DEFAULT_SEARCH_FILTERS, vocabularyTypes: [] })).toHaveLength(catalog.length);
   });
 });
+
+describe("kanji radical search", () => {
+  const tree = subject(1, "radical", "木", "Tree", "");
+  const rest = subject(2, "kanji", "休", "Rest", "きゅう", 4);
+  rest.data.component_subject_ids = [tree.id];
+  const wood = subject(3, "kanji", "木", "Tree", "もく", 2);
+  wood.data.component_subject_ids = [tree.id];
+
+  it.each(["TREE", "木"])("looks up %s outside the filtered level, type and stage", (query) => {
+    const assignments = [{ data: { subject_id: rest.id, srs_stage: 9 } }] as Assignment[];
+    const results = searchSubjects([tree, rest, wood], assignments, { ...DEFAULT_SEARCH_FILTERS, query, types: ["kanji"], minLevel: 4, srs: ["burned"] });
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ subject: rest, matchedOn: "radical", radicalMatch: { label: "木 Tree radical", radical: tree } });
+  });
+
+  it("preserves direct matches without duplication or prefix expansion", () => {
+    const results = searchSubjects([tree, rest, wood], [], { ...DEFAULT_SEARCH_FILTERS, query: "tree" });
+    expect(results.map((result) => result.subject.id)).toEqual([1, 3, 2]);
+    expect(results[1].matchedOn).toBe("meaning");
+    expect(searchSubjects([tree, rest], [], { ...DEFAULT_SEARCH_FILTERS, query: "tre" }).some((result) => result.radicalMatch)).toBe(false);
+  });
+});

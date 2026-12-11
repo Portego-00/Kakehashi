@@ -7,6 +7,7 @@ import { filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blockno
 import { getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote, type DefaultReactSuggestionItem, type FloatingUIOptions } from '@blocknote/react';
 import { autoPlacement, offset, shift, size } from '@floating-ui/react-dom';
 import { ArrowDown, ArrowUp, ArrowUpRight, Bold, BookOpen, Check, CheckSquare, ChevronDown, Code, Copy, FileText, Heading1, Heading2, Indent, Italic, Keyboard, Lightbulb, Link2, List, ListOrdered, MessageSquareText, Minus, Outdent, Pencil, Plus, Quote, Redo2, Search, Table2, Trash2, Type, Underline, Undo2, Volume2, X } from 'lucide-react';
+import { type RadicalMatchInfo, findRadicalMatches } from '../../../shared/radicalSearch';
 import { toHiragana } from 'wanakana';
 import type { NotebookBlock, NotebookSentence } from './model';
 import type { NotebookEditorProps, NotebookEditorSubject, NotebookSentenceInput } from './editor-contract';
@@ -38,12 +39,15 @@ function isSafeLink(href: string) {
 function findSubjects(subjects: NotebookEditorSubject[], query: string, type = 'all') {
   const needle = query.trim().normalize('NFKC').toLocaleLowerCase();
   const kana = toHiragana(needle);
+  const radicalMatches = findRadicalMatches(subjects, query);
   return subjects.flatMap((subject) => {
     if (type !== 'all' && subject.object !== type && !(type === 'vocabulary' && subject.object === 'kana_vocabulary')) return [];
     const values = [subjectLabel(subject), ...subject.data.meanings.map((entry) => entry.meaning), ...(subject.data.auxiliary_meanings?.filter((entry) => entry.type === 'whitelist').map((entry) => entry.meaning) || []), ...(subject.data.readings?.map((entry) => entry.reading) || [])].map((value) => value.normalize('NFKC').toLocaleLowerCase());
     const exact = values.some((value) => value === needle || value === kana);
-    return !needle || values.some((value) => value.includes(needle) || value.includes(kana)) ? [{ subject, score: exact ? 0 : 1 }] : [];
-  }).sort((a, b) => a.score - b.score || (a.subject.data.level || 0) - (b.subject.data.level || 0)).slice(0, 50).map(({ subject }) => subject);
+    const direct = !needle || values.some((value) => value.includes(needle) || value.includes(kana));
+    const radicalMatch = radicalMatches.get(subject.id);
+    return direct || radicalMatch ? [{ subject, radicalMatch, score: exact ? 0 : radicalMatch ? 1 : 2 }] : [];
+  }).sort((a, b) => a.score - b.score || (a.subject.data.level || 0) - (b.subject.data.level || 0)).slice(0, 50);
 }
 
 function insertBlock(editor: Editor, block: PartialBlock) {
@@ -258,7 +262,7 @@ function EditorContent(props: NotebookEditorProps) {
         {title !== undefined ? <div className="nb-page-heading">{icon ? <span className="nb-page-icon" aria-hidden><MobilePageIcon icon={icon} size={42} /></span> : null}<textarea ref={titleInput} className="nb-title" aria-label="Page title" value={draftTitle} rows={1} placeholder="Untitled" maxLength={240} readOnly={readOnly || nativeEditing || !onTitleChange} onChange={(event) => { const next = event.target.value.replace(/\n/g, ''); setDraftTitle(next); void actions.current.onTitleChange?.(next).catch(report); }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); editor.focus(); editor.setTextCursorPosition(editor.document[0], 'start'); } }} /></div> : null}
         <BlockNoteView editor={editor} theme={theme} editable={!readOnly} formattingToolbar={false} sideMenu={false} slashMenu={false} filePanel={false} onChange={() => { void actions.current.onChange(editor.document as NotebookBlock[]).catch(report); }}>
           <SuggestionMenuController triggerCharacter="/" floatingUIOptions={suggestionPosition} getItems={async (query) => filterSuggestionItems(slashItems, query)} />
-          <SuggestionMenuController triggerCharacter="@" floatingUIOptions={suggestionPosition} minQueryLength={1} getItems={async (query) => findSubjects(subjects, query).slice(0, 15).map((subject) => ({ title: subjectLabel(subject), subtext: [subjectReading(subject), subjectMeaning(subject)].filter(Boolean).join(' · '), icon: <BookOpen size={17} />, onItemClick: () => insertWord(subject, true) }))} />
+          <SuggestionMenuController triggerCharacter="@" floatingUIOptions={suggestionPosition} minQueryLength={1} getItems={async (query) => findSubjects(subjects, query).slice(0, 15).map(({ subject, radicalMatch }) => ({ title: subjectLabel(subject), subtext: [subjectReading(subject), subjectMeaning(subject), radicalMatch?.label].filter(Boolean).join(' · '), icon: <BookOpen size={17} />, onItemClick: () => insertWord(subject, true) }))} />
         </BlockNoteView>
       </main>
       {!readOnly ? <div className="nb-toolbar" role="toolbar" aria-label="Page editing tools">
@@ -308,7 +312,7 @@ function EditorPicker({ picker, editor, subjects, sentences, pages, onClose, onW
     if (!queryText || picker.type !== 'sentence' || writeSentence) return [];
     const result: { subject: NotebookEditorSubject; japanese: string; english: string }[] = [];
     const seen = new Set(sentences.map((entry) => entry.japanese));
-    const matchingIds = new Set(words.map((entry) => entry.id));
+    const matchingIds = new Set(words.map(({ subject }) => subject.id));
     for (const subject of subjects) for (const sentence of subject.data.context_sentences || []) {
       if (seen.has(sentence.ja) || !(matchingIds.has(subject.id) || sentence.ja.includes(queryText) || sentence.en.toLocaleLowerCase().includes(queryText))) continue;
       seen.add(sentence.ja); result.push({ subject, japanese: sentence.ja, english: sentence.en });
@@ -367,7 +371,7 @@ function EditorPicker({ picker, editor, subjects, sentences, pages, onClose, onW
         <SearchField value={query} onChange={setQuery} label="Search vocabulary, kanji or radicals" />
         <div className="nb-tabs" role="tablist" aria-label="Subject type">{[['all', 'All'], ['vocabulary', 'Words'], ['kanji', 'Kanji'], ['radical', 'Radicals']].map(([key, label]) => <button key={key} type="button" role="tab" aria-selected={wordType === key} onClick={() => setWordType(key)}>{label}</button>)}</div>
         <label className="nb-inline-choice"><input type="checkbox" checked={inline} onChange={(event) => setInline(event.target.checked)} />Insert inline in the text</label>
-        <div className="nb-results">{words.map((subject) => <SubjectRow key={subject.id} subject={subject} onClick={() => { dialog.current?.close(); onWord(subject, inline); }} />)}{!words.length ? <p className="nb-empty">No words found. Try Japanese, a reading, or a meaning.</p> : null}</div>
+        <div className="nb-results">{words.map(({ subject, radicalMatch }) => <SubjectRow key={subject.id} radicalMatch={radicalMatch} subject={subject} onClick={() => { dialog.current?.close(); onWord(subject, inline); }} />)}{!words.length ? <p className="nb-empty">No words found. Try Japanese, a reading, or a meaning.</p> : null}</div>
       </> : null}
       {picker.type === 'page' ? <><SearchField value={query} onChange={setQuery} label="Search pages" /><div className="nb-results">{pages.filter((page) => !queryText || page.title.toLocaleLowerCase().includes(queryText)).map((page) => <button type="button" className="nb-result" key={page.id} onClick={() => add({ type: 'pageLink', props: { pageId: page.id } })}><MobilePageIcon icon={page.icon} /><span>{page.title || 'Untitled'}</span></button>)}{!pages.length ? <p className="nb-empty">Create another page to link it here.</p> : null}</div></> : null}
       {picker.type === 'sentence' ? <>
@@ -376,7 +380,7 @@ function EditorPicker({ picker, editor, subjects, sentences, pages, onClose, onW
           <label>Japanese<textarea required maxLength={2000} rows={3} value={japanese} lang="ja" onChange={(event) => setJapanese(event.target.value)} placeholder="日本語の例文" disabled={saving} /></label>
           <label>Reading <span className="nb-optional">(optional)</span><input maxLength={2000} value={kana} lang="ja" onChange={(event) => setKana(event.target.value)} disabled={saving} /></label>
           <label>Translation <span className="nb-optional">(optional)</span><textarea maxLength={4000} rows={2} value={english} onChange={(event) => setEnglish(event.target.value)} disabled={saving} /></label>
-          <fieldset className="nb-linked-words"><legend>Linked vocabulary</legend>{subjectIds.length ? <div className="nb-selected-words">{subjectIds.map((id) => <button key={id} type="button" disabled={saving} aria-label={`Remove ${subjects.find((entry) => entry.id === id) ? subjectLabel(subjects.find((entry) => entry.id === id)!) : id}`} onClick={() => setSubjectIds((current) => current.filter((value) => value !== id))}>{subjects.find((entry) => entry.id === id) ? subjectLabel(subjects.find((entry) => entry.id === id)!) : `Subject ${id}`}<X size={14} /></button>)}</div> : null}<SearchField value={query} onChange={setQuery} label="Search words to link" />{query.trim() ? <div className="nb-linked-word-results">{words.slice(0, 12).map((subject) => <SubjectRow key={subject.id} subject={subject} selected={subjectIds.includes(subject.id)} onClick={() => setSubjectIds((current) => current.includes(subject.id) ? current.filter((id) => id !== subject.id) : current.length < 64 ? [...current, subject.id] : current)} />)}</div> : null}</fieldset>
+          <fieldset className="nb-linked-words"><legend>Linked vocabulary</legend>{subjectIds.length ? <div className="nb-selected-words">{subjectIds.map((id) => <button key={id} type="button" disabled={saving} aria-label={`Remove ${subjects.find((entry) => entry.id === id) ? subjectLabel(subjects.find((entry) => entry.id === id)!) : id}`} onClick={() => setSubjectIds((current) => current.filter((value) => value !== id))}>{subjects.find((entry) => entry.id === id) ? subjectLabel(subjects.find((entry) => entry.id === id)!) : `Subject ${id}`}<X size={14} /></button>)}</div> : null}<SearchField value={query} onChange={setQuery} label="Search words to link" />{query.trim() ? <div className="nb-linked-word-results">{words.slice(0, 12).map(({ subject, radicalMatch }) => <SubjectRow key={subject.id} radicalMatch={radicalMatch} subject={subject} selected={subjectIds.includes(subject.id)} onClick={() => setSubjectIds((current) => current.includes(subject.id) ? current.filter((id) => id !== subject.id) : current.length < 64 ? [...current, subject.id] : current)} />)}</div> : null}</fieldset>
           {error ? <p className="nb-error" role="alert">{error}</p> : null}<button className="nb-primary-button" type="submit" disabled={saving || !japanese.trim()}>{saving ? 'Saving…' : selectedSentence ? 'Save sentence' : 'Add sentence'}</button>
         </form> : <><SearchField value={query} onChange={setQuery} label="Search sentences or vocabulary" /><div className="nb-results">{sentenceResults.map((sentence) => <button key={sentence.id} type="button" className="nb-sentence-result" disabled={saving} onClick={() => { dialog.current?.close(); onSentence(sentence); }}><span lang="ja">{sentence.japanese}</span>{sentence.english ? <span>{sentence.english}</span> : null}</button>)}{builtInResults.map((entry) => <button key={`${entry.subject.id}-${entry.japanese}`} type="button" className="nb-sentence-result" disabled={saving} onClick={() => { void saveSentence({ japanese: entry.japanese, kana: '', english: entry.english, subjectIds: [entry.subject.id] }); }}><span lang="ja">{entry.japanese}</span><span>{entry.english}</span><span className="nb-optional">From {subjectLabel(entry.subject)}</span></button>)}{!sentenceResults.length && !builtInResults.length ? <p className="nb-empty">{queryText ? 'No sentences found. Try a word or write an example.' : 'Your linked sentences will appear here. Search vocabulary for examples, or write your own.'}</p> : null}</div>{error ? <p className="nb-error" role="alert">{error}</p> : null}</>}
       </> : null}
@@ -389,6 +393,6 @@ function EditorPicker({ picker, editor, subjects, sentences, pages, onClose, onW
 function SearchField({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
   return <div className="nb-search"><Search size={18} aria-hidden /><input type="search" aria-label={label} placeholder={label} value={value} onChange={(event) => onChange(event.target.value)} autoComplete="off" autoCapitalize="none" autoCorrect="off" /></div>;
 }
-function SubjectRow({ subject, onClick, selected }: { subject: NotebookEditorSubject; onClick: () => void; selected?: boolean }) {
-  return <button type="button" className="nb-result nb-subject-result" data-kind={subject.object} onClick={onClick} aria-pressed={selected}><span className="nb-result-character"><SubjectCharacter subject={subject} label={subjectLabel(subject)} /></span><span className="nb-result-description"><span>{subjectMeaning(subject)}</span>{subjectReading(subject) ? <span lang="ja">{subjectReading(subject)}</span> : null}</span>{selected ? <Check size={18} /> : <span className="nb-result-level">{subject.data.level ? `Lv ${subject.data.level}` : ''}</span>}</button>;
+function SubjectRow({ subject, radicalMatch, onClick, selected }: { subject: NotebookEditorSubject; radicalMatch?: RadicalMatchInfo<NotebookEditorSubject>; onClick: () => void; selected?: boolean }) {
+  return <button type="button" className="nb-result nb-subject-result" data-kind={subject.object} onClick={onClick} aria-pressed={selected}><span className="nb-result-character"><SubjectCharacter subject={subject} label={subjectLabel(subject)} /></span><span className="nb-result-description"><span>{subjectMeaning(subject)}</span>{subjectReading(subject) ? <span lang="ja">{subjectReading(subject)}</span> : null}{radicalMatch ? <span className="nb-radical-match" role="img" aria-label={radicalMatch.label}><SubjectCharacter subject={radicalMatch.radical} label={subjectLabel(radicalMatch.radical)} /></span> : null}</span>{selected ? <Check size={18} /> : <span className="nb-result-level">{subject.data.level ? `Lv ${subject.data.level}` : ''}</span>}</button>;
 }

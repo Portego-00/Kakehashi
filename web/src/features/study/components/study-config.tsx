@@ -1,5 +1,6 @@
 "use client";
 
+import { RadicalMatch } from "@/features/subjects/components/RadicalMatch";
 import { Check, ListPlus, Search, SlidersHorizontal, X } from "lucide-react";
 import { useDeferredValue, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { SrsStageIcon, srsStageLabel } from "@/components/SrsStageIcon";
@@ -7,7 +8,7 @@ import { AnimePicker } from "@/features/anime/AnimePicker";
 import { hasSelectedAnime } from "@/features/anime/types";
 import { SubjectCharacter } from "@/features/subjects/components/SubjectCharacter";
 import { VocabularyTypeFilter } from "@/features/subjects/components/VocabularyTypeFilter";
-import { searchSubjects } from "@/features/subjects/search";
+import { limitSearchResults, searchSubjects } from "@/features/subjects/search";
 import type { Assignment, Subject, SubjectType } from "@/types/wanikani";
 import { AddToSubjectListsDialog, type SubjectListsState } from "@/features/subjects/components/AddToSubjectListsDialog";
 import { matchesStudyDate } from "../../../../../src/utils/studyDateFilter";
@@ -103,7 +104,7 @@ function CustomSubjectPicker({ mode, subjects, assignments, lists, filters, user
       return stageMatches && listMatches && (isLessons || matchesStudyDate(assignment, filters.studyDate));
     });
   }, [assignments, deferredQuery, effectiveMaxLevel, effectiveMinLevel, filters.selectedSrsStages, filters.subjectTypes, filters.studyDate, isLessons, selectedListSubjectIds, subjects, vocabularyTypes]);
-  const shown = matching.slice(0, 200);
+  const shown = limitSearchResults(matching, 200);
   const allMatchingSelected = matching.length > 0 && matching.every(({ subject }) => selectedSet.has(subject.id));
   const activeFilterCount = Number(filters.subjectTypes.length !== SUBJECT_TYPES.length)
     + Number(filters.selectedSrsStages.length !== SRS_STAGES.length)
@@ -294,7 +295,7 @@ function CustomSubjectPicker({ mode, subjects, assignments, lists, filters, user
 
       {shown.length ? (
         <ul className={styles.reviewSubjectList} aria-labelledby={resultHeadingId}>
-          {shown.map(({ subject, assignment }) => {
+          {shown.map(({ subject, assignment, radicalMatch }) => {
             const active = selectedSet.has(subject.id);
             const meaning = subject.data.meanings.find((item) => item.primary)?.meaning ?? subject.data.meanings[0]?.meaning ?? subject.data.slug;
             const stage = assignment?.data.srs_stage ?? 0;
@@ -308,12 +309,13 @@ function CustomSubjectPicker({ mode, subjects, assignments, lists, filters, user
                   data-active={active}
                   data-type={subject.object}
                   aria-pressed={active}
-                  aria-label={`Choose ${accessibleIdentity}, ${SUBJECT_TYPE_LABELS[subject.object]}, level ${subject.data.level}, ${stage ? srsStageLabel(stage) : "Locked"}`}
+                  aria-label={`Choose ${accessibleIdentity}${radicalMatch ? `, ${radicalMatch.label}` : ""}, ${SUBJECT_TYPE_LABELS[subject.object]}, level ${subject.data.level}, ${stage ? srsStageLabel(stage) : "Locked"}`}
                   onClick={() => set("selectedSubjectIds", toggleValue(filters.selectedSubjectIds, subject.id))}
                 >
                   <SubjectCharacter subject={subject} fallbackText="◈" imageSize="2rem" className={styles.reviewSubjectCharacter} imageTone={isLessons ? "subject" : "light"} data-character-count={Math.min(characterCount, 12)} />
                   <span className={styles.reviewSubjectCopy}>
                     <strong>{meaning}</strong>
+                    <RadicalMatch match={radicalMatch} />
                     <span className={styles.reviewSubjectMeta}>
                       {SUBJECT_TYPE_LABELS[subject.object]} · Level {subject.data.level}
                       <span className={styles.reviewSubjectInlineSrs}> · {stage ? srsStageLabel(stage) : "Locked"}</span>
@@ -337,7 +339,7 @@ function CustomSubjectPicker({ mode, subjects, assignments, lists, filters, user
           <p>Change the search or filters to widen the list.</p>
         </div>
       )}
-      {matching.length > 200 ? <p className={styles.reviewPickerHint}>Showing the first 200 matches. Bulk selection still includes all {matching.length.toLocaleString()}.</p> : null}
+      {matching.length > shown.length ? <p className={styles.reviewPickerHint}>Showing the first {shown.length} matches. Bulk selection still includes all {matching.length.toLocaleString()}.</p> : null}
       {subjectLists && showAddToLists ? <AddToSubjectListsDialog open subjectIds={[...selectedSet].filter((id) => runnableSubjectIds.has(id))} subjectLabel={`${selectedCount} ${selectedCount === 1 ? "subject" : "subjects"}`} subjectType="" subjectLists={subjectLists} onClose={() => setShowAddToLists(false)} /> : null}
     </section>
   );

@@ -36,11 +36,14 @@ import {
   syncSubjectListsNow,
 } from "../utils/subjectLists";
 import { getSubjectTypeColor } from "../utils/subjectColors";
-import { rankSubjectsByQuery } from "../utils/subjectSearch";
+import { RadicalMatch } from "./RadicalMatch";
+import { type RadicalMatchInfo, findRadicalMatches } from "../../shared/radicalSearch";
+import { rankSubjectsByQuery, type SearchableSubjectLike } from "../utils/subjectSearch";
 import { useTheme } from "../utils/theme";
 import { matchesVocabularyTypes } from "../utils/vocabularyTypeFilter";
 
 export interface LessonPickerItem {
+  radicalMatch?: RadicalMatchInfo;
   id: number;
   assignmentId: number;
   subjectId: number;
@@ -52,6 +55,7 @@ export interface LessonPickerItem {
       meanings: { meaning: string; primary?: boolean }[];
       readings?: { reading: string; primary?: boolean }[];
       level: number;
+      component_subject_ids?: number[] | null;
       parts_of_speech?: string[] | null;
       character_images?: any[];
     };
@@ -66,6 +70,7 @@ interface LevelSectionData {
 }
 
 interface LessonPickerProps {
+  radicals?: SearchableSubjectLike[];
   lessons: LessonPickerItem[];
   onStart: (selectedLessons: LessonPickerItem[]) => void;
   onCancel: () => void;
@@ -373,6 +378,7 @@ const LessonItem = React.memo(
             sizing={sizing}
           />
         </TouchableOpacity>
+        <RadicalMatch match={item.radicalMatch} compact alignLeft={unlockCount !== undefined} />
         <LessonUnlockBadge item={item} count={unlockCount} onPress={onShowUnlocks} />
       </View>
     );
@@ -550,6 +556,7 @@ LevelSection.displayName = "LevelSection";
 export default function LessonPicker({
   lessons,
   onStart,
+  radicals,
   onCancel,
   lessonUnlocks,
   unlockStatus,
@@ -613,22 +620,12 @@ export default function LessonPicker({
       return matchingLessons;
     }
 
-    const searchableLessons = matchingLessons.map((lesson) => ({
-      id: lesson.id,
-      object: lesson.subject.object,
-      data: {
-        level: lesson.subject.data.level,
-        characters: lesson.subject.data.characters,
-        meanings: lesson.subject.data.meanings,
-        readings: lesson.subject.data.readings ?? null,
-      },
-      lesson,
-    }));
-
-    return rankSubjectsByQuery(searchableLessons, query).map(
-      ({ subject }) => subject.lesson
+    const searchableLessons = matchingLessons.map((lesson) => ({ ...lesson.subject, lesson }));
+    const radicalMatches = findRadicalMatches(radicals ?? searchableLessons, query, searchableLessons);
+    return rankSubjectsByQuery(searchableLessons, query, { radicalMatches }).map(
+      ({ subject, radicalMatch }) => radicalMatch ? { ...subject.lesson, radicalMatch } : subject.lesson
     );
-  }, [lessons, searchQuery, vocabularyTypes]);
+  }, [lessons, searchQuery, vocabularyTypes, radicals]);
 
   const lessonSubjects = useMemo(() => lessons.map((lesson) => lesson.subject), [lessons]);
 
@@ -1157,9 +1154,10 @@ export default function LessonPicker({
               />
             </View>
             <View style={styles.listLessonDetails}>
-              <Text style={[styles.listLessonMeaning, { color: theme.textColor }]}>
+              <Text style={[styles.listLessonMeaning, { color: theme.textColor }, lesson.radicalMatch && { paddingRight: 26 }]}>
                 {contentDisplay.meaning(lesson.subject, getPrimaryMeaning(lesson))}
               </Text>
+              <RadicalMatch match={lesson.radicalMatch} />
               <View style={styles.listLessonMetaRow}>
                 <Text style={[styles.listLessonType, { color: theme.textSecondary }]}>
                   {lesson.subject.object === "kana_vocabulary"
@@ -1285,7 +1283,7 @@ export default function LessonPicker({
           />
           <TextInput
             style={[styles.searchInput, { color: theme.headerText }]}
-            placeholder="Search by meaning or characters..."
+            placeholder="Meaning, character, or radical"
             placeholderTextColor="rgba(255, 255, 255, 0.7)"
             value={searchQuery}
             onChangeText={setSearchQuery}

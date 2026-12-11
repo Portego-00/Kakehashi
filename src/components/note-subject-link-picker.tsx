@@ -24,6 +24,8 @@ import {
 } from "react-native";
 
 import { type Subject, getSubjects } from "../utils/api";
+import { findRadicalMatches, limitSearchResults } from "../../shared/radicalSearch";
+import { RadicalMatch } from "./RadicalMatch";
 import { getAllSubjects } from "../utils/cache";
 import { fontStyles } from "../utils/fonts";
 import {
@@ -164,6 +166,10 @@ export default function NoteSubjectLinkPicker({
     };
   }, [apiToken, loadAttempt]);
 
+  const radicalMatches = useMemo(
+    () => findRadicalMatches(subjects, deferredQuery),
+    [subjects, deferredQuery],
+  );
   const results = useMemo(() => {
     const trimmedQuery = deferredQuery.trim();
     if (subjects.length === 0) return [];
@@ -178,12 +184,13 @@ export default function NoteSubjectLinkPicker({
     }
 
     const config = getDefaultSubjectSearchConfig(trimmedQuery.length);
-    return rankSubjectsByQuery(matchingSubjects, trimmedQuery, {
+    const ranked = rankSubjectsByQuery(matchingSubjects, trimmedQuery, {
       minScore: config.minScore,
-    })
-      .slice(0, Math.min(config.maxResults, 60))
+      radicalMatches,
+    });
+    return limitSearchResults(ranked, Math.min(config.maxResults, 60))
       .map(({ subject }) => subject);
-  }, [deferredQuery, subjects, vocabularyTypes]);
+  }, [deferredQuery, subjects, vocabularyTypes, radicalMatches]);
 
   const renderSubject = useCallback(
     ({ item }: { item: Subject }) => {
@@ -196,7 +203,7 @@ export default function NoteSubjectLinkPicker({
       return (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Link to ${getDisplayCharacters(item)}, ${meaning}`}
+          accessibilityLabel={[`Link to ${getDisplayCharacters(item)}, ${meaning}`, radicalMatches.get(item.id)?.label].filter(Boolean).join(", ")}
           onPress={() => onSelect(item)}
           style={({ pressed }) => [
             styles.resultRow,
@@ -222,7 +229,7 @@ export default function NoteSubjectLinkPicker({
           <View style={styles.resultText}>
             <Text
               numberOfLines={1}
-              style={[styles.resultMeaning, { color: theme.textColor }]}
+              style={[styles.resultMeaning, { color: theme.textColor }, radicalMatches.has(item.id) && { paddingRight: 26 }]}
             >
               {meaning}
             </Text>
@@ -234,13 +241,14 @@ export default function NoteSubjectLinkPicker({
                 ? `${readings} · Level ${item.data.level}`
                 : `${formatSubjectType(item.object)} · Level ${item.data.level}`}
             </Text>
+            <RadicalMatch match={radicalMatches.get(item.id)} />
           </View>
 
           <Ionicons name="link" size={17} color={theme.textSecondary} />
         </Pressable>
       );
     },
-    [onSelect, subjectColors, theme],
+    [onSelect, subjectColors, theme, radicalMatches],
   );
 
   const trimmedQuery = query.trim();

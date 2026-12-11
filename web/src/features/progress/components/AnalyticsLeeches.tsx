@@ -1,5 +1,7 @@
 "use client";
 
+import { findRadicalMatches } from "@/features/subjects/search";
+import { RadicalMatch } from "@/features/subjects/components/RadicalMatch";
 import Link from "next/link";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, Download, Eye, Play, RotateCcw, Search, Shuffle, SlidersHorizontal, X } from "lucide-react";
@@ -80,6 +82,7 @@ export function LeechesWidget({ insights, subjects = [], expanded = false }: { i
   const [notice, setNotice] = useState("");
   const [now] = useState(() => Date.now());
   const countId = useId();
+  const radicalMatches = useMemo(() => findRadicalMatches(subjects, query), [subjects, query]);
   const filtered = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     const newLessonCutoff = now - 7 * 86_400_000;
@@ -90,7 +93,7 @@ export function LeechesWidget({ insights, subjects = [], expanded = false }: { i
       if (item.errors < minimumErrors || (weakest !== "all" && item.weakest !== weakest)) return false;
       if (excludeNew && (!item.assignment?.data.started_at || Date.parse(item.assignment.data.started_at) >= newLessonCutoff)) return false;
       if (neverPassed && !neverPassedGuru(item)) return false;
-      return !needle || [item.subject.data.characters, item.subject.data.slug, ...item.subject.data.meanings.map((meaning) => meaning.meaning), ...(item.subject.data.readings ?? []).map((reading) => reading.reading)].some((value) => value?.toLocaleLowerCase().includes(needle));
+      return !needle || radicalMatches.has(item.subject.id) || [item.subject.data.characters, item.subject.data.slug, ...item.subject.data.meanings.map((meaning) => meaning.meaning), ...(item.subject.data.readings ?? []).map((reading) => reading.reading)].some((value) => value?.toLocaleLowerCase().includes(needle));
     }).sort((a, b) => {
       const difference = sort === "accuracy" ? (a.accuracy ?? 101) - (b.accuracy ?? 101)
         : sort === "errors" ? b.errors - a.errors
@@ -99,7 +102,7 @@ export function LeechesWidget({ insights, subjects = [], expanded = false }: { i
             : b.score - a.score;
       return difference || b.score - a.score || a.subject.id - b.subject.id;
     });
-  }, [excludeNew, hideBurned, insights.difficultItems, minimumErrors, neverPassed, now, query, scoring, sort, stage, type, weakest]);
+  }, [excludeNew, hideBurned, insights.difficultItems, minimumErrors, neverPassed, now, query, radicalMatches, scoring, sort, stage, type, weakest]);
   const pageSize = expanded ? 25 : 5;
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pageCount - 1);
@@ -161,7 +164,7 @@ export function LeechesWidget({ insights, subjects = [], expanded = false }: { i
         <tbody>{visible.map((item) => <tr key={item.subject.id}>
           <th scope="row"><Link href={`/subjects/${item.subject.id}?returnTo=${encodeURIComponent("/analytics")}`} className={styles.subject}>
             <SubjectCharacter subject={item.subject} className={styles.character} imageSize="2rem" data-type={item.subject.object} />
-            <span><strong>{meaningOf(item.subject)}</strong><span title={`${item.weakest === "reading" ? "Reading" : "Meaning"} difficulty`}>Level {item.subject.data.level}{expanded ? ` · ${item.weakest === "reading" ? "Reading" : "Meaning"}` : ""}</span>{sort === "stuck" && neverPassedGuru(item) ? <span>{Math.max(0, Math.floor((now - lessonTimestamp(item)) / 86_400_000))} days since lesson</span> : null}</span>
+            <span><strong>{meaningOf(item.subject)}</strong><RadicalMatch match={radicalMatches.get(item.subject.id)} /><span title={`${item.weakest === "reading" ? "Reading" : "Meaning"} difficulty`}>Level {item.subject.data.level}{expanded ? ` · ${item.weakest === "reading" ? "Reading" : "Meaning"}` : ""}</span>{sort === "stuck" && neverPassedGuru(item) ? <span>{Math.max(0, Math.floor((now - lessonTimestamp(item)) / 86_400_000))} days since lesson</span> : null}</span>
           </Link></th>
           <td className={styles.detailColumn}>{srsBucketForStage(item.assignment?.data.srs_stage ?? 0)}</td>
           <td className={styles.numeric}>{item.score.toLocaleString(undefined, { maximumFractionDigits: 1 })}</td>

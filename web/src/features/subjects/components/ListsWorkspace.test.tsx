@@ -151,7 +151,7 @@ describe("subject list workspace", () => {
     const body = dialog.querySelector<HTMLElement>('[class*="addDialogBody"]');
     expect(body).not.toBeNull();
     expect(body?.querySelector('[class*="addDialogResults"]')).not.toBeNull();
-    const search = within(dialog).getByPlaceholderText("Try 日本, Japan, or nihon");
+    const search = within(dialog).getByPlaceholderText("Try 日本, Japan, nihon, or a radical");
     expect(search).toHaveFocus();
     fireEvent.change(search, { target: { value: "Detailed" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));

@@ -1,3 +1,5 @@
+import { findRadicalMatches } from "../../../shared/radicalSearch";
+import { RadicalMatch } from "../../../src/components/RadicalMatch";
 import type { FlatListInstance } from "react-native";
 import { useLearningDisplay } from "../../../src/features/translation-packages/display";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -180,6 +182,10 @@ export default function SubjectListEditorScreen() {
   const [isRenaming, setIsRenaming] = useState(false);
 
   const [allSubjects, setAllSubjects] = useState<Subject[] | null>(null);
+  const radicalMatches = useMemo(
+    () => findRadicalMatches(allSubjects ?? [], searchQuery),
+    [allSubjects, searchQuery],
+  );
   const [subjectSrsStageMap, setSubjectSrsStageMap] = useState<
     Map<number, number>
   >(new Map());
@@ -423,9 +429,9 @@ export default function SubjectListEditorScreen() {
 
     const query = searchQuery.trim();
     return query
-      ? rankSubjectsByQuery(filteredByFacets, query).map(({ subject }) => subject)
+      ? rankSubjectsByQuery(filteredByFacets, query, { radicalMatches }).map(({ subject }) => subject)
       : sortSubjectsByLevelAndType(filteredByFacets);
-  }, [allSubjects, filters, hasActiveFrequencyFilter, searchQuery, subjectSrsStageMap]);
+  }, [allSubjects, filters, hasActiveFrequencyFilter, searchQuery, radicalMatches, subjectSrsStageMap]);
 
   const frequencyCandidates = useMemo(
     () => hasActiveFrequencyFilter ? subjectsMatchingNonFrequencyFilters : [],
@@ -577,7 +583,7 @@ export default function SubjectListEditorScreen() {
     const query = searchQuery.trim();
 
     const matchingSubjects = query
-      ? rankSubjectsByQuery(onlySelected, query).map(({ subject }) => subject)
+      ? rankSubjectsByQuery(onlySelected, query, { radicalMatches }).map(({ subject }) => subject)
       : onlySelected;
 
     const ranked = sortSubjectListItems(
@@ -591,6 +597,7 @@ export default function SubjectListEditorScreen() {
   }, [
     allSubjects,
     searchQuery,
+    radicalMatches,
     selectedSubjectIds,
     selectedSubjectOrderIndex,
     selectedSubjectSortMode,
@@ -1189,9 +1196,10 @@ export default function SubjectListEditorScreen() {
             )}
           </TouchableOpacity>
           <View style={styles.itemDetails}>
-            <Text style={[styles.itemMeaning, { color: theme.textColor }]}>
+            <Text style={[styles.itemMeaning, { color: theme.textColor }, radicalMatches.has(item.id) && { paddingRight: 26 }]}>
               {hideMeanings ? " " : display.meaning(item, item.data.meanings[0].meaning)}
             </Text>
+            <RadicalMatch match={radicalMatches.get(item.id)} />
             <View style={styles.itemMetadata}>
               <Text style={[styles.itemType, { color: theme.textSecondary }]}>
                 {item.object}
@@ -1270,9 +1278,10 @@ export default function SubjectListEditorScreen() {
             )}
           </TouchableOpacity>
           <View style={styles.itemDetails}>
-            <Text style={[styles.itemMeaning, { color: theme.textColor }]}>
+            <Text style={[styles.itemMeaning, { color: theme.textColor }, radicalMatches.has(item.id) && { paddingRight: 26 }]}>
               {meaningHidden ? " " : display.meaning(item, item.data.meanings[0].meaning)}
             </Text>
+            <RadicalMatch match={radicalMatches.get(item.id)} />
             <View style={styles.itemMetadata}>
               <Text style={[styles.itemType, { color: theme.textSecondary }]}>
                 {item.object}
@@ -1687,7 +1696,7 @@ export default function SubjectListEditorScreen() {
                   <Text style={[styles.loadMoreText, { color: theme.primary }]}>Load more</Text>
                 </TouchableOpacity>
               </View>
-            ) : null}
+            ) : undefined}
             ListEmptyComponent={
               <View style={styles.emptyState}>
                 <Text style={[styles.emptyStateText, { color: theme.textSecondary }]}>

@@ -23,7 +23,7 @@ export default function ReviewSearchScreen() {
           headerSearchBarOptions: showNativeSearchBar
             ? {
                 placement: "automatic",
-                placeholder: "Search kanji, vocabulary, or meanings...",
+                placeholder: "Kanji, vocab, meanings, or radicals",
                 autoFocus: true,
                 hideNavigationBar: false,
                 onChangeText: (

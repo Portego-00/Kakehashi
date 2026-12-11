@@ -340,6 +340,10 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
     staleTime: 24 * 60 * 60_000,
   });
   const subjects = subjectsQuery.data || EMPTY_SUBJECTS;
+  const lessonRadicals = useQuery({
+    ...catalogSubjectsQuery("types=radical&hidden=false"),
+    enabled: pickingLessons && !isOnVacation && subjects.some((item) => item.object === "kanji"),
+  });
   const vocabularyUnlockLevels = useMemo(() => pickingLessons && preferences.showLessonVocabularyUnlockCounts
     ? [...new Set(subjects.filter((subject) => subject.object === "kanji" && candidateIds.includes(subject.id)).map((subject) => subject.data.level))].sort((a, b) => a - b)
     : [], [candidateIds, pickingLessons, preferences.showLessonVocabularyUnlockCounts, subjects]);
@@ -1136,6 +1140,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   if (!dailyHistoryReady) return <LessonLoading picking={pickingLessons} />;
   if (pickingLessons && assignmentQuery.isSuccess && subjectsQuery.isSuccess && lessonBatchStorageReady) return <LessonPicker
     subjects={subjects.filter((subject) => candidateIds.includes(subject.id))}
+    radicals={lessonRadicals.data}
     limit={dailyRemaining}
     batchSize={preferences.lessonsBatchSize}
     vocabularyUnlockCounts={vocabularyUnlockCounts}

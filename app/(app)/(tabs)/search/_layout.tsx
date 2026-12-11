@@ -21,7 +21,7 @@ export default function SearchLayout() {
             ? {
                 ref: nativeSearchBarRef,
                 placement: "automatic",
-                placeholder: "Search kanji, vocabulary, or meanings...",
+                placeholder: "Kanji, vocab, meanings, or radicals",
                 autoFocus: true,
                 onChangeText: (event) => {
                   const text = event?.nativeEvent?.text ?? "";

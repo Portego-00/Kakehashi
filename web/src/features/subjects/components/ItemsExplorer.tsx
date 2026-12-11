@@ -11,6 +11,7 @@ import { useSubjectCatalog } from "../data";
 import { useFirstSubjectReveal } from "../useFirstSubjectReveal";
 import { matchesVocabularyTypes } from "../vocabulary-types";
 import { VocabularyTypeFilter } from "./VocabularyTypeFilter";
+import { findRadicalMatches } from "../search";
 import { SubjectTile, SubjectTileSkeleton } from "./SubjectTile";
 import styles from "../subjects.module.css";
 
@@ -30,6 +31,7 @@ export function ItemsExplorer({ initialView = "unlocks" }: { initialView?: ItemV
   const assignmentBySubject = useMemo(() => new Map(assignments.map((assignment) => [assignment.data.subject_id, assignment])), [assignments]);
   const statisticBySubject = useMemo(() => new Map(statistics.map((statistic) => [statistic.data.subject_id, statistic])), [statistics]);
 
+  const radicalMatches = useMemo(() => findRadicalMatches(subjects, query), [subjects, query]);
   const rows = useMemo(() => {
     const cutoff = now - days * 86_400_000;
     let selected: Array<{ subject: Subject; sort: number }> = [];
@@ -47,8 +49,8 @@ export function ItemsExplorer({ initialView = "unlocks" }: { initialView?: ItemV
       }).map((assignment) => ({ subject: subjectById.get(assignment.data.subject_id), sort: -(new Date(assignment.data[field]!).getTime()) })).filter((entry): entry is { subject: Subject; sort: number } => Boolean(entry.subject));
     }
     const normalized = query.trim().toLocaleLowerCase();
-    return selected.filter(({ subject }) => (type === "all" || subject.object === type) && matchesVocabularyTypes(subject, vocabularyTypes) && (!normalized || subject.data.characters?.includes(normalized) || subject.data.meanings.some((meaning) => meaning.meaning.toLocaleLowerCase().includes(normalized)) || subject.data.readings?.some((reading) => reading.reading.includes(normalized)))).sort((a, b) => a.sort - b.sort).map((entry) => entry.subject);
-  }, [assignmentBySubject, assignments, days, now, query, statistics, subjectById, type, view, vocabularyTypes]);
+    return selected.filter(({ subject }) => (type === "all" || subject.object === type) && matchesVocabularyTypes(subject, vocabularyTypes) && (!normalized || radicalMatches.has(subject.id) || subject.data.characters?.includes(normalized) || subject.data.meanings.some((meaning) => meaning.meaning.toLocaleLowerCase().includes(normalized)) || subject.data.readings?.some((reading) => reading.reading.includes(normalized)))).sort((a, b) => a.sort - b.sort).map((entry) => entry.subject);
+  }, [assignmentBySubject, assignments, days, now, query, radicalMatches, statistics, subjectById, type, view, vocabularyTypes]);
 
   return <main className={`page ${styles.page}`} data-compact-workspace>
     <ProgressTabs active="items" action={!isLoading ? <Badge>{rows.length.toLocaleString()} {rows.length === 1 ? "item" : "items"}</Badge> : null} />
@@ -62,6 +64,6 @@ export function ItemsExplorer({ initialView = "unlocks" }: { initialView?: ItemV
     </section>
 
     {view === "critical" ? <p className={styles.viewExplanation}>Critical items have aggregate review accuracy below 75%. Burned items are excluded. Lowest accuracy appears first.</p> : null}
-    {isLoading ? <div className={styles.subjectList} aria-busy="true">{Array.from({ length: 8 }, (_, index) => <SubjectTileSkeleton key={index} />)}</div> : isError ? <EmptyState title="Items are unavailable" description="Refresh to request your assignments and review statistics again." /> : rows.length === 0 ? <EmptyState title={`No ${view} match`} description={view === "critical" ? "Try another subject type or search term." : "Try another time range, subject type, or search term."} /> : <section className={styles.subjectList} aria-label={`${view} items`} {...firstResultsReveal}>{rows.map((subject) => <SubjectTile key={subject.id} subject={subject} assignment={assignmentBySubject.get(subject.id)} statistic={statisticBySubject.get(subject.id)} />)}</section>}
+    {isLoading ? <div className={styles.subjectList} aria-busy="true">{Array.from({ length: 8 }, (_, index) => <SubjectTileSkeleton key={index} />)}</div> : isError ? <EmptyState title="Items are unavailable" description="Refresh to request your assignments and review statistics again." /> : rows.length === 0 ? <EmptyState title={`No ${view} match`} description={view === "critical" ? "Try another subject type or search term." : "Try another time range, subject type, or search term."} /> : <section className={styles.subjectList} aria-label={`${view} items`} {...firstResultsReveal}>{rows.map((subject) => <SubjectTile key={subject.id} subject={subject} radicalMatch={radicalMatches.get(subject.id)} assignment={assignmentBySubject.get(subject.id)} statistic={statisticBySubject.get(subject.id)} />)}</section>}
   </main>;
 }

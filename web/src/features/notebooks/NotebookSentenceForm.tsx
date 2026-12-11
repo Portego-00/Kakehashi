@@ -1,5 +1,7 @@
 "use client";
 
+import { findRadicalMatches } from "@/features/subjects/search";
+import { RadicalMatch } from "@/features/subjects/components/RadicalMatch";
 import { useDeferredValue, useMemo, useState, type FormEvent } from "react";
 import { Check, Search, X } from "lucide-react";
 import type { Subject } from "@/types/wanikani";
@@ -27,7 +29,8 @@ export default function NotebookSentenceForm({ sentence, subjects, subjectsLoadi
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const search = useDeferredValue(query);
-  const results = useMemo(() => search.trim() ? findNotebookSubjects(subjects, search, 12, { types: ["kanji", "vocabulary", "kana_vocabulary"] }) : [], [subjects, search]);
+  const radicalMatches = useMemo(() => findRadicalMatches(subjects, search), [subjects, search]);
+  const results = useMemo(() => search.trim() ? findNotebookSubjects(subjects, search, 12, { radicalMatches, types: ["kanji", "vocabulary", "kana_vocabulary"] }) : [], [subjects, search, radicalMatches]);
   const subjectMap = useMemo(() => new Map(subjects.map((subject) => [subject.id, subject])), [subjects]);
 
   const toggleSubject = (id: number) => setSubjectIds((current) => current.includes(id) ? current.filter((subjectId) => subjectId !== id) : [...current, id]);
@@ -62,7 +65,7 @@ export default function NotebookSentenceForm({ sentence, subjects, subjectsLoadi
         {subjectsLoading || subjectsError ? <NotebookSubjectCatalogStatus subjectsLoading={subjectsLoading} subjectsError={subjectsError} onRetrySubjects={onRetrySubjects} rows={search.trim() && !results.length ? 2 : 0} compact /> : null}
         {search.trim() && (results.length || (!subjectsLoading && !subjectsError)) ? <div className={styles.assignmentResults} aria-busy={subjectsLoading || query !== search}>{results.length === 0 ? <p className={styles.emptyResults}>No vocabulary found.</p> : results.map((subject) => <button type="button" key={subject.id} onClick={() => toggleSubject(subject.id)} aria-pressed={subjectIds.includes(subject.id)} className={styles.resultRow}>
           <span className={styles.resultJapanese} lang="ja">{subjectLabel(subject)}</span>
-          <span className={styles.resultCopy}><span>{subjectMeaning(subject)}</span><span lang="ja">{subjectReading(subject)}</span></span>
+          <span className={styles.resultCopy}><span>{subjectMeaning(subject)}</span><RadicalMatch match={radicalMatches.get(subject.id)} /><span lang="ja">{subjectReading(subject)}</span></span>
           {subjectIds.includes(subject.id) ? <Check size={16} aria-hidden /> : null}
         </button>)}</div> : null}
       </div>

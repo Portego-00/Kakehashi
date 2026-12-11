@@ -56,6 +56,22 @@ export const getCurrentPatchNotesVersion = (): string => {
 // Patch notes data - add new entries at the TOP of this array
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "1.6.4",
+    date: "2026-12-11",
+    changes: [
+      {
+        type: "feature",
+        title: "Search Kanji by Radical",
+        description:
+          "Type a radical’s name or character, like “tree” or 木, to find kanji that contain it. A blue badge shows the matching radical. Select “By radical” to see only those kanji.",
+        link: {
+          route: "/(app)/(tabs)/search",
+          label: "Open Search",
+        },
+      },
+    ],
+  },
+  {
     version: "1.6.3",
     date: "2026-12-10",
     changes: [
