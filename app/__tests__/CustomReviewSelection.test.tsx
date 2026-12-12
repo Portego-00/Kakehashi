@@ -52,6 +52,7 @@ let mockAuthState = {
   userData: { id: "user-1", username: "tester", level: 12 },
 };
 let mockSettingsState = {
+  customStudyHideMeanings: false,
   showVocabularyFrequency: true,
   setShowVocabularyFrequency: mockSetShowVocabularyFrequency,
 };
@@ -275,6 +276,7 @@ describe("Custom Review filter selection persistence", () => {
       userData: { id: "user-1", username: "tester", level: 12 },
     };
     mockSettingsState = {
+      customStudyHideMeanings: false,
       showVocabularyFrequency: true,
       setShowVocabularyFrequency: mockSetShowVocabularyFrequency,
     };
@@ -284,6 +286,21 @@ describe("Custom Review filter selection persistence", () => {
     (getAllSubjects as jest.Mock).mockResolvedValue([]);
     (getAllAssignmentsCached as jest.Mock).mockResolvedValue({ data: [] });
     (getSubjectLists as jest.Mock).mockResolvedValue([]);
+  });
+
+  it("keeps the meaning out of both the row and its accessible label when hidden", async () => {
+    mockSettingsState.customStudyHideMeanings = true;
+    (getAllSubjects as jest.Mock).mockResolvedValue([{
+      id: 1001, object: "kanji", data: {
+        characters: "漢", level: 1,
+        meanings: [{ meaning: "Chinese", primary: true }], readings: [],
+      },
+    }]);
+    const screen = render(<CustomReviewSelectionScreen />);
+    const row = await screen.findByLabelText(/^漢, kanji,/);
+    expect(row).toHaveTextContent(/•••/);
+    expect(row).not.toHaveTextContent(/Chinese/);
+    expect(row.props.accessibilityLabel).not.toContain("Chinese");
   });
 
   it.each([

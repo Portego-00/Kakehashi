@@ -7,6 +7,7 @@ interface KeyboardManagerInterface {
    * Set whether the active text field should present a Japanese keyboard.
    * If the text field is currently focused, the keyboard reloads automatically.
    */
+  setPreferredLanguage?(language: "en" | "ja" | null): Promise<boolean>;
   setUseJapaneseKeyboard(enabled: boolean): Promise<boolean>;
 }
 

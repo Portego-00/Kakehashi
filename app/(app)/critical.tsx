@@ -31,7 +31,7 @@ import { fontStyles } from "../../src/utils/fonts";
 import { errorService } from "../../src/services/errorService";
 import { pickBestImage, useRemoteSvg } from "../../src/utils/radicalSvg";
 import { getSubjectTypeColor } from "../../src/utils/subjectColors";
-import { useAuthStore } from "../../src/utils/store";
+import { useAuthStore, useSettingsStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 import { matchesVocabularyTypes } from "../../src/utils/vocabularyTypeFilter";
 import { burnedSubjectIds } from "../../shared/wanikani-srs";
@@ -52,7 +52,7 @@ export default function CriticalItemsScreen() {
   const router = useRouter();
   const { theme } = useTheme();
   const itemMeaning = useItemMeaning();
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [allCriticalItems, setAllCriticalItems] = useState<CriticalItem[]>([]);
   const [filter, setFilter] = useState<ItemType | "all">("all");
@@ -61,9 +61,9 @@ export default function CriticalItemsScreen() {
     object: item.type,
     data: { parts_of_speech: item.partsOfSpeech },
   })), [allCriticalItems]);
-  const [appliedFilter, setAppliedFilter] = useState<ItemType | "all">("all");
-  const [threshold, setThreshold] = useState<number>(DEFAULT_THRESHOLD);
-  const [loadedThreshold, setLoadedThreshold] = useState<number>(DEFAULT_THRESHOLD);
+  const threshold = useSettingsStore((s) => s.criticalAccuracyThreshold) ?? DEFAULT_THRESHOLD;
+  const setThreshold = useSettingsStore((s) => s.setCriticalAccuracyThreshold);
+  const [loadedThreshold, setLoadedThreshold] = useState(0);
   const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
 
   const headerIconColor = theme.isDark ? theme.headerText : "#000000";
@@ -76,10 +76,10 @@ export default function CriticalItemsScreen() {
   // Get filtered items
   const filteredItems = useMemo(() => {
     return criticalItems.filter((item) =>
-      (appliedFilter === "all" || item.type === appliedFilter) &&
+      (filter === "all" || item.type === filter) &&
       matchesVocabularyTypes({ object: item.type, data: { parts_of_speech: item.partsOfSpeech } }, vocabularyTypes),
     );
-  }, [criticalItems, appliedFilter, vocabularyTypes]);
+  }, [criticalItems, filter, vocabularyTypes]);
 
   // Fetch critical items
   const fetchCriticalItems = useCallback(
@@ -259,25 +259,12 @@ export default function CriticalItemsScreen() {
     [apiToken]
   );
 
+  // Serialize expansion requests so an older, smaller result cannot win a race.
   useEffect(() => {
-    fetchCriticalItems(DEFAULT_THRESHOLD);
-  }, [fetchCriticalItems]); // Initial load (default threshold only)
-
-  // Only fetch more data if user expands the threshold beyond what we've loaded.
-  useEffect(() => {
-    if (threshold > loadedThreshold) {
-      fetchCriticalItems(threshold);
+    if (apiToken && !isLoading && !error && threshold > loadedThreshold) {
+      void fetchCriticalItems(threshold);
     }
-  }, [fetchCriticalItems, loadedThreshold, threshold]);
-
-  // Apply filter with debounce effect to prevent UI lag
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setAppliedFilter(filter);
-    }, 50); // Small delay to prevent UI lag
-
-    return () => clearTimeout(timer);
-  }, [filter]);
+  }, [apiToken, error, fetchCriticalItems, isLoading, loadedThreshold, threshold]);
 
   const handleItemPress = (item: CriticalItem) => {
     router.push(`/subject/${item.id}`);
@@ -285,6 +272,7 @@ export default function CriticalItemsScreen() {
 
   const startCustomSessionForFilteredItems = useCallback(
     (mode: "lesson" | "review") => {
+      if (isLoading || error || threshold > loadedThreshold) return;
       const subjectIds = Array.from(new Set(filteredItems.map((item) => item.id)));
 
       if (subjectIds.length === 0) {
@@ -300,7 +288,7 @@ export default function CriticalItemsScreen() {
         params: { subjectIds: subjectIds.join(",") },
       });
     },
-    [filteredItems, router]
+    [filteredItems, router, isLoading, error, threshold, loadedThreshold]
   );
 
   const handleRedoLessons = useCallback(() => {
@@ -322,9 +310,14 @@ export default function CriticalItemsScreen() {
   const handleApplyFilters = (values: Record<string, any>) => {
     setFilter(values.subjectType);
     setVocabularyTypes(values.vocabularyTypes);
+    setError(null);
     setThreshold(values.threshold);
   };
 
+  const currentFilters = useMemo(
+    () => ({ subjectType: filter, vocabularyTypes, threshold }),
+    [filter, vocabularyTypes, threshold],
+  );
   const filterSections: FilterSection[] = [
     {
       id: "subjectType",
@@ -340,6 +333,7 @@ export default function CriticalItemsScreen() {
     {
       id: "threshold",
       title: "Accuracy Below",
+      percentageSlider: true,
       options: [
         { id: 90, label: "90%" },
         { id: 75, label: "75%" },
@@ -546,18 +540,14 @@ export default function CriticalItemsScreen() {
         visible={isFilterModalVisible}
         onClose={() => setIsFilterModalVisible(false)}
         onApply={handleApplyFilters}
-        currentValues={{
-          subjectType: filter,
-          vocabularyTypes,
-          threshold: threshold,
-        }}
+        currentValues={currentFilters}
         showVocabularyTypes
         subjects={vocabularySubjects}
         sections={filterSections}
         title="Filter Critical Items"
       />
 
-      {isLoading ? (
+      {isLoading || (!error && threshold > loadedThreshold) ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={theme.primary} />
           <Text style={[styles.loadingText, { color: theme.textSecondary }]}>
@@ -591,15 +581,18 @@ export default function CriticalItemsScreen() {
             No critical items found
           </Text>
           <Text style={[styles.emptySubtext, { color: theme.textSecondary }]}>
-            Great job! All your items are above {threshold}% accuracy.
+            No matching items below {threshold}% accuracy.
           </Text>
         </View>
       ) : (
         <FlashList
+          ListHeaderComponent={<Text style={{ color: theme.textSecondary, marginVertical: 10 }}>
+            {filteredItems.length} {filteredItems.length === 1 ? "item" : "items"} below {threshold}% accuracy
+          </Text>}
           data={filteredItems}
           renderItem={renderItem}
           keyExtractor={(item) => item.id.toString()}
-          extraData={appliedFilter}
+          extraData={filter}
           contentContainerStyle={styles.listContent}
         />
       )}

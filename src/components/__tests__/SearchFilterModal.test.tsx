@@ -32,6 +32,18 @@ describe("SearchFilterModal vocabulary types", () => {
     { object: "vocabulary", data: { parts_of_speech: ["proper noun"] } },
   ];
 
+  it("applies study preferences only on confirmation", () => {
+    const apply = jest.fn();
+    const screen = render(<SearchFilterModal visible currentFilters={createDefaultSearchFilters()}
+      studyOptions={{ hideMeanings: false, listOrder: "level" }} onApplyStudyOptions={apply}
+      onApply={jest.fn()} onClose={jest.fn()} />);
+    fireEvent.press(screen.getByText("Newest added"));
+    fireEvent(screen.getByLabelText("Hide meanings while selecting"), "valueChange", true);
+    expect(apply).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText("Apply Filters"));
+    expect(apply).toHaveBeenCalledWith({ hideMeanings: true, listOrder: "addedDesc" });
+  });
+
   it("keeps selections pending until Apply and clears them without changing subject types", () => {
     const currentFilters = createDefaultSearchFilters();
     const onApply = jest.fn();

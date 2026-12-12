@@ -11,6 +11,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -62,7 +63,14 @@ export const createDefaultSearchFilters = (): SearchFilters => ({
   vocabularyTypes: [],
 });
 
+export type StudyPickerOptions = {
+  hideMeanings: boolean;
+  listOrder: "level" | "addedDesc" | "addedAsc";
+};
+
 interface SearchFilterModalProps {
+  studyOptions?: StudyPickerOptions;
+  onApplyStudyOptions?: (options: StudyPickerOptions) => void;
   visible: boolean;
   currentFilters: SearchFilters;
   onClose: () => void;
@@ -86,12 +94,18 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
   frequencyFiltersEnabled = true,
   onEnableFrequencyFilters,
   showDateFilters = false,
+  studyOptions,
+  onApplyStudyOptions,
 }) => {
   const { theme } = useTheme();
   const subjectColors = useSubjectColors();
   const [pendingFilters, setPendingFilters] = useState<SearchFilters | null>(
     null
   );
+  const [studyDraft, setStudyDraft] = useState(studyOptions);
+  useEffect(() => {
+    if (visible) setStudyDraft(studyOptions);
+  }, [visible, studyOptions]);
   const [frequencyRankInput, setFrequencyRankInput] = useState("");
   const [frequencyRankInputError, setFrequencyRankInputError] = useState<
     string | null
@@ -232,10 +246,11 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
 
   const handleApply = useCallback(() => {
     if (pendingFilters && !frequencyRankInputError) {
+      if (studyDraft) onApplyStudyOptions?.(studyDraft);
       onApply(pendingFilters);
       animateClose();
     }
-  }, [animateClose, frequencyRankInputError, onApply, pendingFilters]);
+  }, [animateClose, frequencyRankInputError, onApply, pendingFilters, studyDraft, onApplyStudyOptions]);
 
   const handleFilterPress = useCallback((types: WaniKaniItemType[]) => {
     setPendingFilters((prev) => {
@@ -415,6 +430,30 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
           >
 
+          {studyDraft && (
+            <View style={styles.filterSection}>
+              <Text style={[styles.filterSectionTitle, { color: theme.textSecondary }]}>
+                Order within one subject list
+              </Text>
+              <View style={styles.typeFiltersRow}>
+                {([["level", "Level"], ["addedDesc", "Newest added"], ["addedAsc", "Oldest added"]] as const).map(([order, label]) => {
+                  const selected = order === studyDraft.listOrder;
+                  return (
+                    <TouchableOpacity key={order} accessibilityRole="radio" accessibilityState={{ checked: selected }}
+                      onPress={() => setStudyDraft({ ...studyDraft, listOrder: order })}
+                      style={[styles.chip, { borderColor: theme.primary, backgroundColor: selected ? theme.primary : "transparent" }]}>
+                      <Text style={[styles.chipLabel, { color: selected ? "#fff" : theme.textColor }]}>{label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <View style={styles.studyOption}>
+                <Text style={{ color: theme.textColor, flex: 1 }}>Hide meanings while selecting</Text>
+                <Switch accessibilityLabel="Hide meanings while selecting" value={studyDraft.hideMeanings}
+                  onValueChange={(hideMeanings) => setStudyDraft({ ...studyDraft, hideMeanings })} />
+              </View>
+            </View>
+          )}
           <View style={styles.filterSection}>
             <Text
               style={[
@@ -1157,12 +1196,20 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
+  studyOption: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 16,
+  },
   typeFiltersRow: {
+    flexWrap: "wrap",
     flexDirection: "row",
     gap: 10,
   },
   chip: {
-    flex: 1,
+    flexGrow: 1,
+    paddingHorizontal: 10,
     paddingVertical: 12,
     borderRadius: 24,
     borderWidth: 1,

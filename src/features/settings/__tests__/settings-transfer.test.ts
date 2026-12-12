@@ -120,3 +120,16 @@ it.each([
   expect(() => parseSettingsBackup(contents)).toThrow(error);
   expect(useSettingsStore.getState().lessonBatchSize).toBe(initial.lessonBatchSize);
 });
+
+it("round-trips study preferences but leaves local speech identifiers on the device", () => {
+  const values = {
+    criticalAccuracyThreshold: 82, ankiReadingAbovePrompt: true,
+    ankiKeyboardShortcuts: false, reviewConvertOnSubmit: true,
+    customStudyHideMeanings: true, customStudyListOrder: "addedDesc" as const,
+    jlptSentencePauseMs: 1500,
+  };
+  useSettingsStore.setState({ ...values, jlptSystemVoice: "device-only" });
+  const result = parseSettingsBackup(serializeSettingsBackup(useSettingsStore.getState(), "dark"));
+  expect(result.preferences).toMatchObject(values);
+  expect(result.preferences).not.toHaveProperty("jlptSystemVoice");
+});

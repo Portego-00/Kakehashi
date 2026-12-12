@@ -8,7 +8,7 @@ import UIKit
 import React
 
 // Global flag checked by the swizzled textInputMode getter
-var km_shouldUseJapaneseKeyboard = false
+private var preferredKeyboardLanguage: String?
 
 @objc(KeyboardManager)
 class KeyboardManager: NSObject {
@@ -34,25 +34,24 @@ class KeyboardManager: NSObject {
     }
   }
 
-  /// Set whether the active text field should present a Japanese keyboard.
-  /// If the text field is currently focused, the keyboard is reloaded
-  /// (resign + becomeFirstResponder) so the change takes effect immediately.
   @objc func setUseJapaneseKeyboard(
     _ enabled: Bool,
     resolver resolve: @escaping RCTPromiseResolveBlock,
     rejecter reject: @escaping RCTPromiseRejectBlock
   ) {
-    DispatchQueue.main.async {
-      let changed = km_shouldUseJapaneseKeyboard != enabled
-      km_shouldUseJapaneseKeyboard = enabled
+    setPreferredLanguage(enabled ? "ja" : nil, resolver: resolve, rejecter: reject)
+  }
 
-      if changed, let textField = Self.findFirstResponderTextField() {
-        textField.resignFirstResponder()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-          textField.becomeFirstResponder()
-          resolve(true)
-        }
-        return
+  @objc func setPreferredLanguage(
+    _ language: String?,
+    resolver resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    DispatchQueue.main.async {
+      if preferredKeyboardLanguage != language {
+        preferredKeyboardLanguage = language
+        // Keep the responder and its selection, including during rapid handoffs.
+        Self.findFirstResponderTextField()?.reloadInputViews()
       }
       resolve(true)
     }
@@ -139,9 +138,11 @@ class KeyboardManager: NSObject {
 
 extension UITextField {
   @objc func km_swizzled_textInputMode() -> UITextInputMode? {
-    if km_shouldUseJapaneseKeyboard,
-       let japaneseMode = KeyboardManager.japaneseInputMode {
-      return japaneseMode
+    if let language = preferredKeyboardLanguage,
+       let mode = UITextInputMode.activeInputModes.first(where: {
+         $0.primaryLanguage?.hasPrefix(language) == true
+       }) {
+      return mode
     }
     // Calls the original implementation (selectors were swapped)
     return self.km_swizzled_textInputMode()

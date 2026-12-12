@@ -48,6 +48,10 @@ export default function AnkiSettingsScreen() {
     setAnkiShowReplayAudioButton,
     ankiShowOtherAcceptedAnswersAndUserSynonyms,
     setAnkiShowOtherAcceptedAnswersAndUserSynonyms,
+    ankiReadingAbovePrompt,
+    setAnkiReadingAbovePrompt,
+    ankiKeyboardShortcuts,
+    setAnkiKeyboardShortcuts,
     ankiShowKanjiComposition,
     setAnkiShowKanjiComposition,
     ankiShowWaniKaniGrammarTags,
@@ -308,6 +312,34 @@ export default function AnkiSettingsScreen() {
               <Switch
                 value={ankiShowOtherAcceptedAnswersAndUserSynonyms}
                 onValueChange={setAnkiShowOtherAcceptedAnswersAndUserSynonyms}
+                trackColor={{ false: "#767577", true: theme.primary }}
+                thumbColor="#f4f3f4"
+              />
+            </View>
+            <View style={[styles.settingRow, { borderBottomColor: theme.border }]}>
+              <Ionicons name="language-outline" size={20} color={theme.primary} style={styles.settingIcon} />
+              <View style={styles.settingTextContainer}>
+                <Text style={[styles.settingText, { color: theme.textColor }]}>Kana Above Kanji</Text>
+                <Text style={[styles.settingSubtext, { color: theme.textSecondary }]}>On grouped cards, move the reading above the kanji after reveal. Keep the meaning below.</Text>
+              </View>
+              <Switch
+                accessibilityLabel="Kana Above Kanji"
+                value={ankiReadingAbovePrompt}
+                onValueChange={setAnkiReadingAbovePrompt}
+                trackColor={{ false: "#767577", true: theme.primary }}
+                thumbColor="#f4f3f4"
+              />
+            </View>
+            <View style={[styles.settingRow, { borderBottomColor: theme.border }]}>
+              <Ionicons name="keypad-outline" size={20} color={theme.primary} style={styles.settingIcon} />
+              <View style={styles.settingTextContainer}>
+                <Text style={[styles.settingText, { color: theme.textColor }]}>Anki Keyboard Shortcuts</Text>
+                <Text style={[styles.settingSubtext, { color: theme.textSecondary }]}>Listen for hardware keyboard shortcuts. Turn off to hide the extra keyboard bar on iPad.</Text>
+              </View>
+              <Switch
+                accessibilityLabel="Anki Keyboard Shortcuts"
+                value={ankiKeyboardShortcuts}
+                onValueChange={setAnkiKeyboardShortcuts}
                 trackColor={{ false: "#767577", true: theme.primary }}
                 thumbColor="#f4f3f4"
               />

@@ -1,3 +1,4 @@
+import Slider from "@react-native-community/slider";
 import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -26,6 +27,7 @@ export interface FilterSection {
   id: string;
   title: string;
   options: FilterOption[];
+  percentageSlider?: boolean;
 }
 
 interface CommonFilterModalProps {
@@ -200,8 +202,22 @@ export const CommonFilterModal: React.FC<CommonFilterModalProps> = ({
                 <Text
                   style={[styles.sectionTitle, { color: theme.textSecondary }]}
                 >
-                  {section.title}
+                  {section.title}{section.percentageSlider ? ` · ${pendingValues[section.id]}%` : ""}
                 </Text>
+                {section.percentageSlider && (
+                  <Slider
+                    accessibilityLabel={section.title}
+                    accessibilityValue={{ text: `${pendingValues[section.id]}%` }}
+                    minimumValue={1}
+                    maximumValue={100}
+                    step={1}
+                    value={pendingValues[section.id]}
+                    onValueChange={(value) => handleOptionPress(section.id, Math.round(value))}
+                    minimumTrackTintColor={theme.primary}
+                    thumbTintColor={theme.primary}
+                    style={{ height: 44, marginBottom: 8 }}
+                  />
+                )}
                 <View style={styles.optionsRow}>
                   {section.options.map((option) => {
                     const isSelected = pendingValues[section.id] === option.id;
@@ -336,6 +352,7 @@ const styles = StyleSheet.create({
     marginBottom: 32,
   },
   title: {
+    flexShrink: 1,
     fontSize: 22,
     fontWeight: "700",
   },

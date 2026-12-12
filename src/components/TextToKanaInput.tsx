@@ -33,6 +33,8 @@ interface KanaInputProps
    * Whether to convert input to kana
    */
   enableKanaConversion?: boolean;
+  convertOnSubmitOnly?: boolean;
+  preferEnglishKeyboard?: boolean;
   /**
    * When true, requests the native Japanese keyboard.
    * Disables wanakana romaji-to-kana conversion since the keyboard handles it.
@@ -73,6 +75,8 @@ const KanaInput = forwardRef<
       preserveKeyboardOnHandoff = false,
       initialValue = "",
       enableKanaConversion = true,
+      convertOnSubmitOnly = false,
+      preferEnglishKeyboard = false,
       useJapaneseKeyboard = false,
       resetSignal,
       onFocus,
@@ -108,8 +112,9 @@ const KanaInput = forwardRef<
 
     // When useJapaneseKeyboard is true, the native keyboard produces kana
     // directly so we skip wanakana conversion.
-    const shouldConvertWithWanakana =
-      enableKanaConversion && !shouldUseNativeJapaneseKeyboard;
+    const convertReading = enableKanaConversion && !shouldUseNativeJapaneseKeyboard;
+    const shouldConvertWithWanakana = convertReading && !convertOnSubmitOnly;
+    const requestEnglish = preferEnglishKeyboard && !isIpadOrMacFormFactor && Platform.OS === "ios";
     const keyboardType = keyboardTypeProp ?? "default";
     const [inputMode, setInputMode] = useState({
       converts: shouldConvertWithWanakana,
@@ -158,12 +163,13 @@ const KanaInput = forwardRef<
       // Enter carries the native field's complete snapshot, which can be ahead
       // of the latest change callback. Buttons use the synchronous ref instead.
       const currentText = nativeText ?? textRef.current;
-      const answer = shouldConvertWithWanakana
+      const answer = convertReading
         ? convertToKana(currentText, false)
         : currentText;
-      updateText(answer);
+      if (convertOnSubmitOnly && answer !== currentText) setInputText(answer);
+      else updateText(answer);
       return answer;
-    }, [shouldConvertWithWanakana, updateText]);
+    }, [convertReading, convertOnSubmitOnly, setInputText, updateText]);
 
     useImperativeHandle(ref, () => ({
       flushKana,
@@ -184,11 +190,13 @@ const KanaInput = forwardRef<
         }
 
         keyboardOwner = keyboardOwnerId.current;
-        KeyboardManager.setUseJapaneseKeyboard(
-          shouldUseNativeJapaneseKeyboard
-        ).catch(() => {});
+        if (requestEnglish && KeyboardManager.setPreferredLanguage) {
+          KeyboardManager.setPreferredLanguage("en").catch(() => {});
+        } else {
+          KeyboardManager.setUseJapaneseKeyboard(shouldUseNativeJapaneseKeyboard).catch(() => {});
+        }
       }
-    }, [isInputFocused, shouldUseNativeJapaneseKeyboard, preserveKeyboardOnHandoff]);
+    }, [isInputFocused, requestEnglish, shouldUseNativeJapaneseKeyboard, preserveKeyboardOnHandoff]);
 
     // Hidden mixed-review inputs must not change the focused field's keyboard.
     useEffect(() => {
@@ -277,6 +285,7 @@ const KanaInput = forwardRef<
           (Platform.OS === "android" && text.length === 0)
         }
         autoCapitalize="none"
+        autoComplete="off"
         autoCorrect={false}
         spellCheck={false}
         keyboardType={keyboardType}
