@@ -355,6 +355,7 @@ const SubjectImageFallbackGlyph = ({
 
 // Create a component that renders only the content of SubjectTabs without the tab UI
 const SubjectContent = ({
+  onNoteVisibilityChange,
   subject,
   tabIndex,
   relatedSubjects,
@@ -374,6 +375,7 @@ const SubjectContent = ({
   active = true,
   onYouGlishSelect,
 }: {
+  onNoteVisibilityChange: (open: boolean) => void;
   subject: any;
   tabIndex: number;
   relatedSubjects: { [key: number]: ApiSubject };
@@ -491,6 +493,7 @@ const SubjectContent = ({
     setLoadingMediaSentence(null);
   };
   const [loadingMediaSentences, setLoadingMediaSentences] = useState(false);
+  const mediaRequest = useRef(0);
   const [mediaLookupFailed, setMediaLookupFailed] = useState(false);
   const [playingMediaSentence, setPlayingMediaSentence] = useState<
     number | null
@@ -539,6 +542,11 @@ const SubjectContent = ({
   const [meaningNote, setMeaningNote] = useState("");
   const [readingNote, setReadingNote] = useState("");
   const [noteModalVisible, setNoteModalVisible] = useState(false);
+  useEffect(() => {
+    if (!noteModalVisible) return;
+    onNoteVisibilityChange(true);
+    return () => onNoteVisibilityChange(false);
+  }, [noteModalVisible, onNoteVisibilityChange]);
   // Reset on open, keeping the editor intact during iOS modal dismissal.
   const [noteEditorSession, setNoteEditorSession] = useState(0);
   const noteModalInsets = useSafeAreaInsets();
@@ -1413,6 +1421,7 @@ const SubjectContent = ({
       return;
     }
 
+    const request = ++mediaRequest.current;
     if (offset === 0) setMediaLookupFailed(false);
     setLoadingMediaSentences(true);
 
@@ -1429,6 +1438,7 @@ const SubjectContent = ({
         skip: offset,
       });
 
+      if (request !== mediaRequest.current) return;
       setNextDataOffset(response.nextOffset);
 
       setMediaSentences((prev) => {
@@ -1441,10 +1451,11 @@ const SubjectContent = ({
         return [...prev, ...newSentences];
       });
     } catch (error) {
+      if (request !== mediaRequest.current) return;
       if (offset === 0) setMediaLookupFailed(true);
       console.error("[LessonDetail] Error fetching media sentences:", error);
     } finally {
-      setLoadingMediaSentences(false);
+      if (request === mediaRequest.current) setLoadingMediaSentences(false);
     }
   }, [
     subject.object,
@@ -1457,6 +1468,7 @@ const SubjectContent = ({
   ]);
 
   useEffect(() => {
+    mediaRequest.current++;
     if (!shouldLoadMediaContextSentences) {
       return deferStateUpdate(() => {
         setLoadingMediaSentences(false);
@@ -1469,6 +1481,7 @@ const SubjectContent = ({
     return deferStateUpdate(() => {
       setNextDataOffset(0);
       setVisibleMediaCount(10);
+      setMediaSentences([]);
       fetchMediaSentences(0);
     });
   }, [fetchMediaSentences, shouldLoadMediaContextSentences]);
@@ -4643,7 +4656,7 @@ const SubjectContent = ({
               paddingBottom: 16 + androidKeyboardLift,
             },
           ]}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
           onLayout={handleNoteModalOverlayLayout}
         >
           <View style={styles.noteModalContent}>
@@ -4734,6 +4747,7 @@ export default function LessonDetailScreen({
   const { theme } = useTheme();
   const isScreenFocused = useOptionalScreenIsFocused();
   const noteSubjectPreviewOpen = useIsNoteSubjectPreviewOpen();
+  const [editingNote, setEditingNote] = useState(false);
   const insets = useSafeAreaInsets();
   const subjectColors = useSubjectColors();
   const {
@@ -5254,8 +5268,9 @@ export default function LessonDetailScreen({
     return subjectRoutes;
   };
 
+  const lessonShortcutsEnabled = isScreenFocused && !noteSubjectPreviewOpen && !editingNote;
   const handleLessonShortcutKeyDown = (event: OnKeyPress) => {
-    if (!isScreenFocused || noteSubjectPreviewOpen) {
+    if (!lessonShortcutsEnabled) {
       return;
     }
 
@@ -5336,7 +5351,7 @@ export default function LessonDetailScreen({
   }, [currentBatchIndex]);
 
   useEffect(() => {
-    if (!isScreenFocused || noteSubjectPreviewOpen) {
+    if (!lessonShortcutsEnabled) {
       return;
     }
 
@@ -5350,8 +5365,7 @@ export default function LessonDetailScreen({
   }, [
     currentBatchIndex,
     index,
-    isScreenFocused,
-    noteSubjectPreviewOpen,
+    lessonShortcutsEnabled,
     singlePageLessonView,
   ]);
 
@@ -5375,9 +5389,9 @@ export default function LessonDetailScreen({
         ref={keyboardNavigationRef}
         style={styles.container}
         onKeyDownPress={handleLessonShortcutKeyDown}
-        autoFocus={isScreenFocused && !noteSubjectPreviewOpen}
-        canBeFocused={isScreenFocused && !noteSubjectPreviewOpen}
-        focusable={isScreenFocused && !noteSubjectPreviewOpen}
+        autoFocus={lessonShortcutsEnabled}
+        canBeFocused={lessonShortcutsEnabled}
+        focusable={lessonShortcutsEnabled}
       >
       <View style={styles.container} ref={containerRef}>
         <StatusBar style="light" />
@@ -5593,6 +5607,7 @@ export default function LessonDetailScreen({
                 {singlePageLessonView ? (
                   // Single page scrollable view - all content in one scroll
                   <SubjectContent
+                    onNoteVisibilityChange={setEditingNote}
                     subject={pageSubject}
                     active={isCurrentPage}
                     onYouGlishSelect={stopLessonContextAudio}
@@ -5622,6 +5637,7 @@ export default function LessonDetailScreen({
                     }}
                     renderScene={({ route }) => (
                       <SubjectContent
+                        onNoteVisibilityChange={setEditingNote}
                         subject={pageSubject}
                         active={isCurrentPage && index === pageRoutes.findIndex((item) => item.key === route.key)}
                         onYouGlishSelect={stopLessonContextAudio}

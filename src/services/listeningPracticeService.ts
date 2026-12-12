@@ -332,7 +332,7 @@ function getRandomVocab(
 /**
  * Fetch an ImmersionKit example for a vocabulary item
  */
-async function fetchExampleForVocab(
+export async function fetchExampleForVocab(
   vocab: Subject,
   config: ListeningPracticeConfig,
   userLevel: number
@@ -349,21 +349,17 @@ async function fetchExampleForVocab(
     category: "anime",
     selectedAnimes: config.sessionAnimes,
     limit: 10,
-    userLevel: userLevel,
+    userLevel,
+    acceptExample: (ex) =>
+      Boolean(ex.audio && ex.sentence && matchListeningSentence(ex.sentence, characters)),
   });
 
-  const validExamples = examples.filter(
-    (ex) =>
-      ex.audio &&
-      ex.sentence?.includes(characters)
-  );
-
-  if (validExamples.length === 0) {
+  if (examples.length === 0) {
     return null;
   }
 
-  const withImages = validExamples.filter((example) => example.imageUrl);
-  const candidates = withImages.length ? withImages : validExamples;
+  const withImages = examples.filter((example) => example.imageUrl);
+  const candidates = withImages.length ? withImages : examples;
   return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
@@ -441,7 +437,7 @@ function tryBlankUsingConjugationMatch(
   return null;
 }
 
-function blankOutVocab(sentence: string, vocab: string): string {
+export function matchListeningSentence(sentence: string, vocab: string): string | null {
   const candidates = getVocabMatchCandidates(vocab);
   for (const candidate of candidates) {
     // Escape special regex characters
@@ -453,19 +449,12 @@ function blankOutVocab(sentence: string, vocab: string): string {
     }
   }
 
-  const conjugationBlanked = tryBlankUsingConjugationMatch(sentence, candidates);
-  if (conjugationBlanked) {
-    return conjugationBlanked;
-  }
+  return tryBlankUsingConjugationMatch(sentence, candidates);
+}
 
-  // Vocab not found in sentence exactly, try finding any Japanese word
-  // This is a fallback and shouldn't happen often with proper filtering
-  console.warn(
-    `[ListeningPractice] Vocab "${vocab}" not found in sentence "${sentence}"`
-  );
-  // Blank out the first continuous Japanese character sequence as fallback
-  const japanesePattern = /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FAF]+/;
-  return sentence.replace(japanesePattern, "＿＿＿");
+function blankOutVocab(sentence: string, vocab: string): string {
+  // Candidates are checked before selection. Never hide an unrelated word.
+  return matchListeningSentence(sentence, vocab) ?? sentence;
 }
 
 /**

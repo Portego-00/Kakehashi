@@ -329,6 +329,7 @@ export default function VocabularyDetails({
     []
   );
   const [loadingMediaSentences, setLoadingMediaSentences] = useState(false);
+  const mediaRequest = useRef(0);
   const [mediaLookupFailed, setMediaLookupFailed] = useState(false);
   const [playingMediaSentence, setPlayingMediaSentence] = useState<
     number | null
@@ -523,6 +524,7 @@ export default function VocabularyDetails({
       return;
     }
 
+    const request = ++mediaRequest.current;
     if (offset === 0) setMediaLookupFailed(false);
     setLoadingMediaSentences(true);
 
@@ -542,6 +544,7 @@ export default function VocabularyDetails({
         }
       );
 
+      if (request !== mediaRequest.current) return;
       setNextDataOffset(nextOffset);
 
       setMediaSentences((prev) => {
@@ -554,17 +557,20 @@ export default function VocabularyDetails({
         return [...prev, ...newSentences];
       });
     } catch (error) {
+      if (request !== mediaRequest.current) return;
       if (offset === 0) setMediaLookupFailed(true);
       console.error("[VocabDetails] Error fetching media sentences:", error);
     } finally {
-      setLoadingMediaSentences(false);
+      if (request === mediaRequest.current) setLoadingMediaSentences(false);
     }
   };
 
   useEffect(() => {
     setNextDataOffset(0);
     setVisibleMediaCount(10);
+    setMediaSentences([]);
     fetchMediaSentences(0);
+    return () => { mediaRequest.current++; };
   }, [
     vocabulary.characters,
     showMediaContextSentences,

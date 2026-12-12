@@ -8,7 +8,7 @@ import {
   normalizeTitle as normalizeAnimeTitle,
 } from "./myAnimeListService";
 import { getSubjectTypeColor } from "../utils/subjectColors";
-import { immersionKitDecks, immersionKitMediaUrl, immersionKitSingleDeckQuery } from "../../shared/immersion-kit-media";
+import { immersionKitDecks, immersionKitMediaUrl, immersionKitSingleDeckQuery, migrateImmersionKitMediaUrl } from "../../shared/immersion-kit-media";
 
 export interface ImmersionKitSentence {
   id: string;
@@ -44,14 +44,22 @@ const bundledIndex = new Map(Object.entries(immersionKitDecks));
 let indexMetaPromise: Promise<IndexMeta> | null = null;
 
 function withMediaUrls(sentence: ImmersionKitSentence, indexMeta: IndexMeta): ImmersionKitSentence {
-  const category = sentence.id.match(/^(anime|drama|games|literature|news)_/)?.[1] as ImmersionKitSentence["category"];
-  const folder = indexMeta.get(sentence.title)?.title;
+  const meta = indexMeta.get(sentence.title);
+  const detected = String(sentence.id).match(/^(anime|drama|games|literature|news)_/)?.[1]
+    ?? sentence.category ?? meta?.category;
+  const category = detected && /^(anime|drama|games|literature|news)$/.test(detected)
+    ? detected as ImmersionKitSentence["category"] : undefined;
+  const folder = meta?.title;
+  const media = (file?: string, existing?: string) =>
+    (category && folder && file && !file.startsWith("https://")
+      ? immersionKitMediaUrl(category, folder, file)
+      : migrateImmersionKitMediaUrl(file?.startsWith("https://") ? file : existing));
 
   return {
     ...sentence,
     category,
-    audio: category && folder ? immersionKitMediaUrl(category, folder, sentence.sound) : undefined,
-    imageUrl: category && folder ? immersionKitMediaUrl(category, folder, sentence.image) : undefined,
+    audio: media(sentence.sound, sentence.audio),
+    imageUrl: media(sentence.image, sentence.imageUrl),
   };
 }
 
@@ -129,6 +137,8 @@ export async function searchImmersionKit(
     selectedAnimes?: string[] | null;
     userLevel?: number;
     skip?: number;
+    // Listening needs playable, blankable examples before the result limit.
+    acceptExample?: (example: ImmersionKitSentence) => boolean;
   } = {}
 ): Promise<{ results: ImmersionKitSentence[]; nextOffset: number }> {
   try {
@@ -140,6 +150,7 @@ export async function searchImmersionKit(
       selectedAnimes,
       userLevel,
       skip = 0,
+      acceptExample,
     } = options;
 
     if (maxResults <= 0) {
@@ -165,7 +176,15 @@ export async function searchImmersionKit(
     let offset = skip;
     let totalFetched = 0;
     const categoryQuery = category ? `&category=${category}` : "";
-    const deckQuery = shouldFilterByWatchedCategory ? immersionKitSingleDeckQuery(selectedAnimes) : "";
+    // Older backups may contain display titles instead of current deck IDs.
+    const deckIdsByTitle = new Map<string, string>();
+    if (selectedAnimes?.some((name) => !indexMeta.has(name))) {
+      indexMeta.forEach((meta, id) => deckIdsByTitle.set(meta.title, id));
+    }
+    const sources = selectedAnimes?.map((name) =>
+      indexMeta.has(name) ? name : deckIdsByTitle.get(name) ?? name,
+    );
+    const deckQuery = shouldFilterByWatchedCategory ? immersionKitSingleDeckQuery(sources) : "";
 
     // Load watched anime set once if needed (only if no manual selection and we have MAL username)
     const watchedAnimeSet =
@@ -174,7 +193,7 @@ export async function searchImmersionKit(
         : null;
 
     // Set of manually selected anime IDs
-    const manualAnimeSet = hasManualSelection ? new Set(selectedAnimes) : null;
+    const manualAnimeSet = hasManualSelection ? new Set(sources) : null;
 
     // If filtering by watched anime but no watch list (and no manual selection), fall back to simple fetch
     const effectiveShouldFilter =
@@ -182,9 +201,9 @@ export async function searchImmersionKit(
       ((manualAnimeSet && manualAnimeSet.size > 0) ||
         (watchedAnimeSet && watchedAnimeSet.size > 0));
 
-    // Process query to remove leading "〜" (which indicates a suffix/particle)
-    // This allows exact matching to work correctly
-    const searchQuery = query.startsWith("〜") ? query.slice(1) : query;
+    // Strip WaniKani affix markers before asking for an exact match.
+    const searchQuery = query.trim().replace(/^[〜～~]+|[〜～~]+$/gu, "");
+    if (!searchQuery) return { results: [], nextOffset: skip };
 
     // Keep fetching batches until we have enough results or hit the limit
     for (let page = 0; page < MAX_PAGES && allFilteredResults.length < maxResults; page++) {
@@ -263,7 +282,7 @@ export async function searchImmersionKit(
         : categoryFiltered;
 
       // Add filtered results to our collection
-      allFilteredResults.push(...filteredBatch);
+      allFilteredResults.push(...(acceptExample ? filteredBatch.filter(acceptExample) : filteredBatch));
 
       totalFetched += result.examples.length;
       offset += BATCH_SIZE;
@@ -274,7 +293,7 @@ export async function searchImmersionKit(
       }
 
       // If not filtering, we can stop after first batch since all results are valid
-      if (!effectiveShouldFilter) {
+      if (!effectiveShouldFilter && (!acceptExample || allFilteredResults.length > 0)) {
         break;
       }
     }
@@ -306,6 +325,7 @@ export async function searchImmersionKit(
         if (result.examples && Array.isArray(result.examples)) {
           allFilteredResults = result.examples.map((sentence) => withMediaUrls(sentence, indexMeta));
 
+          if (acceptExample) allFilteredResults = allFilteredResults.filter(acceptExample);
           if (category) {
             allFilteredResults = allFilteredResults.filter(
               (sentence) => sentence.category === category
@@ -368,10 +388,15 @@ export async function searchImmersionKit(
       }
     }
 
-    // Sort by sentence length (shorter sentences first)
+    // Rank usable scenes before truncating, retaining text-only fallback.
+    const quality = (s: ImmersionKitSentence) => (s.audio ? 2 : 0) + (s.imageUrl ? 1 : 0);
     const sortedSentences = levelFilteredResults.sort((a, b) => {
       const aLength = a.sentence ? a.sentence.length : Number.MAX_SAFE_INTEGER;
       const bLength = b.sentence ? b.sentence.length : Number.MAX_SAFE_INTEGER;
+      if (category === "anime") {
+        const difference = quality(b) - quality(a);
+        if (difference) return difference;
+      }
       return aLength - bLength;
     });
 

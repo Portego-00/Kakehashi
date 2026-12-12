@@ -33,7 +33,7 @@ import { useSettingsStore } from "../utils/store";
 import KanaInput from "./TextToKanaInput";
 import MultipleChoiceKeyboard from "./multiple-choice-keyboard";
 import { ImmersionKitSceneImage } from "./ImmersionKitSceneImage";
-import { retryImmersionKitMediaUrl } from "../../shared/immersion-kit-media";
+import { migrateImmersionKitMediaUrl, retryImmersionKitMediaUrl } from "../../shared/immersion-kit-media";
 
 const ANDROID_AUTOFOCUS_DELAY_MS = 200;
 const AUDIO_LOAD_TIMEOUT_MS = 8_000;
@@ -299,7 +299,7 @@ export default function ListeningQuestionScreen({
   }, [question.id, questionPhase, solutionMode, syncAndroidKeyboardMetrics]);
 
   const playAudio = async (retry = false) => {
-    const audioUrl = question.example.audio;
+    const audioUrl = migrateImmersionKitMediaUrl(question.example.audio);
     if (playbackActiveRef.current || !audioUrl) return;
     const request = ++playbackRequestRef.current;
     playbackActiveRef.current = true;
