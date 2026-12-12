@@ -56,6 +56,42 @@ export const getCurrentPatchNotesVersion = (): string => {
 // Patch notes data - add new entries at the TOP of this array
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "1.6.5",
+    date: "2026-12-13",
+    changes: [
+      {
+        type: "feature",
+        title: "Study Filters",
+        description:
+          "Set your own accuracy cutoff for Critical Items. In custom lessons and reviews, hide meanings or sort a single list by date added.",
+      },
+      {
+        type: "improvement",
+        title: "Review Controls",
+        description:
+          "Show kana above kanji when you reveal grouped Anki cards, turn off Anki shortcuts, or convert romaji on submit. Android Back now asks before you leave mid-review.",
+      },
+      {
+        type: "feature",
+        title: "Home Screen Widgets",
+        description:
+          "On iOS 17 and later, use Edit Widget to show reviews, Critical Items, or your streak on each widget independently.",
+      },
+      {
+        type: "improvement",
+        title: "Kanji and Radicals",
+        description:
+          "Jump between kanji and radicals that share a character. Galaxy now groups irregular readings separately.",
+      },
+      {
+        type: "improvement",
+        title: "Listening Practice",
+        description:
+          "Anime images and audio clips load more reliably. For JLPT listening, adjust pauses between sentences or choose a Japanese voice on iOS.",
+      },
+    ],
+  },
+  {
     version: "1.6.4",
     date: "2026-12-11",
     changes: [

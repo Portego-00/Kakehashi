@@ -1,5 +1,6 @@
 import type { ScrollViewInstance } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { differenceInCalendarDays, parseISO } from "date-fns";
 import Constants from "expo-constants";
 import { router } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -32,11 +33,10 @@ if (Platform.OS === "android" && UIManager.setLayoutAnimationEnabledExperimental
 
 // Format relative time (e.g., "3 days ago")
 const formatRelativeTime = (dateString: string): string => {
-  const date = new Date(dateString);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  const diffDays = differenceInCalendarDays(new Date(), parseISO(dateString));
 
+  if (diffDays === -1) return "Tomorrow";
+  if (diffDays < 0) return "Upcoming";
   if (diffDays === 0) return "Today";
   if (diffDays === 1) return "Yesterday";
   if (diffDays < 7) return `${diffDays} days ago`;
@@ -48,7 +48,7 @@ const formatRelativeTime = (dateString: string): string => {
 
 // Format date for display (e.g., "Jan 28, 2025")
 const formatDate = (dateString: string): string => {
-  const date = new Date(dateString);
+  const date = parseISO(dateString);
   return date.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
