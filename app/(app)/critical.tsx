@@ -261,9 +261,9 @@ export default function CriticalItemsScreen() {
 
   // Serialize expansion requests so an older, smaller result cannot win a race.
   useEffect(() => {
-    if (apiToken && !isLoading && !error && threshold > loadedThreshold) {
-      void fetchCriticalItems(threshold);
-    }
+    if (!apiToken || isLoading || error || threshold <= loadedThreshold) return;
+    const pending = setTimeout(() => void fetchCriticalItems(threshold), 0);
+    return () => clearTimeout(pending);
   }, [apiToken, error, fetchCriticalItems, isLoading, loadedThreshold, threshold]);
 
   const handleItemPress = (item: CriticalItem) => {

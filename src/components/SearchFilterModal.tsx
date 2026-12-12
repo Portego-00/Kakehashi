@@ -103,9 +103,6 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
     null
   );
   const [studyDraft, setStudyDraft] = useState(studyOptions);
-  useEffect(() => {
-    if (visible) setStudyDraft(studyOptions);
-  }, [visible, studyOptions]);
   const [frequencyRankInput, setFrequencyRankInput] = useState("");
   const [frequencyRankInputError, setFrequencyRankInputError] = useState<
     string | null
@@ -159,6 +156,7 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
 
   useEffect(() => {
     if (visible) {
+      setStudyDraft(studyOptions);
       setPendingFilters({
         ...currentFilters,
         types: new Set(currentFilters.types),
@@ -202,6 +200,7 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
   }, [
     backdropOpacity,
     currentFilters,
+    studyOptions,
     filterPanelAnimation,
     visible,
   ]);

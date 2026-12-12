@@ -566,11 +566,11 @@ export default function VocabularyDetails({
   };
 
   useEffect(() => {
+    mediaRequest.current++;
     setNextDataOffset(0);
     setVisibleMediaCount(10);
     setMediaSentences([]);
     fetchMediaSentences(0);
-    return () => { mediaRequest.current++; };
   }, [
     vocabulary.characters,
     showMediaContextSentences,
