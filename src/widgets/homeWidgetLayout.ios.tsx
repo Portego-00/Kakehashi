@@ -33,12 +33,12 @@ import type { HomeWidgetProps } from "./homeWidget";
 // Keep a module binding for Fast Refresh after Expo serializes the widget.
 const KakehashiHomeWidget = (
   props: HomeWidgetProps,
-  environment: WidgetEnvironment,
+  environment: WidgetEnvironment<{ content?: string } | undefined>,
 ) => {
   "widget";
 
   const isMedium = environment.widgetFamily === "systemMedium";
-  const widgetEnvironment = environment as WidgetEnvironment & {
+  const widgetEnvironment = environment as typeof environment & {
     showsContainerBackground?: boolean;
     showsWidgetContainerBackground?: boolean;
   };
@@ -256,7 +256,11 @@ const KakehashiHomeWidget = (
     );
   }
 
-  if (props.contentMode === "reviews") {
+  // WidgetKit supplies the per-instance choice. Older widgets follow the app.
+  const choice = widgetEnvironment.configuration?.content;
+  const content = choice === "reviews" || choice === "critical" || choice === "streak"
+    ? choice : props.contentMode;
+  if (content === "reviews") {
     const countLabel = `${Math.max(0, Math.round(props.reviewsCountValue))}`;
     const gradientColors =
       Array.isArray(props.streakGradientColors) &&
@@ -432,7 +436,7 @@ const KakehashiHomeWidget = (
     );
   }
 
-  if (props.contentMode === "streak") {
+  if (content === "streak") {
     const streakCountMatch = props.streakPrimaryLabel.match(/[0-9]+/);
     const parsedCount = streakCountMatch
       ? Number.parseInt(streakCountMatch[0], 10)

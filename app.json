@@ -182,14 +182,32 @@
               "name": "KakehashiHomeWidget",
               "displayName": "Kakehashi",
               "description": "Review, critical, and streak stats",
-              "supportedFamilies": [
-                "systemSmall",
-                "systemMedium",
-                "accessoryCircular",
-                "accessoryRectangular",
-                "accessoryInline"
-              ],
-              "contentMarginsDisabled": true
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "accessoryCircular",
+                  "accessoryRectangular",
+                  "accessoryInline"
+                ],
+                "contentMarginsDisabled": true,
+                "configuration": {
+                  "title": "Kakehashi",
+                  "parameters": {
+                    "content": {
+                      "type": "enum",
+                      "title": "Home Screen content",
+                      "default": "appDefault",
+                      "values": [
+                        { "name": "App Default", "value": "appDefault" },
+                        { "name": "Reviews", "value": "reviews" },
+                        { "name": "Critical Items", "value": "critical" },
+                        { "name": "Streak", "value": "streak" }
+                      ]
+                    }
+                  }
+                }
+              }
             }
           ]
         }

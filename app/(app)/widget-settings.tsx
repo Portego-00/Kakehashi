@@ -260,8 +260,13 @@ export default function WidgetSettings() {
               { color: theme.textColor, borderBottomColor: theme.border },
             ]}
           >
-            Widget Content
+            {Platform.OS === "ios" ? "Default Widget Content" : "Widget Content"}
           </Text>
+          {Platform.OS === "ios" && Number.parseInt(String(Platform.Version), 10) >= 17 && (
+            <Text style={[styles.settingSubtext, { color: theme.textLight, padding: 16 }]}>
+              On iOS 17 or later, touch and hold a Home Screen widget and choose Edit Widget to change its content. App Default follows this setting.
+            </Text>
+          )}
 
           {supportsWidgets ? (
             WIDGET_CONTENT_OPTIONS.map((option, index) => {
