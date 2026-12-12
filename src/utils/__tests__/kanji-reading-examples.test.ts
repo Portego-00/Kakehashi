@@ -1,5 +1,6 @@
 import {
   groupKanjiReadingExamples,
+  groupGalaxyVocabulary,
   matchVocabularyToKanjiReading,
 } from "../kanji-reading-examples";
 
@@ -90,4 +91,16 @@ describe("kanji reading examples", () => {
 
     expect(match).toBeNull();
   });
+});
+
+it("keeps 裸足 out of both regular 足 reading groups in either display order", () => {
+  const kanji = [{ reading: "そく", type: "onyomi" }, { reading: "あし", type: "kunyomi" }];
+  const words = [["裸足", "はだし"], ["足首", "あしくび"], ["遠足", "えんそく"]]
+    .map(([characters, reading]) => ({ data: { characters, readings: [{ reading }] } }));
+  for (const order of [words, [...words].reverse()]) {
+    const groups = groupGalaxyVocabulary("足", kanji, order);
+    expect(groups.get("unmatched")).toEqual([words[0]]);
+    expect(groups.get("あし")).toEqual([words[1]]);
+    expect(groups.get("そく")).toEqual([words[2]]);
+  }
 });

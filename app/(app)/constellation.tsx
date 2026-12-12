@@ -35,7 +35,7 @@ import { Subject } from "../../src/types/wanikani";
 import { getSubjects } from "../../src/utils/api";
 import {
   getUniqueKanjiReadingCandidates,
-  matchVocabularyToKanjiReading,
+  groupGalaxyVocabulary,
 } from "../../src/utils/kanji-reading-examples";
 import { pickBestImage, useRemoteSvg } from "../../src/utils/radicalSvg";
 import { getSubjectTypeColor } from "../../src/utils/subjectColors";
@@ -150,7 +150,15 @@ export default function ConstellationScreen() {
   const translateY = useSharedValue(0);
   const panStartX = useSharedValue(0);
   const panStartY = useSharedValue(0);
-  const zoomScale = useSharedValue(DEFAULT_ZOOM);
+  // A third (irregular) cluster places examples to both sides of the
+  // center. Start with the first ring in view even on narrow phones.
+  const initialZoom = subject?.object === "kanji" && (subject.data.readings?.length ?? 0) > 1
+    ? Math.max(MIN_ZOOM_SCALE, Math.min(DEFAULT_ZOOM, width / (2 * (READING_ANCHOR_RADIUS + CLUSTER_RING_BASE_RADIUS + 46 * SUPERSAMPLE))))
+    : DEFAULT_ZOOM;
+  const zoomScale = useSharedValue(initialZoom);
+  useEffect(() => {
+    zoomScale.value = initialZoom;
+  }, [initialZoom, zoomScale]);
   const pinchStartScale = useSharedValue(DEFAULT_ZOOM);
   const pinchStartTranslateX = useSharedValue(0);
   const pinchStartTranslateY = useSharedValue(0);
@@ -379,19 +387,29 @@ export default function ConstellationScreen() {
       return { nodes, connections, readingAnchors };
     }
 
+    const groupedAmalgamations = groupGalaxyVocabulary(
+      subject.data.characters ?? "",
+      subject.data.readings ?? [],
+      allAmalgamations,
+    );
+    const readingGroups: { reading: string; normalizedReading: string }[] = [...uniqueKanjiReadings];
+    if (groupedAmalgamations.has("unmatched")) {
+      readingGroups.push({ reading: "Irregular", normalizedReading: "unmatched" });
+    }
+
     const maxClusteredAmalgamations = Math.min(
       allAmalgamations.length,
-      uniqueKanjiReadings.length * MAX_AMALGAMATIONS_PER_READING
+      readingGroups.length * MAX_AMALGAMATIONS_PER_READING
     );
     const readingAnchorsByReading = new Map<string, ReadingAnchor>();
     const dynamicAnchorRadius =
       READING_ANCHOR_RADIUS +
-      Math.max(0, uniqueKanjiReadings.length - 2) * 10 +
+      Math.max(0, readingGroups.length - 2) * 10 +
       Math.max(0, maxClusteredAmalgamations - 8) * 4;
 
-    uniqueKanjiReadings.forEach((readingEntry, index) => {
+    readingGroups.forEach((readingEntry, index) => {
       const angle =
-        (index / Math.max(uniqueKanjiReadings.length, 1)) * 2 * Math.PI -
+        (index / Math.max(readingGroups.length, 1)) * 2 * Math.PI -
         Math.PI / 2;
       const anchor: ReadingAnchor = {
         reading: readingEntry.reading,
@@ -412,50 +430,7 @@ export default function ConstellationScreen() {
       });
     });
 
-    const groupCounts = new Map<string, number>(
-      uniqueKanjiReadings.map((reading) => [reading.normalizedReading, 0])
-    );
-    const groupedAmalgamations = new Map<string, Subject[]>(
-      uniqueKanjiReadings.map((reading) => [reading.normalizedReading, []])
-    );
-    const preferredFallbackReadings =
-      uniqueKanjiReadings.filter((reading) => reading.type !== "nanori").length >
-      0
-        ? uniqueKanjiReadings.filter((reading) => reading.type !== "nanori")
-        : uniqueKanjiReadings;
-
-    const kanjiChar = subject.data.characters ?? "";
-
-    const getBestReadingGroup = (amalgamation: Subject) => {
-      const match = matchVocabularyToKanjiReading({
-        kanjiCharacters: kanjiChar,
-        kanjiReadings: subject.data.readings ?? [],
-        vocabularyCharacters: amalgamation.data.characters ?? "",
-        vocabularyReadings: amalgamation.data.readings ?? [],
-      });
-      if (match) {
-        return match.normalizedReading;
-      }
-
-      let fallbackReading = preferredFallbackReadings[0].normalizedReading;
-      let lowestCount = Number.MAX_SAFE_INTEGER;
-      preferredFallbackReadings.forEach((readingEntry) => {
-        const count = groupCounts.get(readingEntry.normalizedReading) ?? 0;
-        if (count < lowestCount) {
-          lowestCount = count;
-          fallbackReading = readingEntry.normalizedReading;
-        }
-      });
-      return fallbackReading;
-    };
-
-    allAmalgamations.forEach((amalgamation) => {
-      const group = getBestReadingGroup(amalgamation);
-      groupedAmalgamations.get(group)?.push(amalgamation);
-      groupCounts.set(group, (groupCounts.get(group) ?? 0) + 1);
-    });
-
-    uniqueKanjiReadings.forEach((readingEntry) => {
+    readingGroups.forEach((readingEntry) => {
       const anchor = readingAnchorsByReading.get(readingEntry.normalizedReading);
       const group = (
         groupedAmalgamations.get(readingEntry.normalizedReading) ?? []

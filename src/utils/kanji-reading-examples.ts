@@ -272,6 +272,27 @@ export function matchVocabularyToKanjiReading({
   return bestCandidate;
 }
 
+// Galaxy also shows words whose reading cannot be inferred. Assigning them
+// to the smallest cluster would make the displayed reading depend on order.
+export function groupGalaxyVocabulary<T extends {
+  data: { characters?: string | null; readings?: VocabularyReadingInput[] };
+}>(kanjiCharacters: string, kanjiReadings: KanjiReadingInput[], vocabulary: T[]) {
+  const groups = new Map<string, T[]>();
+  for (const word of vocabulary) {
+    const match = matchVocabularyToKanjiReading({
+      kanjiCharacters,
+      kanjiReadings,
+      vocabularyCharacters: word.data.characters ?? "",
+      vocabularyReadings: word.data.readings ?? [],
+    });
+    const key = match?.normalizedReading ?? "unmatched";
+    const group = groups.get(key) ?? [];
+    group.push(word);
+    groups.set(key, group);
+  }
+  return groups;
+}
+
 export function groupKanjiReadingExamples({
   kanjiCharacters,
   kanjiReadings,
