@@ -56,6 +56,7 @@ jest.mock("@expo/vector-icons", () => {
 });
 
 jest.mock("../../../utils/store", () => ({
+  useSettingsStore: (selector: (state: object) => unknown) => selector({}),
   useAuthStore: (selector: (state: { userData: null }) => unknown) =>
     selector({ userData: null }),
 }));

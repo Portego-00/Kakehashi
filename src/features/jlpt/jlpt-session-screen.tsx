@@ -28,7 +28,7 @@ import MultipleChoiceKeyboard from "../../components/multiple-choice-keyboard";
 import { azureSpeechService } from "../../utils/azureSpeech";
 import { fontStyles } from "../../utils/fonts";
 import * as Haptics from "../../utils/haptics";
-import { useAuthStore } from "../../utils/store";
+import { useAuthStore, useSettingsStore } from "../../utils/store";
 import { withAlpha } from "../../utils/subjectColors";
 import { useTheme } from "../../utils/theme";
 import {
@@ -109,6 +109,8 @@ export function JlptSessionScreen() {
     resume?: string;
     weakSkills?: string;
   }>();
+  const sentencePauseMs = useSettingsStore((state) => state.jlptSentencePauseMs);
+  const systemVoice = useSettingsStore((state) => state.jlptSystemVoice);
   const userData = useAuthStore((state) => state.userData);
   const scope = userData?.id ?? userData?.username ?? "anonymous";
   const [session, setSession] = useState<JlptSession | null>(null);
@@ -385,7 +387,11 @@ export function JlptSessionScreen() {
         const released = releaseJlptListeningPlay(latest, question.id);
         if (released !== latest) persistSession(released);
       },
-      { speedMultiplier: question.listening.rate },
+      {
+        speedMultiplier: question.listening.rate,
+        ...(sentencePauseMs ? { sentencePauseMs } : {}),
+        ...(systemVoice ? { systemVoice } : {}),
+      },
     );
   };
 
