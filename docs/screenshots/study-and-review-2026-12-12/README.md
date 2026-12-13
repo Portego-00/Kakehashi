@@ -17,17 +17,19 @@ Enable **Kana Above Kanji** in Anki settings. The reading appears only after rev
 
 ## 3. Custom Review and Custom Lessons
 
-Open Filters to hide meanings or sort by when subjects were added. Insertion order applies to one selected list. Searches keep relevance order.
+Open **List display** at the bottom of Filters to hide meanings or sort a single subject list by date added. It starts collapsed and summarizes your choices. Tap **Apply Filters** to save. Searches keep relevance order.
 
-<a href="./03-study-picker.jpg"><img width="220" src="./03-study-picker.jpg" alt="Order and hidden meanings" /></a>
-<a href="./03-small-screen.jpg"><img width="220" src="./03-small-screen.jpg" alt="Scrolled filters on a 320 × 568 Android viewport" /></a>
+<a href="./03-list-display.jpg"><img width="220" src="./03-list-display.jpg" alt="Collapsed List display below Date in custom review filters" /></a>
+<a href="./03-study-picker.jpg"><img width="220" src="./03-study-picker.jpg" alt="Expanded options with newest first and meanings hidden" /></a>
+<a href="./03-small-screen.jpg"><img width="220" src="./03-small-screen.jpg" alt="List display controls and Apply Filters on a 320 × 568 Android viewport" /></a>
 
 ## 4. iOS Home Screen widgets
 
-On iOS 17 and later, use **Edit Widget** on each widget. The preview renders the actual SwiftUI layouts from the same sample data with three content choices. It is an in-app test preview. Installation and migration on the Home Screen still need a device check.
+On iOS 17 and later, use **Edit Widget** to choose content for each widget. On Android and iOS 16, one selection applies to all widgets. The in-app preview renders the SwiftUI layouts from the same sample data. Home Screen installation and migration still need a device check.
 
-<a href="./04-widget-settings.jpg"><img width="220" src="./04-widget-settings.jpg" alt="Default widget content" /></a>
-<a href="./04-widget-layouts.jpg"><img width="220" src="./04-widget-layouts.jpg" alt="Three layouts from one snapshot" /></a>
+<a href="./04-widget-settings.jpg"><img width="220" src="./04-widget-settings.jpg" alt="iOS 26.3 instructions for changing one widget or following the app default" /></a>
+<a href="./04-widget-android.jpg"><img width="220" src="./04-widget-android.jpg" alt="Android instructions for adding a widget and choosing shared content" /></a>
+<a href="./04-widget-layouts.jpg"><img width="220" src="./04-widget-layouts.jpg" alt="Three widget layouts using the same snapshot" /></a>
 
 ## 5. Galaxy reading groups
 
@@ -58,13 +60,22 @@ The vocabulary screen fetched live ImmersionKit examples for 先日. The listeni
 
 ## 9. Kanji and radical links
 
-The test catalog pairs a level 4 kanji and level 12 radical without a component relationship. These are sample levels. Each subject links back to the other.
+**Settings → Subject Details → Matching Kanji and Radicals** is off by default. With it on, each subject links to its counterpart when there is a single match and no existing link. The example uses a level 4 kanji and level 12 radical from a test catalog.
 
-<a href="./09-kanji-link.jpg"><img width="220" src="./09-kanji-link.jpg" alt="Kanji to later radical" /></a>
-<a href="./09-radical-link.jpg"><img width="220" src="./09-radical-link.jpg" alt="Radical to earlier kanji" /></a>
+<a href="./09-setting.jpg"><img width="220" src="./09-setting.jpg" alt="Matching Kanji and Radicals enabled under Subject Details" /></a>
+<a href="./09-disabled.jpg"><img width="220" src="./09-disabled.jpg" alt="Kanji details with matching links off" /></a>
+<a href="./09-kanji-link.jpg"><img width="220" src="./09-kanji-link.jpg" alt="Android kanji page with the matching radical link enabled" /></a>
+<a href="./09-radical-link.jpg"><img width="220" src="./09-radical-link.jpg" alt="iOS radical page with the matching kanji link enabled" /></a>
 
 ## 10. JLPT listening
 
-Japanese Voice settings show installed iOS voices, instructions for downloading an enhanced voice, a test phrase and an adjustable extra pause. The simulator had the standard Kyoko voice.
+**JLPT listening** appears directly in **Settings → Japanese Voice**. Both platforms offer pauses between sentences and a **Test voice** button. iOS also lists installed Japanese voices. Defaults are Automatic and no extra pause. This screenshot shows Kyoko with a one-second pause.
 
-<a href="./10-jlpt-voice.jpg"><img width="220" src="./10-jlpt-voice.jpg" alt="Kyoko selected with a one-second pause" /></a>
+<a href="./10-jlpt-voice.jpg"><img width="220" src="./10-jlpt-voice.jpg" alt="JLPT listening in the Japanese Voice section above the autoplay settings" /></a>
+
+## December 13 patch notes
+
+The widget announcement appears on iOS 17 and later. The review exit note appears on Android, and the voice picker note appears on iOS.
+
+<a href="./notes-ios.jpg"><img width="220" src="./notes-ios.jpg" alt="December 13 on iOS 26.3 with the Home Screen Widgets entry" /></a>
+<a href="./notes-android.jpg"><img width="220" src="./notes-android.jpg" alt="December 13 on Android with the Back confirmation note" /></a>

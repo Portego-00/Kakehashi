@@ -971,8 +971,13 @@ export default function KanjiDetails({
       <>
         {activeTab === "meaning" && (
           <View>
-            <MatchingGlyphLink kind="kanji" characters={kanji.characters}
-              linked={kanji.componentSubjects} onPress={onSubjectPress} />
+            <MatchingGlyphLink
+              kind="kanji"
+              characters={kanji.characters}
+              linked={kanji.componentSubjects}
+              onPress={onSubjectPress}
+              style={[styles.section, styles.infoBox]}
+            />
             {/* Meaning Tab Content */}
             {/* Name Section */}
             <View style={styles.section}>

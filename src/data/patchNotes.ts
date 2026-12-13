@@ -1,3 +1,6 @@
+import { Platform } from "react-native";
+import { supportsIndividualWidgetContent } from "../widgets/widgetCapabilities";
+
 export type PatchNoteChangeType = "feature" | "improvement" | "fix" | "design";
 
 export type PatchNoteChange = {
@@ -63,31 +66,35 @@ export const PATCH_NOTES: PatchNote[] = [
         type: "feature",
         title: "Study Filters",
         description:
-          "Set your own accuracy cutoff for Critical Items. In custom lessons and reviews, hide meanings or sort a single list by date added.",
+          "Set your own accuracy cutoff for Critical Items. In custom lessons and reviews, open Filters → List display to hide meanings or sort a list by date added.",
       },
       {
         type: "improvement",
         title: "Review Controls",
         description:
-          "Show kana above kanji when you reveal grouped Anki cards, turn off Anki shortcuts, or convert romaji on submit. Android Back now asks before you leave mid-review.",
+          "Show kana above kanji when you reveal grouped Anki cards, turn off Anki shortcuts, or convert romaji on submit." +
+          (Platform.OS === "android" ? " Back now asks before you leave mid-review." : ""),
       },
-      {
-        type: "feature",
-        title: "Home Screen Widgets",
-        description:
-          "On iOS 17 and later, use Edit Widget to show reviews, Critical Items, or your streak on each widget independently.",
-      },
+      ...(supportsIndividualWidgetContent
+        ? [{
+            type: "feature" as const,
+            title: "Home Screen Widgets",
+            description:
+              "Use Edit Widget to choose reviews, Critical Items, or your streak for each Home Screen widget.",
+          }]
+        : []),
       {
         type: "improvement",
         title: "Kanji and Radicals",
         description:
-          "Jump between kanji and radicals that share a character. Galaxy now groups irregular readings separately.",
+          "Turn on Matching Kanji and Radicals in Subject Details to jump between identical characters. Galaxy now groups irregular readings separately.",
       },
       {
         type: "improvement",
         title: "Listening Practice",
         description:
-          "Anime images and audio clips load more reliably. For JLPT listening, adjust pauses between sentences or choose a Japanese voice on iOS.",
+          "Anime images and audio clips load more reliably. In Japanese Voice, adjust JLPT sentence pauses" +
+          (Platform.OS === "ios" ? " or choose an installed voice." : "."),
       },
     ],
   },

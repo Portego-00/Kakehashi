@@ -587,8 +587,13 @@ export default function RadicalDetails({
         </View>
         )}
 
-        <MatchingGlyphLink kind="radical" characters={radical.characters}
-          linked={radical.amalgamationSubjects} onPress={onSubjectPress ?? onKanjiPress} />
+        <MatchingGlyphLink
+          kind="radical"
+          characters={radical.characters}
+          linked={radical.amalgamationSubjects}
+          onPress={onSubjectPress ?? onKanjiPress}
+          style={[styles.section, styles.infoBox]}
+        />
         {/* Name Section */}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme.textColor }]}>

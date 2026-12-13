@@ -672,6 +672,7 @@ type SettingsState = {
   showInlineRadicalReminders: boolean; // Expand radical mnemonics inline from kanji details
   showKanjiEtymology: boolean; // Show kanji etymology in subject details and lessons
   showSubjectHistory: boolean;
+  showMatchingKanjiAndRadicals: boolean;
   kanjiReadingTextToSpeechEnabled: boolean; // Make kanji reading chips speak their Japanese pronunciation
   myAnimeListUsername: string | null;
   aniListUsername: string | null;
@@ -901,6 +902,7 @@ type SettingsState = {
   setShowInlineRadicalReminders: (show: boolean) => void;
   setShowKanjiEtymology: (show: boolean) => void;
   setShowSubjectHistory: (show: boolean) => void;
+  setShowMatchingKanjiAndRadicals: (show: boolean) => void;
   setKanjiReadingTextToSpeechEnabled: (enabled: boolean) => void;
   setMyAnimeListUsername: (username: string | null) => void;
   setAniListUsername: (username: string | null) => void;
@@ -1106,6 +1108,7 @@ export const useSettingsStore = create<SettingsState>()(
       showInlineRadicalReminders: false, // Default to disabled (open full radical details instead)
       showKanjiEtymology: false, // Default to disabled so etymology stays opt-in
       showSubjectHistory: false,
+      showMatchingKanjiAndRadicals: false,
       kanjiReadingTextToSpeechEnabled: false, // Default to disabled so reading chips remain non-interactive
       myAnimeListUsername: null, // No MyAnimeList user configured by default
       aniListUsername: null, // No AniList user configured by default
@@ -1415,6 +1418,7 @@ export const useSettingsStore = create<SettingsState>()(
         set({ showInlineRadicalReminders: show }),
       setShowKanjiEtymology: (show) => set({ showKanjiEtymology: show }),
       setShowSubjectHistory: (show) => set({ showSubjectHistory: show }),
+      setShowMatchingKanjiAndRadicals: (show) => set({ showMatchingKanjiAndRadicals: show }),
       setKanjiReadingTextToSpeechEnabled: (enabled) =>
         set({ kanjiReadingTextToSpeechEnabled: enabled }),
       setMyAnimeListUsername: (username) =>

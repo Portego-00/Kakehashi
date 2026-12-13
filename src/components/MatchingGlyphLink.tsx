@@ -1,63 +1,97 @@
+import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
-import { Text, TouchableOpacity } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from "react-native";
+import { useLearningDisplay } from "../features/translation-packages/display";
 import { getAllSubjects } from "../utils/cache";
 import { findMatchingGlyph, type GlyphKind } from "../utils/matchingGlyph";
+import { useSettingsStore } from "../utils/store";
+import { getReadableTextColor, useSubjectColors } from "../utils/subjectColors";
 import { useTheme } from "../utils/theme";
 
-export function MatchingGlyphLink({
-  kind,
-  characters,
-  linked,
-  onPress,
-}: {
+type MatchProps = {
   kind: GlyphKind;
   characters?: string | null;
   linked?: readonly { id: number }[];
   onPress?: (id: number) => void;
-}) {
+  style: StyleProp<ViewStyle>;
+};
+
+export function MatchingGlyphLink(props: MatchProps) {
+  const enabled = useSettingsStore((state) => state.showMatchingKanjiAndRadicals);
+  const characters = props.characters?.trim();
+  if (!enabled || !characters || !props.onPress) return null;
+
+  return (
+    <MatchCard
+      key={props.kind + characters}
+      {...props}
+      characters={characters}
+      onPress={props.onPress}
+    />
+  );
+}
+
+function MatchCard({
+  kind,
+  characters,
+  linked,
+  onPress,
+  style,
+}: MatchProps & { characters: string; onPress: (id: number) => void }) {
   const { theme } = useTheme();
+  const colors = useSubjectColors();
+  const display = useLearningDisplay();
   const [match, setMatch] = useState<ReturnType<typeof findMatchingGlyph>>();
-  const canNavigate = Boolean(onPress);
+
   useEffect(() => {
     let active = true;
-    if (characters && canNavigate) {
-      void getAllSubjects().then((items) => {
-        if (active) setMatch(findMatchingGlyph(items, kind, characters));
-      });
-    }
+    void getAllSubjects().then((items) => {
+      if (active) setMatch(findMatchingGlyph(items, kind, characters));
+    });
     return () => {
       active = false;
     };
-  }, [kind, characters, canNavigate]);
+  }, [kind, characters]);
 
-  if (
-    !onPress ||
-    !match ||
-    !characters ||
-    match.data.characters?.trim() !== characters.trim() ||
-    linked?.some((item) => item.id === match.id)
-  )
-    return null;
+  if (!match || linked?.some((item) => item.id === match.id)) return null;
+
+  const color = match.object === "kanji" ? colors.kanji : colors.radical;
+  const title = match.object === "kanji" ? "Matching kanji" : "Matching radical";
+  const meaning = display.meaning(match);
 
   return (
     <TouchableOpacity
       accessibilityRole="link"
+      accessibilityLabel={`${title}, ${characters}, ${meaning}, level ${match.data.level}`}
       onPress={() => onPress(match.id)}
-      style={{
-        backgroundColor: theme.cardBackground,
-        borderRadius: 16,
-        padding: 16,
-        marginBottom: 16,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 12,
-      }}
+      style={[style, styles.row, { backgroundColor: theme.cardBackground }]}
     >
-      <Text style={{ color: theme.textColor, fontSize: 28 }}>{characters}</Text>
-      <Text style={{ color: theme.textColor, fontWeight: "600", flex: 1 }}>
-        Matching {match.object} · Level {match.data.level}
-      </Text>
-      <Text style={{ color: theme.primary, fontSize: 22 }}>→</Text>
+      <View style={[styles.tile, { backgroundColor: color }]}>
+        <Text style={[styles.character, { color: getReadableTextColor(color) }]}>{characters}</Text>
+      </View>
+      <View style={styles.details}>
+        <Text style={[styles.title, { color: theme.textColor }]}>{title}</Text>
+        <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+          {meaning} · Level {match.data.level}
+        </Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
     </TouchableOpacity>
   );
 }
+
+const styles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
+  tile: {
+    minWidth: 42,
+    minHeight: 42,
+    paddingHorizontal: 6,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  character: { fontSize: 24, fontWeight: "600" },
+  details: { flex: 1, gap: 3 },
+  title: { fontSize: 16, fontWeight: "600" },
+  subtitle: { fontSize: 14 },
+});

@@ -87,3 +87,23 @@ describe("patch notes", () => {
     });
   });
 });
+
+describe("December 13 platform-specific announcements", () => {
+  it.each([
+    ["android", 36, false],
+    ["ios", "16.7", false],
+    ["ios", "17.0", true],
+    ["ios", "26.3", true],
+  ] as const)("shows supported changes on %s %s", (os, version, widgets) => {
+    jest.isolateModules(() => {
+      jest.doMock("react-native", () => ({ Platform: { OS: os, Version: version } }));
+      const { PATCH_NOTES } = jest.requireActual<typeof import("../patchNotes")>("../patchNotes");
+      const release = PATCH_NOTES.find((note) => note.date === "2026-12-13")!;
+      const descriptions = release.changes.map((item) => item.description).join(" ");
+      expect(release.changes.some((item) => item.title === "Home Screen Widgets")).toBe(widgets);
+      expect(descriptions.includes("Back now asks")).toBe(os === "android");
+      expect(descriptions.includes("installed voice")).toBe(os === "ios");
+    });
+    jest.dontMock("react-native");
+  });
+});

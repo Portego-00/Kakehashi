@@ -121,6 +121,7 @@ const booleanSettings = [
   "showInlineRadicalReminders",
   "showKanjiEtymology",
   "showSubjectHistory",
+  "showMatchingKanjiAndRadicals",
   "kanjiReadingTextToSpeechEnabled",
   "dailyLessonReminderIncludeWeekends",
   "vocabTooltipEnabled",

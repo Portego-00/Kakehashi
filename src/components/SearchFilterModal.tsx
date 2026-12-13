@@ -68,6 +68,12 @@ export type StudyPickerOptions = {
   listOrder: "level" | "addedDesc" | "addedAsc";
 };
 
+const listOrderLabels = {
+  level: "Level",
+  addedDesc: "Newest first",
+  addedAsc: "Oldest first",
+} as const;
+
 interface SearchFilterModalProps {
   studyOptions?: StudyPickerOptions;
   onApplyStudyOptions?: (options: StudyPickerOptions) => void;
@@ -103,6 +109,7 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
     null
   );
   const [studyDraft, setStudyDraft] = useState(studyOptions);
+  const [showListDisplay, setShowListDisplay] = useState(false);
   const [frequencyRankInput, setFrequencyRankInput] = useState("");
   const [frequencyRankInputError, setFrequencyRankInputError] = useState<
     string | null
@@ -157,6 +164,7 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
   useEffect(() => {
     if (visible) {
       setStudyDraft(studyOptions);
+      setShowListDisplay(false);
       setPendingFilters({
         ...currentFilters,
         types: new Set(currentFilters.types),
@@ -345,6 +353,9 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
   if (!visible && !pendingFilters) return null; // Simple optimization, though Modal handles it.
 
   const filtersToDisplay = pendingFilters || currentFilters;
+  const displaySummary = studyDraft
+    ? listOrderLabels[studyDraft.listOrder] + (studyDraft.hideMeanings ? " · Meanings hidden" : "")
+    : "";
 
   return (
     <Modal
@@ -429,30 +440,6 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
           >
 
-          {studyDraft && (
-            <View style={styles.filterSection}>
-              <Text style={[styles.filterSectionTitle, { color: theme.textSecondary }]}>
-                Order within one subject list
-              </Text>
-              <View style={styles.typeFiltersRow}>
-                {([["level", "Level"], ["addedDesc", "Newest added"], ["addedAsc", "Oldest added"]] as const).map(([order, label]) => {
-                  const selected = order === studyDraft.listOrder;
-                  return (
-                    <TouchableOpacity key={order} accessibilityRole="radio" accessibilityState={{ checked: selected }}
-                      onPress={() => setStudyDraft({ ...studyDraft, listOrder: order })}
-                      style={[styles.chip, { borderColor: theme.primary, backgroundColor: selected ? theme.primary : "transparent" }]}>
-                      <Text style={[styles.chipLabel, { color: selected ? "#fff" : theme.textColor }]}>{label}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </View>
-              <View style={styles.studyOption}>
-                <Text style={{ color: theme.textColor, flex: 1 }}>Hide meanings while selecting</Text>
-                <Switch accessibilityLabel="Hide meanings while selecting" value={studyDraft.hideMeanings}
-                  onValueChange={(hideMeanings) => setStudyDraft({ ...studyDraft, hideMeanings })} />
-              </View>
-            </View>
-          )}
           <View style={styles.filterSection}>
             <Text
               style={[
@@ -931,6 +918,74 @@ export const SearchFilterModal: React.FC<SearchFilterModalProps> = ({
             <Text style={[styles.filterSectionTitle, { color: theme.textSecondary }]}>Date</Text>
             <StudyDateFilterControls value={filtersToDisplay.studyDate} onChange={(studyDate) => setPendingFilters((current) => current ? { ...current, studyDate } : null)} />
           </View> : null}
+
+          {studyDraft && (
+            <View style={styles.filterSection}>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="List display"
+                accessibilityState={{ expanded: showListDisplay }}
+                accessibilityValue={{ text: displaySummary }}
+                accessibilityHint="Change the subject order or hide meanings while selecting"
+                style={styles.listDisplayHeader}
+                onPress={() => setShowListDisplay((open) => !open)}
+              >
+                <Text style={[styles.listDisplayTitle, { color: theme.textColor }]}>
+                  List display
+                </Text>
+                <Text style={[styles.listDisplaySummary, { color: theme.textSecondary }]}>
+                  {displaySummary}
+                </Text>
+                <Ionicons
+                  name={showListDisplay ? "chevron-up" : "chevron-down"}
+                  size={16}
+                  color={theme.textSecondary}
+                />
+              </TouchableOpacity>
+              {showListDisplay && (
+                <View
+                  style={styles.listDisplayBody}
+                  onLayout={() => filterSectionsRef.current?.scrollToEnd({ animated: true })}
+                >
+                  <Text style={[styles.filterSectionTitle, { color: theme.textSecondary }]}>
+                    Order within one subject list
+                  </Text>
+                  <View style={styles.typeFiltersRow}>
+                    {(["level", "addedDesc", "addedAsc"] as const).map((order) => {
+                      const selected = order === studyDraft.listOrder;
+                      return (
+                        <TouchableOpacity
+                          key={order}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: selected }}
+                          onPress={() => setStudyDraft({ ...studyDraft, listOrder: order })}
+                          style={[
+                            styles.chip,
+                            {
+                              borderColor: selected ? theme.primary : theme.border,
+                              backgroundColor: selected ? theme.primary : theme.cardBackground,
+                            },
+                          ]}
+                        >
+                          <Text style={[styles.chipLabel, { color: selected ? "white" : theme.textColor }]}>
+                            {listOrderLabels[order]}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <View style={styles.studyOption}>
+                    <Text style={{ color: theme.textColor, flex: 1 }}>Hide meanings while selecting</Text>
+                    <Switch
+                      accessibilityLabel="Hide meanings while selecting"
+                      value={studyDraft.hideMeanings}
+                      onValueChange={(hideMeanings) => setStudyDraft({ ...studyDraft, hideMeanings })}
+                    />
+                  </View>
+                </View>
+              )}
+            </View>
+          )}
           </ScrollView>
 
           <View style={styles.modalFooter}>
@@ -1195,6 +1250,23 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
+  listDisplayHeader: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  listDisplayTitle: {
+    fontSize: 15,
+    fontWeight: "600",
+    flexShrink: 1,
+  },
+  listDisplaySummary: {
+    flex: 1,
+    textAlign: "right",
+    fontSize: 14,
+  },
+  listDisplayBody: { marginTop: 16 },
   studyOption: {
     flexDirection: "row",
     alignItems: "center",

@@ -88,6 +88,7 @@ export const settingRowIcons = {
   "scheduled-notify": "rowCalendarCheck2",
   "advanced-note": "rowNotebookPen",
   "history": "rowHistory",
+  "matching-kanji-radicals": "rowCombine",
   "subject-lists": "rowListChecks",
   "home-widget": "rowLayoutDashboard",
   "export-level": "rowFileDown",
