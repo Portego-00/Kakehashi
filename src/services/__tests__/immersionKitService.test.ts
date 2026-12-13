@@ -28,3 +28,20 @@ it("uses the bundled deck during an index outage and retries a transient search 
   expect(search.searchParams.get("index")).toBe(source);
   expect(fetchMock).toHaveBeenCalledTimes(3);
 });
+
+it("keeps usable scenes before truncating, including old deck names and IDs without a category prefix", async () => {
+  const fetchMock = jest.spyOn(global, "fetch")
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ data: {
+      [source]: { title: "Frieren Beyond Journey's End", category: "anime" },
+    } }) } as Response)
+    .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ examples: [
+      { id: "1", title: source, sentence: "十分" },
+      { id: "2", title: "another", sentence: "十分", audio: "https://example.com/audio" },
+      { id: "3", title: source, sentence: "もう十分です。", sound: "scene.mp3", image: "scene.jpg" },
+    ] }) } as Response);
+  const { results } = await searchImmersionKit("〜十分", {
+    category: "anime", selectedAnimes: ["Frieren Beyond Journey's End"], limit: 1,
+  });
+  expect(results[0]).toMatchObject({ audio: mediaBase + "scene.mp3", imageUrl: mediaBase + "scene.jpg" });
+  expect(new URL(String(fetchMock.mock.calls[1][0])).searchParams.get("index")).toBe(source);
+});

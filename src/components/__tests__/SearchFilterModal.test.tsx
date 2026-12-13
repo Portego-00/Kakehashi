@@ -32,6 +32,44 @@ describe("SearchFilterModal vocabulary types", () => {
     { object: "vocabulary", data: { parts_of_speech: ["proper noun"] } },
   ];
 
+  it("applies study preferences only on confirmation", () => {
+    const apply = jest.fn();
+    const screen = render(<SearchFilterModal visible currentFilters={createDefaultSearchFilters()}
+      studyOptions={{ hideMeanings: false, listOrder: "level" }} onApplyStudyOptions={apply}
+      onApply={jest.fn()} onClose={jest.fn()} />);
+    expect(screen.queryByText("Newest first")).toBeNull();
+    expect(screen.queryByLabelText("Hide meanings while selecting")).toBeNull();
+    fireEvent.press(screen.getByRole("button", { name: "List display" }));
+    fireEvent.press(screen.getByRole("radio", { name: "Newest first" }));
+    fireEvent(screen.getByLabelText("Hide meanings while selecting"), "valueChange", true);
+    fireEvent.press(screen.getByRole("button", { name: "List display" }));
+    expect(screen.getByText("Newest first · Meanings hidden")).toBeTruthy();
+    expect(screen.getByLabelText("List display").props.accessibilityValue.text).toBe("Newest first · Meanings hidden");
+    expect(screen.queryByLabelText("Hide meanings while selecting")).toBeNull();
+    expect(apply).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText("Apply Filters"));
+    expect(apply).toHaveBeenCalledWith({ hideMeanings: true, listOrder: "addedDesc" });
+  });
+
+  it("reopens list display collapsed and discards unconfirmed preferences", () => {
+    const props = {
+      currentFilters: createDefaultSearchFilters(),
+      studyOptions: { hideMeanings: false, listOrder: "level" as const },
+      onApplyStudyOptions: jest.fn(),
+      onApply: jest.fn(),
+      onClose: jest.fn(),
+    };
+    const screen = render(<SearchFilterModal {...props} visible />);
+    fireEvent.press(screen.getByLabelText("List display"));
+    fireEvent.press(screen.getByRole("radio", { name: "Oldest first" }));
+    screen.rerender(<SearchFilterModal {...props} visible={false} />);
+    screen.rerender(<SearchFilterModal {...props} visible />);
+
+    expect(screen.getByLabelText("List display").props.accessibilityState.expanded).toBe(false);
+    expect(screen.getByLabelText("List display").props.accessibilityValue.text).toBe("Level");
+    expect(props.onApplyStudyOptions).not.toHaveBeenCalled();
+  });
+
   it("keeps selections pending until Apply and clears them without changing subject types", () => {
     const currentFilters = createDefaultSearchFilters();
     const onApply = jest.fn();
@@ -126,6 +164,7 @@ describe("Custom Review date controls", () => {
   it("does not show date controls on other filter screens", () => {
     const screen = render(<SearchFilterModal visible currentFilters={createDefaultSearchFilters()} onClose={jest.fn()} onApply={jest.fn()} />);
     expect(screen.queryByText("Lesson completed")).toBeNull();
+    expect(screen.queryByText("List display")).toBeNull();
   });
 });
 

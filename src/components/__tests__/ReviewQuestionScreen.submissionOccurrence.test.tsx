@@ -2,7 +2,7 @@ import { act, fireEvent, render, waitFor, within } from "@testing-library/react-
 import { router } from "expo-router";
 import { ExpoSpeechRecognitionModule } from "expo-speech-recognition";
 import React from "react";
-import { Alert, AppState, Dimensions, Keyboard, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, AppState, BackHandler, Dimensions, Keyboard, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import ReviewQuestionScreen from "../ReviewQuestionScreen";
 import ReviewPromptCharacters from "../ReviewPromptCharacters";
@@ -103,6 +103,7 @@ const mockSettings = {
   reviewCorrectionButtonScale: 1,
   setReviewMultipleChoiceEnabled: jest.fn(),
   ankiCardMode: false,
+  ankiReadingAbovePrompt: false,
   ankiGroupQuestions: false,
   ankiAskIncorrectPart: false,
   ankiCardModeScope: "both",
@@ -666,6 +667,7 @@ describe("ReviewQuestionScreen question occurrences", () => {
     mockGetAssignments.mockResolvedValue([]);
     mockSettings.allowSkippingReviews = false;
     mockSettings.ankiCardMode = false;
+    mockSettings.ankiReadingAbovePrompt = false;
     mockSettings.ankiAskIncorrectPart = false;
     mockSettings.ankiCardModeScope = "both";
     mockSettings.ankiHideAnswerCompletely = false;
@@ -2435,6 +2437,49 @@ describe("ReviewQuestionScreen question occurrences", () => {
     expect(screen.getByTestId("answer-input")).toBeTruthy();
     expect(screen.queryByText("Tap anywhere to see the answer")).toBeNull();
     expect(mockSettings.ankiCardMode).toBe(true);
+  });
+
+  it.each([true, false])("only moves a revealed grouped reading above the prompt (%s)", (groupQuestions) => {
+    mockSettings.ankiReadingAbovePrompt = true;
+    const screen = render(<ReviewQuestionScreen item={audioItem} questionType="meaning" onAnswer={jest.fn()}
+      ankiSettingsOverride={{ enabled: true, scope: "both", groupQuestions }} />);
+    expect(screen.queryByTestId("anki-reading-above")).toBeNull();
+    fireEvent.press(screen.getByText("Tap anywhere to see the answer"));
+    expect(Boolean(screen.queryByTestId("anki-reading-above"))).toBe(groupQuestions);
+    if (groupQuestions) expect(screen.getAllByText("ねこ")).toHaveLength(1);
+    expect(screen.getByText("Cat")).toBeTruthy();
+  });
+
+  it("handles Android Back once while focused and releases it on unmount", () => {
+    const os = Platform.OS;
+    Platform.OS = "android";
+    const remove = jest.fn();
+    const back = jest.spyOn(BackHandler, "addEventListener").mockReturnValue({ remove });
+    try {
+      const exit = jest.fn();
+      const screen = render(<ReviewQuestionScreen item={audioItem} questionType="reading" onExit={exit} onAnswer={jest.fn()} />);
+      const handler = back.mock.calls.at(-1)![1];
+      const event = { type: "hardwareBackPress", timeStamp: Date.now() };
+      expect(handler(event)).toBe(true);
+      expect(handler(event)).toBe(true);
+      expect(exit).toHaveBeenCalledTimes(1);
+      screen.unmount();
+      expect(remove).toHaveBeenCalled();
+    } finally {
+      back.mockRestore();
+      Platform.OS = os;
+    }
+  });
+
+  it("retains mixed-script input while the learner corrects it", async () => {
+    const onAnswer = jest.fn();
+    const screen = render(<ReviewQuestionScreen item={audioItem} questionType="reading" onAnswer={onAnswer} />);
+    const input = screen.getByTestId("answer-input");
+    fireEvent.changeText(input, "ねこx");
+    fireEvent(input, "submitEditing", { nativeEvent: { text: "ねこx" } });
+    await screen.findByText("Your answer contains non-kana characters.");
+    expect(input.props.value).toBe("ねこx");
+    expect(onAnswer).not.toHaveBeenCalled();
   });
 
   it("keeps a resumed grouped flashcard independent of the global grouping setting", async () => {

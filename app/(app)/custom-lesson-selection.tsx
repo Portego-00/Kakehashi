@@ -46,6 +46,7 @@ import {
   SubjectList,
   syncSubjectListsNow,
 } from "../../src/utils/subjectLists";
+import { useStudyPicker } from "../../src/hooks/useStudyPicker";
 import { useAuthStore } from "../../src/utils/store";
 import {
   rankSubjectsByQuery,
@@ -85,6 +86,8 @@ export default function CustomLessonSelectionScreen() {
   const [isLoadingLists, setIsLoadingLists] = useState(false);
   const [subjectIdsFromSelectedLists, setSubjectIdsFromSelectedLists] =
     useState<Set<number>>(new Set());
+  const { studyOptions, onApplyStudyOptions, sortStudyItems, hideMeanings } =
+    useStudyPicker(selectedListIds.length, subjectIdsFromSelectedLists);
   const [filters, setFilters] = useState<SearchFilters>(() =>
     createDefaultSearchFilters(),
   );
@@ -314,7 +317,7 @@ export default function CustomLessonSelectionScreen() {
       ? rankSubjectsByQuery(filteredByFacets, query, { radicalMatches }).map(
           ({ subject }) => subject,
         )
-      : sortSubjectsByLevelAndType(filteredByFacets);
+      : sortStudyItems(filteredByFacets);
 
     // Keep track of all matching subjects (before display limit) for bulk selection.
     setMatchingSubjectIds(filtered.map((subject) => subject.id));
@@ -332,6 +335,7 @@ export default function CustomLessonSelectionScreen() {
     filters,
     selectedListIds,
     subjectIdsFromSelectedLists,
+    sortStudyItems,
     subjectSrsStageMap,
   ]);
 
@@ -442,6 +446,9 @@ export default function CustomLessonSelectionScreen() {
   }, [loadAllSubjects]);
 
   // Render radical character with SVG fallback (Subject variant)
+  const pickerMeaning = (item: Subject) =>
+    hideMeanings ? "•••" : display.meaning(item, item.data.meanings[0]?.meaning ?? "");
+
   const SubjectRadicalCharacter = ({ item }: { item: Subject }) => {
     const bestImg = pickBestImage(item.data.character_images || undefined);
     const svgUrl = bestImg?.type === "svg" ? bestImg.url : null;
@@ -484,7 +491,7 @@ export default function CustomLessonSelectionScreen() {
           style={[styles.itemCharacter, fontStyles.japaneseText]}
           numberOfLines={1}
         >
-          {display.meaning(item, item.data.meanings[0]?.meaning ?? "")}
+          {pickerMeaning(item)}
         </Text>
       );
     }
@@ -517,15 +524,15 @@ export default function CustomLessonSelectionScreen() {
             <SubjectRadicalCharacter item={item} />
           ) : (
             <Text style={[styles.itemCharacter, fontStyles.japaneseText]}>
-              {item.data.characters || display.meaning(item, item.data.meanings[0]?.meaning ?? "")}
+              {item.data.characters || pickerMeaning(item)}
             </Text>
           )}
         </TouchableOpacity>
         <View style={styles.itemDetails}>
           <Text style={[styles.itemMeaning, { color: theme.textColor }, radicalMatches.has(item.id) && { paddingRight: 26 }]}>
-            {display.meaning(item, item.data.meanings[0]?.meaning ?? "")}
+            {pickerMeaning(item)}
           </Text>
-          <RadicalMatch match={radicalMatches.get(item.id)} />
+          {!hideMeanings && <RadicalMatch match={radicalMatches.get(item.id)} />}
           <View style={styles.itemMetadata}>
             <Text style={[styles.itemType, { color: theme.textSecondary }]}>
               {item.object}
@@ -958,6 +965,8 @@ export default function CustomLessonSelectionScreen() {
       <SearchFilterModal
         visible={showFilters}
         currentFilters={filters}
+        studyOptions={studyOptions}
+        onApplyStudyOptions={onApplyStudyOptions}
         subjects={allSubjects ?? undefined}
         onClose={handleCloseFilters}
         onApply={handleApplyFilters}

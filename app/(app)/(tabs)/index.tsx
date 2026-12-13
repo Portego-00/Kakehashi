@@ -636,7 +636,7 @@ export default function StudyTab() {
       lastManualWidgetRefreshTokenRef.current = manualWidgetRefreshToken;
     }
 
-    if (widgetContentMode !== "streak") {
+    if (Platform.OS !== "ios" && widgetContentMode !== "streak") {
       if (shouldForceWidgetReload) {
         reloadHomeWidget();
       }

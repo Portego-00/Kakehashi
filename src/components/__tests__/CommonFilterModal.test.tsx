@@ -2,6 +2,8 @@ import { fireEvent, render } from "@testing-library/react-native";
 import React from "react";
 import { CommonFilterModal } from "../CommonFilterModal";
 
+jest.mock("@react-native-community/slider", () => "Slider");
+
 jest.mock("@expo/vector-icons", () => {
   const React = jest.requireActual("react");
   const { Text } = jest.requireActual("react-native");
@@ -21,6 +23,20 @@ const subjects = [
 ];
 
 describe("CommonFilterModal vocabulary types", () => {
+  it("allows an exact cutoff between the existing presets", () => {
+    const onApply = jest.fn();
+    const screen = render(<CommonFilterModal visible onClose={jest.fn()} onApply={onApply}
+      currentValues={{ threshold: 75 }}
+      sections={[{ id: "threshold", title: "Accuracy Below", percentageSlider: true,
+        options: [{ id: 90, label: "90%" }] }]} />);
+    fireEvent.press(screen.getByText("90%"));
+    fireEvent(screen.getByLabelText("Accuracy Below"), "valueChange", 82);
+    expect(screen.getByText("Accuracy Below · 82%")).toBeTruthy();
+    expect(onApply).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByText("Apply Filters"));
+    expect(onApply).toHaveBeenCalledWith({ threshold: 82 });
+  });
+
   it("applies pending vocabulary selections together with existing filters", () => {
     const onApply = jest.fn();
     const screen = render(<CommonFilterModal visible onClose={jest.fn()} onApply={onApply}

@@ -21,6 +21,7 @@ import {
   type KeyboardEvent,
   type LayoutChangeEvent,
   Modal,
+  BackHandler,
   Platform,
   ScrollView,
   StyleSheet,
@@ -1079,6 +1080,9 @@ export default function ReviewQuestionScreen({
     ankiButtonlessMode,
     ankiShowReplayAudioButton,
     ankiShowOtherAcceptedAnswersAndUserSynonyms,
+    ankiReadingAbovePrompt,
+    ankiKeyboardShortcuts = true,
+    reviewConvertOnSubmit,
     ankiShowKanjiComposition,
     ankiShowWaniKaniGrammarTags,
     ankiShowPitchAccentNumbers,
@@ -1275,6 +1279,23 @@ export default function ReviewQuestionScreen({
     if (reviewActive !== undefined && isScreenFocused && !effectiveAnkiCardMode && !usesMultipleChoice) focusAnswerInput();
   }, [isScreenFocused, reviewActive, effectiveAnkiCardMode, usesMultipleChoice, focusAnswerInput]);
   const noteSubjectPreviewOpen = useIsNoteSubjectPreviewOpen();
+  const lastExitRequest = useRef(-Infinity);
+  const requestExit = useCallback(() => {
+    const now = Date.now();
+    if (Platform.OS === "android" && now - lastExitRequest.current < 500) return;
+    lastExitRequest.current = now;
+    onExit?.();
+  }, [onExit]);
+
+  useEffect(() => {
+    if (Platform.OS !== "android" || !isScreenFocused || !onExit ||
+        noteSubjectPreviewOpen || studyMaterialNoteModalVisible) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (!navigatingToDetail) requestExit();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [isScreenFocused, navigatingToDetail, noteSubjectPreviewOpen, onExit, requestExit, studyMaterialNoteModalVisible]);
   const [isSavingStudyMaterialNote, setIsSavingStudyMaterialNote] =
     useState(false);
   const [noteImageComposerOpen, setNoteImageComposerOpen] = useState(false);
@@ -2575,6 +2596,7 @@ export default function ReviewQuestionScreen({
   useEffect(() => {
     if (
       !effectiveAnkiCardMode ||
+      !ankiKeyboardShortcuts ||
       !isScreenFocused ||
       navigatingToDetail ||
       noteSubjectPreviewOpen ||
@@ -2597,6 +2619,7 @@ export default function ReviewQuestionScreen({
   }, [
     currentQuestionKey,
     effectiveAnkiCardMode,
+    ankiKeyboardShortcuts,
     isScreenFocused,
     navigatingToDetail,
     noteSubjectPreviewOpen,
@@ -3173,11 +3196,12 @@ export default function ReviewQuestionScreen({
         setRetryCount((prevCount) => prevCount + 1);
         // Show shake animation and feedback
         await animateShake();
-        // Only clear input after animation
         if (!mountedRef.current) return;
-        userAnswerRef.current = "";
-        if (kanaInputRef.current?.clearInput) {
-          kanaInputRef.current.clearInput();
+        // A mixed-script typo can be fixed in place. Don't overwrite edits
+        // made while the warning was animating.
+        if (result !== AnswerCheckerResult.ContainsInvalidCharacters) {
+          userAnswerRef.current = "";
+          kanaInputRef.current?.clearInput();
         }
         releaseQuestionSubmissionForRetry(
           reviewSubmissionGuardRef.current,
@@ -5842,6 +5866,11 @@ export default function ReviewQuestionScreen({
     </>
   );
 
+  const readingAbovePrompt =
+    ankiReadingAbovePrompt && effectiveAnkiCardMode && effectiveAnkiGroupQuestions &&
+    isCurrentQuestionAnkiRevealed && !ankiWrongOptionsVisible && !audioPrompt && !overridePromptText &&
+    (subject.object === "kanji" || subject.object === "vocabulary") && primaryReadingAnswer;
+
   const renderPromptContent = (prompt: React.ReactNode, promptFont?: string) => {
     const fontFamily =
       jitaiMatchContextSentenceFont &&
@@ -5853,6 +5882,21 @@ export default function ReviewQuestionScreen({
 
     return (
       <>
+        {readingAbovePrompt ? (
+          <Text
+            testID="anki-reading-above"
+            style={[fontStyles.japaneseText, {
+              color: showBackgroundColor ? "white" : theme.textColor,
+              textAlign: "center",
+              fontSize: Math.min(windowWidth * 0.065, 28),
+              marginBottom: 4,
+            }]}
+            adjustsFontSizeToFit
+            numberOfLines={1}
+          >
+            {readingAbovePrompt}
+          </Text>
+        ) : null}
         <View style={styles.characterContainer}>
           {prompt}
         </View>
@@ -5997,7 +6041,7 @@ export default function ReviewQuestionScreen({
           },
         ]}
       >
-        <TouchableOpacity style={styles.backButton} onPress={onExit}>
+        <TouchableOpacity style={styles.backButton} onPress={requestExit}>
           <Ionicons name="arrow-back" size={24} color="white" />
         </TouchableOpacity>
 
@@ -6443,7 +6487,7 @@ export default function ReviewQuestionScreen({
           bounces={isContextHintVisible}
           keyboardDismissMode="none"
           keyboardShouldPersistTaps="handled"
-          scrollEnabled={isContextHintVisible || useCompactTypedLayout}
+          scrollEnabled={isContextHintVisible || useCompactTypedLayout || Boolean(readingAbovePrompt)}
           showsVerticalScrollIndicator={isContextHintVisible}
         >
           {audioPrompt
@@ -6650,7 +6694,7 @@ export default function ReviewQuestionScreen({
                               >
                                 {answer.meaning}
                               </Text>
-                              <Text
+                              {!readingAbovePrompt && <Text
                                 style={[
                                   styles.ankiAnswerText,
                                   { fontSize: Math.min(windowWidth * 0.05, 20) },
@@ -6660,7 +6704,7 @@ export default function ReviewQuestionScreen({
                                 ]}
                               >
                                 {answer.reading}
-                              </Text>
+                              </Text>}
                             </>
                           );
                         }
@@ -7506,9 +7550,11 @@ export default function ReviewQuestionScreen({
                     returnKeyType="done"
                     onSubmitEditing={handleInputSubmitEditing}
                     enableKanaConversion={questionType === "reading"}
+                    convertOnSubmitOnly={reviewConvertOnSubmit}
+                    preferEnglishKeyboard={autoSwitchKeyboard && questionType === "meaning"}
                     useJapaneseKeyboard={autoSwitchKeyboard && questionType === "reading"}
                     preserveKeyboardOnHandoff={reviewActive !== undefined}
-                    resetSignal={`${currentQuestionKey}-${retryCount}-${inputResetNonce}`}
+                    resetSignal={`${currentQuestionKey}-${inputResetNonce}`}
                     submitBehavior="submit"
                   />
 
@@ -7685,6 +7731,7 @@ export default function ReviewQuestionScreen({
         </Animated.View>
 
         {effectiveAnkiCardMode &&
+          ankiKeyboardShortcuts &&
           isScreenFocused &&
           !noteSubjectPreviewOpen && (
             <TextInput

@@ -1,3 +1,4 @@
+import { MatchingGlyphLink } from "./MatchingGlyphLink";
 import { TranslatedStudyText } from "../features/translation-packages/TranslatedStudyText";
 import type { ViewInstance } from "react-native";
 import { useLearningDisplay } from "../features/translation-packages/display";
@@ -970,6 +971,13 @@ export default function KanjiDetails({
       <>
         {activeTab === "meaning" && (
           <View>
+            <MatchingGlyphLink
+              kind="kanji"
+              characters={kanji.characters}
+              linked={kanji.componentSubjects}
+              onPress={onSubjectPress}
+              style={[styles.section, styles.infoBox]}
+            />
             {/* Meaning Tab Content */}
             {/* Name Section */}
             <View style={styles.section}>

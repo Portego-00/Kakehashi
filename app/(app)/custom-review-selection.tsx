@@ -67,6 +67,7 @@ import {
   SubjectList,
   syncSubjectListsNow,
 } from "../../src/utils/subjectLists";
+import { useStudyPicker } from "../../src/hooks/useStudyPicker";
 import { useAuthStore, useSettingsStore } from "../../src/utils/store";
 import {
   rankSubjectsByQuery,
@@ -164,6 +165,8 @@ export default function CustomReviewSelectionScreen() {
   const [isLoadingLists, setIsLoadingLists] = useState(false);
   const [subjectIdsFromSelectedLists, setSubjectIdsFromSelectedLists] =
     useState<Set<number>>(new Set());
+  const { studyOptions, onApplyStudyOptions, sortStudyItems, hideMeanings } =
+    useStudyPicker(selectedListIds.length, subjectIdsFromSelectedLists);
   const [filters, setFilters] = useState<SearchFilters>(() =>
     createDefaultSearchFilters(),
   );
@@ -656,8 +659,8 @@ export default function CustomReviewSelectionScreen() {
       ? rankSubjectsByQuery(subjectsMatchingNonFrequencyFacets, query, { radicalMatches }).map(
           ({ subject }) => subject,
         )
-      : sortSubjectsByLevelAndType(subjectsMatchingNonFrequencyFacets);
-  }, [searchQuery, radicalMatches, subjectsMatchingNonFrequencyFacets]);
+      : sortStudyItems(subjectsMatchingNonFrequencyFacets);
+  }, [searchQuery, radicalMatches, subjectsMatchingNonFrequencyFacets, sortStudyItems]);
 
   const hasActiveFrequencyFilter =
     showVocabularyFrequency && filters.maxFrequencyRank !== null;
@@ -1099,6 +1102,9 @@ export default function CustomReviewSelectionScreen() {
   }, [loadAllSubjects]);
 
   // Render radical character with SVG fallback (Subject variant)
+  const pickerMeaning = (item: Subject) =>
+    hideMeanings ? "•••" : display.meaning(item, item.data.meanings[0]?.meaning ?? "");
+
   const SubjectRadicalCharacter = ({ item }: { item: Subject }) => {
     const bestImg = pickBestImage(item.data.character_images || undefined);
     const svgUrl = bestImg?.type === "svg" ? bestImg.url : null;
@@ -1144,7 +1150,7 @@ export default function CustomReviewSelectionScreen() {
           style={[styles.itemCharacter, fontStyles.japaneseText]}
           numberOfLines={1}
         >
-          {display.meaning(item, item.data.meanings[0]?.meaning ?? "")}
+          {pickerMeaning(item)}
         </Text>
       );
     }
@@ -1157,7 +1163,7 @@ export default function CustomReviewSelectionScreen() {
     const jlptLevel = getJLPTLevelForSubject(item);
     const frequencyRank = frequencyRanks.get(item.id);
     const displayName =
-      item.data.characters?.trim() || display.meaning(item, item.data.meanings[0]?.meaning ?? "");
+      item.data.characters?.trim() || (hideMeanings ? "Radical" : pickerMeaning(item));
     const openDetailsAccessibilityAction = `Open details for ${displayName}`;
     const levelAndSrsLabel = isSubjectSrsDataReady
       ? formatLevelWithSrsStage(item.data.level, srsStage)
@@ -1183,7 +1189,12 @@ export default function CustomReviewSelectionScreen() {
         activeOpacity={0.7}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: isSelected }}
-        accessibilityLabel={[`${displayName}, ${display.meaning(item, item.data.meanings[0]?.meaning ?? "")}, ${accessibilityMetadata}`, radicalMatches.get(item.id)?.label].filter(Boolean).join(", ")}
+        accessibilityLabel={[
+          displayName,
+          !hideMeanings && pickerMeaning(item),
+          accessibilityMetadata,
+          !hideMeanings && radicalMatches.get(item.id)?.label,
+        ].filter(Boolean).join(", ")}
         accessibilityHint={
           isSelected ? "Deselects this subject" : "Selects this subject"
         }
@@ -1214,15 +1225,15 @@ export default function CustomReviewSelectionScreen() {
             <SubjectRadicalCharacter item={item} />
           ) : (
             <Text style={[styles.itemCharacter, fontStyles.japaneseText]}>
-              {item.data.characters || display.meaning(item, item.data.meanings[0]?.meaning ?? "")}
+              {item.data.characters || pickerMeaning(item)}
             </Text>
           )}
         </TouchableOpacity>
         <View style={styles.itemDetails}>
           <Text style={[styles.itemMeaning, { color: theme.textColor }, radicalMatches.has(item.id) && { paddingRight: 26 }]}>
-            {display.meaning(item, item.data.meanings[0]?.meaning ?? "")}
+            {pickerMeaning(item)}
           </Text>
-          <RadicalMatch match={radicalMatches.get(item.id)} />
+          {!hideMeanings && <RadicalMatch match={radicalMatches.get(item.id)} />}
           <View style={styles.itemMetadata}>
             <Text style={[styles.itemType, { color: theme.textSecondary }]}>
               {item.object}
@@ -2157,6 +2168,8 @@ export default function CustomReviewSelectionScreen() {
         showDateFilters
         visible={isFilterConfigHydrated && showFilters}
         currentFilters={filters}
+        studyOptions={studyOptions}
+        onApplyStudyOptions={onApplyStudyOptions}
         subjects={allSubjects ?? undefined}
         onClose={handleCloseFilters}
         onApply={handleApplyFilters}

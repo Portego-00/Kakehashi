@@ -80,6 +80,10 @@ const booleanSettings = [
   "ankiUndoEnabled",
   "ankiHideAnswerCompletely",
   "ankiShowOtherAcceptedAnswersAndUserSynonyms",
+  "ankiReadingAbovePrompt",
+  "reviewConvertOnSubmit",
+  "ankiKeyboardShortcuts",
+  "customStudyHideMeanings",
   "ankiShowKanjiComposition",
   "ankiShowWaniKaniGrammarTags",
   "ankiShowPitchAccentNumbers",
@@ -117,6 +121,7 @@ const booleanSettings = [
   "showInlineRadicalReminders",
   "showKanjiEtymology",
   "showSubjectHistory",
+  "showMatchingKanjiAndRadicals",
   "kanjiReadingTextToSpeechEnabled",
   "dailyLessonReminderIncludeWeekends",
   "vocabTooltipEnabled",
@@ -245,6 +250,9 @@ const pausedUiScale = numberWith(
 );
 
 const customDecoders = {
+  criticalAccuracyThreshold: range(1, 100, 1),
+  customStudyListOrder: oneOf("level", "addedDesc", "addedAsc"),
+  jlptSentencePauseMs: range(0, 3000, 500),
   lessonBatchSize: range(2, 10, 1),
   dailyLessonLimit: range(0, 500, 1),
   apprenticeLessonThreshold: range(0, LESSON_SRS_THRESHOLD_MAX, 1),

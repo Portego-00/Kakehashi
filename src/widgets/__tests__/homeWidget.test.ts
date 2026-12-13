@@ -192,6 +192,21 @@ describe("serialized critical widget", () => {
     }
   });
 
+  it("uses each Home Screen widget's content choice without changing the app default", async () => {
+    await updateHomeWidgetSnapshot(input);
+    const props = widget.updateSnapshot.mock.calls.at(-1)[0];
+    const instance = (content: string) => JSON.stringify(context.__expoWidgetRender(props, {
+      widgetFamily: "systemMedium", widgetRenderingMode: "fullColor", colorScheme: "light",
+      configuration: { content },
+    }));
+    expect(instance("streak")).toContain("App Streak");
+    expect(instance("reviews")).toContain("Reviews");
+    expect(instance("critical")).toContain("bridge");
+    expect(instance("appDefault")).toEqual(render("systemMedium", props));
+    expect(instance("unknown")).toEqual(render("systemMedium", props));
+    expect(props.contentMode).toBe("critical");
+  });
+
   it("renders one item in small and three in medium through Expo's actual widget runtime", async () => {
     expect(typeof layout).toBe("string");
     await updateHomeWidgetSnapshot(input);

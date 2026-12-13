@@ -7,6 +7,7 @@ import { waitFor } from "@testing-library/react-native";
 
 jest.mock("expo-speech", () => ({
   maxSpeechInputLength: 4000,
+  getAvailableVoicesAsync: jest.fn(async () => [{ identifier: "local", language: "ja-JP" }]),
   speak: jest.fn(),
   stop: jest.fn(() => Promise.resolve()),
 }));
@@ -57,6 +58,24 @@ describe("Azure Speech cancellation", () => {
 
   afterEach(() => {
     consoleLogSpy.mockRestore();
+  });
+
+  it("cancels the gap between native JLPT sentences on stop", async () => {
+    const service = new AzureSpeechService();
+    const onEnd = jest.fn();
+    const speech = jest.mocked(Speech.speak);
+    speech.mockClear();
+    const playing = service.speak("学校です。帰ります。", undefined, onEnd, undefined, {
+      systemVoice: "local", sentencePauseMs: 2000,
+    });
+    await waitFor(() => expect(speech).toHaveBeenCalledWith("学校です。", expect.objectContaining({ voice: "local" })));
+    speech.mock.calls[0][1]?.onDone?.();
+    await Promise.resolve();
+    await service.stop();
+    await playing;
+    expect(speech).toHaveBeenCalledTimes(1);
+    expect(onEnd).not.toHaveBeenCalled();
+    speech.mockClear();
   });
 
   it("does not let an old details cleanup stop the next prompt's audio", async () => {

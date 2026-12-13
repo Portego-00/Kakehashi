@@ -52,6 +52,22 @@ describe("KanaInput event ordering", () => {
     }
   });
 
+  it.each([["onna", "おんな"], ["jushi", "じゅし"]])("leaves %s entirely with the IME until submission", (raw, kana) => {
+    Platform.OS = "android";
+    const submitted = jest.fn();
+    const { input, writes } = renderInput({
+      convertOnSubmitOnly: true,
+      onSubmitEditing: (event) => submitted(event.nativeEvent.text),
+    });
+    writes.mockClear();
+    fireEvent.changeText(input(), raw);
+    expect(input().props.value).toBeUndefined();
+    expect(writes).not.toHaveBeenCalled();
+    fireEvent(input(), "submitEditing", { nativeEvent: { text: raw } });
+    expect(submitted).toHaveBeenCalledWith(kana);
+    writes.mockRestore();
+  });
+
   it("does not roll a completed answer back when conversion was still pending at submit", () => {
     const { input, ref, writes } = renderInput();
     let visibleText = "kibun";

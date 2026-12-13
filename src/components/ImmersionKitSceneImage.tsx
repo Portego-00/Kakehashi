@@ -1,6 +1,6 @@
 import React, { useState, type ReactNode } from "react";
 import { Image, type ImageProps } from "react-native";
-import { retryImmersionKitMediaUrl } from "../../shared/immersion-kit-media";
+import { migrateImmersionKitMediaUrl, retryImmersionKitMediaUrl } from "../../shared/immersion-kit-media";
 
 type SceneImageProps = Pick<ImageProps, "style" | "resizeMode" | "accessibilityLabel"> & {
   uri: string;
@@ -8,7 +8,8 @@ type SceneImageProps = Pick<ImageProps, "style" | "resizeMode" | "accessibilityL
 };
 
 export function ImmersionKitSceneImage(props: SceneImageProps) {
-  return <SceneImage key={props.uri} {...props} />;
+  const uri = migrateImmersionKitMediaUrl(props.uri) ?? props.uri;
+  return <SceneImage key={uri} {...props} uri={uri} />;
 }
 
 function SceneImage({ uri, fallback, ...props }: SceneImageProps) {

@@ -1,3 +1,4 @@
+import { requestReviewExit } from "../../src/utils/requestReviewExit";
 import { applyReviewExclusions } from "../../src/utils/loadReviewExclusions";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -3158,22 +3159,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
             });
           };
 
-          if (progress.answeredCount === 0) {
-            exitReviews();
-            return;
-          }
-
-          Alert.alert(
-            "Exit Reviews",
-            undoEnabled ? "Completed reviews will be saved. Unfinished items will be available next time." : "Are you sure you want to exit? Your progress will not be saved.",
-            [
-              { text: "Cancel", style: "cancel" },
-              {
-                text: "Exit",
-                onPress: exitReviews,
-              },
-            ],
-          );
+          requestReviewExit(progress.answeredCount, undoEnabled, exitReviews);
         }}
         showHeader={true}
         showBackgroundColor={true}

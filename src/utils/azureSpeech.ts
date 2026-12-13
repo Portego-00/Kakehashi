@@ -68,6 +68,30 @@ export interface AzureConfig {
 
 export interface AzureSpeechOptions {
   speedMultiplier?: number;
+  sentencePauseMs?: number;
+  systemVoice?: string;
+}
+
+function sentenceParts(text: string, options?: AzureSpeechOptions) {
+  const ms = options?.sentencePauseMs ?? 0;
+  const pause = Number.isFinite(ms) ? Math.min(3000, Math.max(0, Math.round(ms))) : 0;
+  const parts = pause ? text.match(/[^。！？!?]*[。！？!?]+[」』）”]*|[^。！？!?]+$/gu)?.map(s => s.trim()).filter(Boolean) : null;
+  return { pause, parts: parts?.length ? parts : [text] };
+}
+
+function waitForPause(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal.aborted) return reject(createAbortError());
+    const cancel = () => {
+      clearTimeout(timer);
+      reject(createAbortError());
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', cancel);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', cancel, { once: true });
+  });
 }
 
 // High-quality Japanese Neural voices from Azure
@@ -343,6 +367,21 @@ export class AzureSpeechService {
     const { signal } = synthesisController;
 
     try {
+      if (options?.systemVoice) {
+        const voices = await Speech.getAvailableVoicesAsync().catch(() => []);
+        this.assertPlaybackCurrent(playbackGeneration, signal);
+        if (voices.some(v => v.identifier === options.systemVoice && v.language.startsWith('ja'))) {
+          await prepareNativeSpeech();
+          this.assertPlaybackCurrent(playbackGeneration, signal);
+          onStart?.();
+          hasStartedPlayback = true;
+          this.isSpeaking = true;
+          await this.speakWithExpoFallback(text, options, signal, options.systemVoice);
+          this.assertPlaybackCurrent(playbackGeneration, signal);
+          playbackCompleted = true;
+          return;
+        }
+      }
       await this.initialize();
       this.assertPlaybackCurrent(playbackGeneration, signal);
 
@@ -371,7 +410,7 @@ export class AzureSpeechService {
         return;
       }
 
-      console.error('Azure Speech Error. Falling back to expo-speech:', error);
+      console.error('Speech playback failed. Trying the system default:', error);
 
       try {
         await this.stopPlaybackResources();
@@ -385,7 +424,7 @@ export class AzureSpeechService {
         this.isSpeaking = true;
         await prepareNativeSpeech();
         this.assertPlaybackCurrent(playbackGeneration, signal);
-        await this.speakWithExpoFallback(text, options);
+        await this.speakWithExpoFallback(text, options, signal);
         this.assertPlaybackCurrent(playbackGeneration, signal);
         playbackCompleted = true;
       } catch (fallbackError) {
@@ -541,7 +580,22 @@ export class AzureSpeechService {
 
   private async speakWithExpoFallback(
     text: string,
-    options?: AzureSpeechOptions
+    options: AzureSpeechOptions | undefined,
+    signal: AbortSignal,
+    voice?: string,
+  ): Promise<void> {
+    const { parts, pause } = sentenceParts(text, options);
+    for (const [index, sentence] of parts.entries()) {
+      if (index) await waitForPause(pause, signal);
+      if (signal.aborted) throw createAbortError();
+      await this.speakNativeSentence(sentence, options, voice);
+    }
+  }
+
+  private async speakNativeSentence(
+    text: string,
+    options?: AzureSpeechOptions,
+    voice?: string,
   ): Promise<void> {
     const fallbackText =
       text.length > Speech.maxSpeechInputLength
@@ -578,6 +632,7 @@ export class AzureSpeechService {
       try {
         Speech.speak(fallbackText, {
           language: 'ja-JP',
+          voice,
           rate,
           onDone: safeResolve,
           onStopped: safeResolve,
@@ -593,12 +648,13 @@ export class AzureSpeechService {
     const clampedRate = this.getClampedSpeechRate(options);
     const ratePercentage = Math.round((clampedRate - 1) * 100);
     const rateValue = `${ratePercentage >= 0 ? '+' : ''}${ratePercentage}%`;
-    const escapedText = text
+    const { parts, pause } = sentenceParts(text, options);
+    const escapedText = parts.map(part => part
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
-      .replace(/'/g, '&apos;');
+      .replace(/'/g, '&apos;')).join(`<break time="${pause}ms"/>`);
 
     return `
         <speak version='1.0' xml:lang='ja-JP'>

@@ -1,3 +1,6 @@
+import { Platform } from "react-native";
+import { supportsIndividualWidgetContent } from "../widgets/widgetCapabilities";
+
 export type PatchNoteChangeType = "feature" | "improvement" | "fix" | "design";
 
 export type PatchNoteChange = {
@@ -55,6 +58,46 @@ export const getCurrentPatchNotesVersion = (): string => {
 
 // Patch notes data - add new entries at the TOP of this array
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.6.5",
+    date: "2026-12-13",
+    changes: [
+      {
+        type: "feature",
+        title: "Study Filters",
+        description:
+          "Set your own accuracy cutoff for Critical Items. In custom lessons and reviews, open Filters → List display to hide meanings or sort a list by date added.",
+      },
+      {
+        type: "improvement",
+        title: "Review Controls",
+        description:
+          "Show kana above kanji when you reveal grouped Anki cards, turn off Anki shortcuts, or convert romaji on submit." +
+          (Platform.OS === "android" ? " Back now asks before you leave mid-review." : ""),
+      },
+      ...(supportsIndividualWidgetContent
+        ? [{
+            type: "feature" as const,
+            title: "Home Screen Widgets",
+            description:
+              "Use Edit Widget to choose reviews, Critical Items, or your streak for each Home Screen widget.",
+          }]
+        : []),
+      {
+        type: "improvement",
+        title: "Kanji and Radicals",
+        description:
+          "Jump between matching kanji and radicals. You can turn these links off in Subject Details. Galaxy now groups irregular readings separately.",
+      },
+      {
+        type: "improvement",
+        title: "Listening Practice",
+        description:
+          "Anime images and audio clips load more reliably. In Japanese Voice, adjust JLPT sentence pauses" +
+          (Platform.OS === "ios" ? " or choose an installed voice." : "."),
+      },
+    ],
+  },
   {
     version: "1.6.4",
     date: "2026-12-11",

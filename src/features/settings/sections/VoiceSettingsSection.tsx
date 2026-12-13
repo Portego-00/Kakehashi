@@ -1,3 +1,4 @@
+import { ListeningVoiceSettings } from "./ListeningVoiceSettings";
 import { SettingsRowIcon } from "../../../ui/settings/settings-row-icon";
 import { SettingsSectionSurface } from "../../../ui/settings/settings-section-surface";
 import { SettingsLabel } from "../../../ui/settings/settings-search";
@@ -66,6 +67,7 @@ export function VoiceSettingsSection() {
           Japanese Voice
         </Text>
 
+        <ListeningVoiceSettings />
         <AdvancedSettingsGroup>
           <View
             style={[styles.settingItem, { borderBottomColor: "transparent" }]}

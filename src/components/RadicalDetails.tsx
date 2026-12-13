@@ -1,3 +1,4 @@
+import { MatchingGlyphLink } from "./MatchingGlyphLink";
 import { TranslatedStudyText } from "../features/translation-packages/TranslatedStudyText";
 import type { ViewInstance } from "react-native";
 import { SubjectHistoryButton } from "../features/subject-history/SubjectHistory";
@@ -586,6 +587,13 @@ export default function RadicalDetails({
         </View>
         )}
 
+        <MatchingGlyphLink
+          kind="radical"
+          characters={radical.characters}
+          linked={radical.amalgamationSubjects}
+          onPress={onSubjectPress ?? onKanjiPress}
+          style={[styles.section, styles.infoBox]}
+        />
         {/* Name Section */}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme.textColor }]}>

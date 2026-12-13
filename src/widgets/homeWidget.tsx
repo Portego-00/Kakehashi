@@ -1139,7 +1139,7 @@ export async function updateHomeWidgetSnapshot(
   input: HomeWidgetSnapshotInput,
   options: { recordAppActivity?: boolean } = {},
 ): Promise<void> {
-  const normalizedInput = normalizeStreakSnapshotForUpdate(input, options);
+  const normalizedInput = normalizeStreakSnapshotForUpdate(input, { ...options, includeStreak: Platform.OS === "ios" });
   latestWidgetSnapshotInput = normalizedInput;
   const snapshotPersistence = persistWidgetSnapshot(
     AsyncStorage,
@@ -1194,7 +1194,7 @@ export async function updateHomeWidgetSnapshot(
 
   const pendingAssetPreparations: Promise<unknown>[] = [];
 
-  if (normalizedInput.contentMode === "streak" && !cachedStreakIconUris) {
+  if ((Platform.OS === "ios" || normalizedInput.contentMode === "streak") && !cachedStreakIconUris) {
     pendingAssetPreparations.push(
       ensureSharedStreakIconUris().catch((error) => {
         if (!hasLoggedStreakIconPreparationError) {
@@ -1206,7 +1206,7 @@ export async function updateHomeWidgetSnapshot(
   }
 
   if (
-    normalizedInput.contentMode === "reviews" &&
+    (Platform.OS === "ios" || normalizedInput.contentMode === "reviews") &&
     !cachedReviewIllustrationUris
   ) {
     pendingAssetPreparations.push(

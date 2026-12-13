@@ -18,6 +18,8 @@ export function SubjectDetailsSection() {
   const setShowSubjectHistory = useSettingsStore(
     (state) => state.setShowSubjectHistory,
   );
+  const showMatches = useSettingsStore((state) => state.showMatchingKanjiAndRadicals);
+  const setShowMatches = useSettingsStore((state) => state.setShowMatchingKanjiAndRadicals);
 
   return (
     <SettingsSectionSurface
@@ -37,8 +39,7 @@ export function SubjectDetailsSection() {
       >
         Subject Details
       </Text>
-      <View style={[styles.settingItem, { borderBottomColor: "transparent" }]}>
-
+      <View style={[styles.settingItem, { borderBottomColor: theme.border }]}>
         <SettingsRowIcon setting="history" color={theme.primary} />
         <View style={styles.settingTextContainer}>
           <SettingsLabel
@@ -56,6 +57,24 @@ export function SubjectDetailsSection() {
           trackColor={{ false: "#767577", true: theme.primary }}
           thumbColor="#f4f3f4"
           accessibilityLabel="Show subject update history"
+        />
+      </View>
+      <View style={[styles.settingItem, { borderBottomColor: "transparent" }]}>
+        <SettingsRowIcon setting="matching-kanji-radicals" color={theme.primary} />
+        <View style={styles.settingTextContainer}>
+          <SettingsLabel style={[styles.settingText, { color: theme.textColor }]}>
+            Matching Kanji and Radicals
+          </SettingsLabel>
+          <Text style={[styles.settingSubtext, { color: theme.textSecondary }]}>
+            Link a kanji and radical that share the same character, even across levels.
+          </Text>
+        </View>
+        <Switch
+          value={showMatches}
+          onValueChange={setShowMatches}
+          trackColor={{ false: "#767577", true: theme.primary }}
+          thumbColor="#f4f3f4"
+          accessibilityLabel="Matching Kanji and Radicals"
         />
       </View>
     </SettingsSectionSurface>

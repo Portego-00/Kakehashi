@@ -30,6 +30,8 @@ export function ReviewSettingsSection() {
   const setJitaiMatchContextSentenceFont = useSettingsStore(
     (state) => state.setJitaiMatchContextSentenceFont,
   );
+  const convertOnSubmit = useSettingsStore((state) => state.reviewConvertOnSubmit);
+  const setConvertOnSubmit = useSettingsStore((state) => state.setReviewConvertOnSubmit);
   const reviewLeftHandedMode = useSettingsStore(
     (state) => state.reviewLeftHandedMode,
   );
@@ -1649,6 +1651,20 @@ export function ReviewSettingsSection() {
               </TouchableOpacity>
             </AdvancedSetting>
             <AdvancedSetting>
+              <View style={[styles.settingItem, { borderBottomColor: theme.border }]}>
+                <SettingsRowIcon setting="japanese-keyboard" color={theme.primary} />
+                <View style={styles.settingTextContainer}>
+                  <SettingsLabel style={[styles.settingText, { color: theme.textColor }]}>
+                    Convert romaji on submit
+                  </SettingsLabel>
+                  <Text style={[styles.settingSubtext, { color: theme.textSecondary }]}>
+                    Type romaji without live kana conversion in reviews. Try this if your keyboard duplicates letters. Native Japanese input stays unchanged.
+                  </Text>
+                </View>
+                <Switch value={convertOnSubmit} onValueChange={setConvertOnSubmit} />
+              </View>
+            </AdvancedSetting>
+            <AdvancedSetting>
               {KeyboardManager &&
                 (Platform.OS === "ios" || Platform.OS === "android") && (
                   <View
@@ -1671,8 +1687,8 @@ export function ReviewSettingsSection() {
                           { color: theme.textSecondary },
                         ]}
                       >
-                        Automatically switch to a Japanese keyboard for Japanese
-                        answer entry throughout the app
+                        Use the Japanese keyboard for Japanese answers. On iPhone,
+                        switch back to English for review meanings when available.
                       </Text>
                     </View>
                     <Switch

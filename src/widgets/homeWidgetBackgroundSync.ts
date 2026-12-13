@@ -34,6 +34,7 @@ type StreakSnapshotInput = {
 
 type StreakSnapshotUpdateOptions = {
   now?: Date;
+  includeStreak?: boolean;
   recordAppActivity?: boolean;
 };
 
@@ -235,7 +236,7 @@ export function normalizeStreakSnapshotForUpdate<T extends StreakSnapshotInput>(
   input: T,
   options: StreakSnapshotUpdateOptions = {},
 ): T {
-  if (input.contentMode !== "streak") {
+  if (input.contentMode !== "streak" && !options.includeStreak) {
     return input;
   }
 

@@ -83,7 +83,9 @@ jest.mock("../../src/components/AddToSubjectListsModal", () => () => null);
 jest.mock("../../src/components/KanjiDetails", () => () => null);
 jest.mock("../../src/components/VocabularyDetails", () => {
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
-  return () => <View testID="vocabulary-details" />;
+  return function MockVocabularyDetails() {
+    return <View testID="vocabulary-details" />;
+  };
 });
 
 jest.mock("../../src/components/RadicalDetails", () => {

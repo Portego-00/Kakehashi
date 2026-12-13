@@ -63,6 +63,7 @@ web/src/features/notebooks/mobile-handwriting-interactions.test.tsx
 !shared/immersion-kit-media.ts
 !shared/immersion-kit-decks.json
 !shared/wanikani-srs.ts
+!shared/radicalSearch.ts
 
 web/tsconfig.tsbuildinfo
 
