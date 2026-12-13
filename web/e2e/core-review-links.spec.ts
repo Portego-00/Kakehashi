@@ -106,7 +106,7 @@ async function answer(page: Page, value: string) {
 
 
 
-test("related subjects open a new tab without leaving an unfinished review", async ({ page }) => {
+test("related subjects open a new tab without leaving an unfinished review", async ({ page, isMobile }) => {
   await openQuiz(page);
   await answer(page, "River");
   await page.getByRole("button", { name: "Next", exact: true }).click();
@@ -117,9 +117,12 @@ test("related subjects open a new tab without leaving an unfinished review", asy
   const related = page.locator('#study-item-details a[href^="/subjects/8?"]');
   await expect(related).toHaveAttribute("target", "_blank");
   await expect(related).toHaveAttribute("rel", "noopener noreferrer");
-  const popupPromise = page.waitForEvent("popup");
-  await related.click();
-  const popup = await popupPromise;
+  await related.evaluate(link => link.scrollIntoView({ block: "center", behavior: "instant" }));
+  await expect(related).toBeInViewport();
+  const [popup] = await Promise.all([
+    page.waitForEvent("popup"),
+    isMobile ? related.tap() : related.click(),
+  ]);
   expect(page.url()).toContain("/reviews");
   await expect(page.getByRole("dialog")).not.toBeVisible();
   await expect(page.getByRole("heading", { name: "reading", exact: true })).toBeVisible();
