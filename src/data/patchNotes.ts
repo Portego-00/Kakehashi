@@ -59,8 +59,8 @@ export const getCurrentPatchNotesVersion = (): string => {
 // Patch notes data - add new entries at the TOP of this array
 export const PATCH_NOTES: PatchNote[] = [
   {
-    version: "1.6.5",
-    date: "2026-12-13",
+    version: "1.6.6",
+    date: "2026-12-14",
     changes: [
       {
         type: "feature",
@@ -69,6 +69,12 @@ export const PATCH_NOTES: PatchNote[] = [
           "Turn on “Require typing before burn” to type each answer for Enlightened items in WaniKani reviews, even with grouped Anki cards. It’s off by default on mobile and web.",
         link: { route: "/anki-settings", label: "Open Anki Settings" },
       },
+    ],
+  },
+  {
+    version: "1.6.5",
+    date: "2026-12-13",
+    changes: [
       {
         type: "feature",
         title: "Study Filters",
