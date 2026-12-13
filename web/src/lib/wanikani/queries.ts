@@ -1,4 +1,5 @@
-import { queryOptions } from "@tanstack/react-query";
+import { CATALOG_TTL, loadSubjectCatalog } from "./subject-catalog";
+import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { wkCollection, wkRequest } from "./client";
 import type { Assignment, LevelProgression, ReviewStatistic, Subject, WKCollection, WKSummary, WKUser } from "@/types/wanikani";
 
@@ -27,7 +28,9 @@ export const userQuery = () => queryOptions({
 export const summaryQuery = () => queryOptions({ queryKey: wkKeys.summary(), queryFn: () => wkRequest<WKSummary>("summary"), staleTime: 5 * 60_000 });
 export const assignmentsQuery = (filters = "") => queryOptions({ queryKey: wkKeys.assignments(filters), queryFn: ({ signal }) => wkCollection<Assignment>(`assignments${filters ? `?${filters}` : ""}`, 30, { signal }), staleTime: 5 * 60_000 });
 export async function fetchAvailableReviewCount() {
-  const response = await wkRequest<WKCollection<Assignment>>(`assignments?${AVAILABLE_REVIEW_ASSIGNMENT_FILTERS}`, { cache: "no-store", fresh: true });
+  const response = await wkRequest<Pick<WKCollection<Assignment>, "total_count">>(`assignments?${AVAILABLE_REVIEW_ASSIGNMENT_FILTERS}`, {
+    cache: "no-store", fresh: true, headers: { "X-Kakehashi-Count-Only": "1" },
+  });
   return response.total_count;
 }
 export const availableReviewCountQuery = () => queryOptions({
@@ -38,6 +41,36 @@ export const availableReviewCountQuery = () => queryOptions({
   refetchOnWindowFocus: true,
   refetchInterval: 60_000,
 });
-export const subjectsQuery = (filters = "") => queryOptions({ queryKey: wkKeys.subjects(filters), queryFn: ({ signal }) => wkCollection<Subject>(`subjects${filters ? `?${filters}` : ""}`, 30, { signal }), staleTime: 24 * 60 * 60_000 });
+export const subjectsQuery = (filters = "") => queryOptions({
+  queryKey: wkKeys.subjects(filters),
+  queryFn: ({ signal, meta }) => {
+    if (!filters && typeof meta?.catalogScope === "string" && meta.catalogScope) {
+      return loadSubjectCatalog(meta.catalogScope, signal);
+    }
+    return wkCollection<Subject>(`subjects${filters ? `?${filters}` : ""}`, 30, { signal });
+  },
+  staleTime: CATALOG_TTL,
+});
+
+// Share an index for each immutable React Query result. Missing IDs fall back
+// to the original request, so a partial hit never shortens a study queue.
+const indexes = new WeakMap<Subject[], Map<number, Subject>>();
+export function cachedSubjectsById(client: QueryClient, ids: readonly number[]) {
+  const state = client.getQueryState<Subject[]>(wkKeys.subjects(""));
+  if (!state?.data || state.isInvalidated || Date.now() - state.dataUpdatedAt >= CATALOG_TTL) return;
+  let index = indexes.get(state.data);
+  if (!index) {
+    index = new Map(state.data.map(subject => [subject.id, subject]));
+    indexes.set(state.data, index);
+  }
+  const rows: Subject[] = [];
+  for (const id of ids) {
+    const row = index.get(id);
+    if (!row) return;
+    rows.push(row);
+  }
+  return rows;
+}
+
 export const reviewStatisticsQuery = () => queryOptions({ queryKey: wkKeys.statistics(), queryFn: () => wkCollection<ReviewStatistic>("review_statistics"), staleTime: 15 * 60_000 });
 export const levelProgressionsQuery = () => queryOptions({ queryKey: wkKeys.levelProgressions(), queryFn: () => wkCollection<LevelProgression>("level_progressions"), staleTime: 60 * 60_000 });

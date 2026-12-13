@@ -25,6 +25,7 @@ import { subjectReturnLabel } from "@/features/subjects/subject-detail-navigatio
 import { useSubjectLists } from "@/features/subjects/use-subject-lists";
 import { useSession } from "@/lib/session";
 import { wkCollection, wkRequest } from "@/lib/wanikani/client";
+import { cachedSubjectsById } from "@/lib/wanikani/queries";
 import { normalizeMnemonicMarkup, stripMnemonicMarkup, tokenizeMnemonic } from "@/lib/wanikani/mnemonic";
 import type { Assignment, ContextSentence, PronunciationAudio, ReviewStatistic, StudyMaterial, Subject, SubjectReading } from "@/types/wanikani";
 import { AddToSubjectListsDialog } from "./AddToSubjectListsDialog";
@@ -85,7 +86,7 @@ export function SubjectDetail({ id, returnTo = "/search", presentation = "page" 
   const subjectLists = useSubjectLists(user?.data.username ?? "anonymous");
   const [listDialogOpen, setListDialogOpen] = useState(false);
   const subjectHeroRef = useRef<HTMLElement>(null);
-  const subject = useQuery({ queryKey: ["wanikani", "subject", id], queryFn: () => wkRequest<Subject>(`subjects/${id}`), staleTime: 24 * 60 * 60_000 });
+  const subject = useQuery({ queryKey: ["wanikani", "subject", id], queryFn: ({ client }) => cachedSubjectsById(client, [id])?.[0] ?? wkRequest<Subject>(`subjects/${id}`), staleTime: 24 * 60 * 60_000 });
   const assignment = useQuery({ queryKey: ["wanikani", "assignments", `subject:${id}`], queryFn: () => wkCollection<Assignment>(`assignments?subject_ids=${id}`), staleTime: 5 * 60_000 });
   const statistic = useQuery({ queryKey: ["wanikani", "review-statistics", `subject:${id}`], queryFn: () => wkCollection<ReviewStatistic>(`review_statistics?subject_ids=${id}`), staleTime: 15 * 60_000 });
   const materialsKey = ["wanikani", "study-materials", `subject:${id}`] as const;
@@ -94,7 +95,7 @@ export function SubjectDetail({ id, returnTo = "/search", presentation = "page" 
     const data = subject.data?.data;
     return Array.from(new Set([...(data?.component_subject_ids ?? []), ...(data?.amalgamation_subject_ids ?? []), ...(data?.visually_similar_subject_ids ?? [])])).slice(0, 150);
   }, [subject.data]);
-  const relations = useQuery({ queryKey: ["wanikani", "subjects", `relations:${relationIds.join(",")}`], queryFn: () => wkCollection<Subject>(`subjects?ids=${relationIds.join(",")}`), enabled: relationIds.length > 0, staleTime: 24 * 60 * 60_000 });
+  const relations = useQuery({ queryKey: ["wanikani", "subjects", `relations:${relationIds.join(",")}`], queryFn: ({ client }) => cachedSubjectsById(client, relationIds) ?? wkCollection<Subject>(`subjects?ids=${relationIds.join(",")}`), enabled: relationIds.length > 0, staleTime: 24 * 60 * 60_000 });
   const immersionCharacters = subject.data?.data.characters;
   const immersionSubjectType = subject.data?.object;
   const isImmersionSubject = immersionSubjectType === "vocabulary" || immersionSubjectType === "kana_vocabulary";
@@ -134,7 +135,7 @@ export function SubjectDetail({ id, returnTo = "/search", presentation = "page" 
       <div className={styles.subjectHeroActions}>
         <SubjectHistory key={record.id} subject={record} subjectId={record.id} label={`${identityText} · ${meaning}`} />
         <button type="button" aria-label={isBookmarked ? "Edit saved lists" : "Add to saved lists"} aria-pressed={isBookmarked} title={isBookmarked ? "Edit saved lists" : "Add to saved lists"} onClick={() => setListDialogOpen(true)}><Bookmark size={18} fill={isBookmarked ? "currentColor" : "none"} aria-hidden /></button>
-        <Link href={`/subjects/${id}/constellation`} aria-label="Explore subject constellation"><ConstellationIcon /></Link>
+        <Link prefetch={false} href={`/subjects/${id}/constellation`} aria-label="Explore subject constellation"><ConstellationIcon /></Link>
         <a href={record.data.document_url} target="_blank" rel="noreferrer" aria-label="Open subject on WaniKani"><ExternalLink size={18} aria-hidden /></a>
       </div>
       <div className={styles.subjectHeroCopy}>
@@ -366,7 +367,7 @@ function KanjiReadingExamples({ kanji, vocabulary, returnTo, replaceRelated = fa
   if (!groups.length) return null;
   return <DetailSection title="Examples by reading"><div className={styles.readingExamples}>{groups.map((group) => <section key={group.normalizedReading}>
     <header><span lang="ja">{group.reading}</span><small>{readingLabel(group.type)}</small></header>
-    <div>{group.subjects.map((subject) => <Link key={subject.id} replace={replaceRelated} target={openInNewTab ? "_blank" : undefined} rel={openInNewTab ? "noopener noreferrer" : undefined} href={`/subjects/${subject.id}?returnTo=${encodeURIComponent(returnTo)}`}><strong lang="ja">{subject.data.characters}</strong><span>{subject.data.readings?.find((reading) => reading.primary)?.reading}</span><small>{subject.data.meanings.find((meaning) => meaning.primary)?.meaning ?? subject.data.slug}</small></Link>)}</div>
+    <div>{group.subjects.map((subject) => <Link prefetch={false} key={subject.id} replace={replaceRelated} target={openInNewTab ? "_blank" : undefined} rel={openInNewTab ? "noopener noreferrer" : undefined} href={`/subjects/${subject.id}?returnTo=${encodeURIComponent(returnTo)}`}><strong lang="ja">{subject.data.characters}</strong><span>{subject.data.readings?.find((reading) => reading.primary)?.reading}</span><small>{subject.data.meanings.find((meaning) => meaning.primary)?.meaning ?? subject.data.slug}</small></Link>)}</div>
   </section>)}</div></DetailSection>;
 }
 
@@ -531,7 +532,7 @@ export function AnimeContext({ examples, query, loading, failed }: { examples: I
 
 function RelationSection({ title, ids, subjects, returnTo, replaceRelated = false, openInNewTab = false }: { title: string; ids?: number[]; subjects: Map<number, Subject>; returnTo: string; replaceRelated?: boolean; openInNewTab?: boolean }) {
   if (!ids?.length) return null;
-  return <DetailSection title={title}><div className={styles.relations}>{ids.map((id) => { const subject = subjects.get(id); if (!subject) return null; const tone = subject.object === "kana_vocabulary" ? "vocabulary" : subject.object; return <Link href={`/subjects/${id}?returnTo=${encodeURIComponent(returnTo)}`} replace={replaceRelated} target={openInNewTab ? "_blank" : undefined} rel={openInNewTab ? "noopener noreferrer" : undefined} key={id} data-type={tone}><SubjectCharacter subject={subject} imageSize="2rem" /><small>{subject.data.meanings.find((meaning) => meaning.primary)?.meaning ?? subject.data.slug}</small></Link>; })}</div></DetailSection>;
+  return <DetailSection title={title}><div className={styles.relations}>{ids.map((id) => { const subject = subjects.get(id); if (!subject) return null; const tone = subject.object === "kana_vocabulary" ? "vocabulary" : subject.object; return <Link prefetch={false} href={`/subjects/${id}?returnTo=${encodeURIComponent(returnTo)}`} replace={replaceRelated} target={openInNewTab ? "_blank" : undefined} rel={openInNewTab ? "noopener noreferrer" : undefined} key={id} data-type={tone}><SubjectCharacter subject={subject} imageSize="2rem" /><small>{subject.data.meanings.find((meaning) => meaning.primary)?.meaning ?? subject.data.slug}</small></Link>; })}</div></DetailSection>;
 }
 
 interface SubjectDetailPanelsProps {

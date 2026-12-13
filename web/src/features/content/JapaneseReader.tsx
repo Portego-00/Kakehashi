@@ -831,7 +831,7 @@ export function JapaneseReader({ text, blocks, analysisContext, ariaLabel = "Jap
             </dl>
           </div>
           <div className={styles.readerInspectorActions}>
-            {selected.subject ? <Link className={styles.readerDetailsButton} href={`/subjects/${selected.subject.id}${subjectReturnTo ? `?returnTo=${encodeURIComponent(subjectReturnTo)}` : ""}`}>View details <ArrowRight size={16} aria-hidden="true" /></Link> : null}
+            {selected.subject ? <Link prefetch={false} className={styles.readerDetailsButton} href={`/subjects/${selected.subject.id}${subjectReturnTo ? `?returnTo=${encodeURIComponent(subjectReturnTo)}` : ""}`}>View details <ArrowRight size={16} aria-hidden="true" /></Link> : null}
             <a className={styles.secondaryButton} href={`https://jisho.org/search/${encodeURIComponent(selected.spelling || selected.text)}`} target="_blank" rel="noreferrer">Jisho <ExternalLink size={15} aria-hidden="true" /></a>
           </div>
         </div>

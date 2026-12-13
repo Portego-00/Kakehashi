@@ -133,10 +133,10 @@ test("leave confirmation keeps readable danger and neutral hover colors", async 
   await answer(page, "River");
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page.getByRole("button", { name: "Check", exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Exit reviews" }).click();
+  await page.getByRole("link", { name: "Pause", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
-  for (const name of ["Keep reviewing", "Leave reviews"]) {
+  for (const name of ["Keep reviewing", "Leave anyway"]) {
     const button = dialog.getByRole("button", { name, exact: true });
     await button.hover();
     await button.evaluate(async (element) => {

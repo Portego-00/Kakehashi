@@ -63,7 +63,7 @@ export function SubjectRows({ items, empty, value, limit }: { items: DashboardSu
   if (!items.length) return <p className={styles.emptyCopy}>{empty}</p>;
   return <ul className={styles.subjectRows}>{items.slice(0, limit ?? items.length).map((item) => {
     const glyphLength = [...item.characters].length;
-    return <li key={item.id}><Link href={`/subjects/${item.id}`}><SubjectCharacter subject={item.subject} fallbackText={item.characters} imageSize="68%" className={styles.subjectGlyph} data-subject-type={item.type} data-long={glyphLength > 2 || undefined} data-very-long={glyphLength > 4 || undefined} title={item.characters} /><span><strong>{item.meaning}</strong><small>{item.type} · Level {item.level}</small></span>{value ? <span className={styles.subjectValue}>{value(item)}</span> : null}<ArrowRight size={14} aria-hidden /></Link></li>;
+    return <li key={item.id}><Link prefetch={false} href={`/subjects/${item.id}`}><SubjectCharacter subject={item.subject} fallbackText={item.characters} imageSize="68%" className={styles.subjectGlyph} data-subject-type={item.type} data-long={glyphLength > 2 || undefined} data-very-long={glyphLength > 4 || undefined} title={item.characters} /><span><strong>{item.meaning}</strong><small>{item.type} · Level {item.level}</small></span>{value ? <span className={styles.subjectValue}>{value(item)}</span> : null}<ArrowRight size={14} aria-hidden /></Link></li>;
   })}</ul>;
 }
 
@@ -87,7 +87,8 @@ export function Dashboard() {
   const currentUser = useQuery(userQuery());
   const assignments = useQuery(assignmentsQuery());
   const availableReviewCount = useQuery({ ...availableReviewCountQuery(), enabled: needsDailyStudy });
-  const statistics = useQuery(reviewStatisticsQuery());
+  const needsStatistics = visibleSections.some(id => ["study-pulse", "recent-mistakes", "critical-items", "today-study"].includes(id));
+  const statistics = useQuery({ ...reviewStatisticsQuery(), enabled: needsStatistics });
   const liveUser = currentUser.data ?? user;
   const userId = waniKaniUserId(liveUser ?? user);
   const currentVacationStartedAt = vacationStartedAt(liveUser);
@@ -99,8 +100,13 @@ export function Dashboard() {
     if (needsDailyStudy) void availableReviewCount.refetch();
   }, "deferred-anki");
   const currentLevel = liveUser?.data.level || user?.data.level || 1;
-  const currentSubjects = useQuery(subjectsQuery(`levels=${currentLevel}`));
   const allSubjects = useQuery({ ...subjectsQuery(), enabled: needsSubjectCatalog });
+  const currentSubjects = useQuery({
+    ...subjectsQuery(`levels=${currentLevel}`),
+    enabled: visibleSections.includes("level") && (!needsSubjectCatalog || allSubjects.isError),
+  });
+  const catalogLevel = useMemo(() => allSubjects.data?.filter(subject => subject.data.level === currentLevel), [allSubjects.data, currentLevel]);
+  const currentRows = (needsSubjectCatalog ? catalogLevel : undefined) ?? currentSubjects.data ?? [];
   const levelProgressions = useQuery({ ...levelProgressionsQuery(), enabled: needsLevelTiming });
   const [now, setNow] = useState(() => new Date());
   const appStreak = useUsageStreak({ userId, username, now, enabled: visibleSections.includes("study-streak") });
@@ -124,8 +130,8 @@ export function Dashboard() {
   const reviewCount = currentVacationStartedAt ? 0 : (availableReviewCount.data ?? fallbackReviewCount);
   const srsSpread = srsStageSpread(assignmentRows);
   const forecast = useMemo(() => createReviewForecast(wanikaniReviewForecastEntries(assignments.data ?? [], allSubjects.data ?? [], currentLevel), now), [assignments.data, allSubjects.data, currentLevel, now]);
-  const progress = levelProgress(currentSubjects.data || [], assignmentRows);
-  const levelSubjects = levelWidgetSubjects(currentSubjects.data || [], assignmentRows);
+  const progress = levelProgress(currentRows, assignmentRows);
+  const levelSubjects = levelWidgetSubjects(currentRows, assignmentRows);
   const reviewActivityDays = assignmentActivityDays(assignmentRows, "all", now);
   const dailyActivity = todayStudyActivity(assignmentRows, statisticRows, now);
   const mistakeRows = recentMistakeRows(statisticRows, allSubjectRows, now);
@@ -140,7 +146,7 @@ export function Dashboard() {
     "daily-study": <section className={`${styles.section} ${styles.queueSection}`} aria-label="Daily study">{currentVacationStartedAt ? <VacationNotice startedAt={currentVacationStartedAt} refresh={currentUser.refetch} /> : <><SectionHeader title="Today" detail={isDemo ? "Your demo study queues" : "Your live WaniKani queues"} /><div className={styles.queue}><StudyQueueCard available={canAccessCoreStudy(username)} demo={isDemo} type="lesson" count={lessonCount} loading={availabilityLoading} lessonSrsThresholdStatus={lessonSrsThresholdStatus} /><StudyQueueCard available={canAccessCoreStudy(username)} demo={isDemo} type="review" count={reviewCount} loading={availabilityLoading} reviewPreferences={study} /></div></>}<BunproHomeButton wanikaniCount={availabilityLoading || (availableReviewCount.error && !assignments.data) ? undefined : reviewCount} /></section>,
     "custom-vocabulary": <CustomVocabularyWidget scope={userId || "anonymous"} username={username} />,
     srs: assignments.isLoading ? <section className={styles.section}><SectionHeader title="Active Item Spread" detail="Radicals, kanji, and vocabulary across SRS stages" /><Skeleton height="15rem" /></section> : <SrsSpreadWidget rows={srsSpread} />,
-    level: currentSubjects.isLoading ? <section className={styles.section}><SectionHeader title={`Level ${currentLevel} Progress`} detail="Your current level, from lesson to Guru" /><Skeleton height="18rem" /></section> : <DashboardLevelWidget currentLevel={currentLevel} progress={progress} subjects={levelSubjects} />,
+    level: currentSubjects.isLoading || (needsSubjectCatalog && allSubjects.isLoading) ? <section className={styles.section}><SectionHeader title={`Level ${currentLevel} Progress`} detail="Your current level, from lesson to Guru" /><Skeleton height="18rem" /></section> : <DashboardLevelWidget currentLevel={currentLevel} progress={progress} subjects={levelSubjects} />,
     forecast: <section className={styles.section}>{currentVacationStartedAt ? <><SectionHeader title="Review forecast" detail="Review scheduling is paused" /><VacationNotice startedAt={currentVacationStartedAt} compact /></> : <BunproForecast entries={wanikaniReviewForecastEntries(assignments.data ?? [], allSubjects.data ?? [], currentLevel)} forecast={forecast} {...forecastPreferences} loading={assignments.isLoading || allSubjects.isLoading} unavailable={(assignments.error && !assignments.data) || (allSubjects.error && !allSubjects.data) ? "WaniKani review schedule is unavailable." : undefined} />}<StudyPacePlanner currentLevel={currentLevel} assignments={assignmentRows} subjects={allSubjectRows} loading={assignments.isLoading || allSubjects.isLoading} paused={isOnVacation} /></section>,
     "extra-study": <section className={`${styles.section} ${styles.sectionFlat}`}><SectionHeader title="Extra study" detail={`${STUDY_MODES.length} ways to practice without changing SRS progress`}><div className={styles.headerActions}><span className={styles.railCue} aria-hidden>Scroll <ArrowRight size={14} /></span><ButtonLink href="/study" tone="ghost" size="small">All modes <ArrowRight size={15} /></ButtonLink></div></SectionHeader><nav className={styles.studyModeRail} aria-label="Extra study modes" tabIndex={0}>{STUDY_MODES.map((mode) => <StudyModeCard mode={mode} key={mode.id} />)}</nav></section>,
     "study-pulse": statistics.isLoading ? <section className={styles.section}><SectionHeader title="Review stats" detail="Accuracy across your complete review history" /><Skeleton height="9rem" /></section> : <ReviewStatsWidget statistics={statisticRows} />,

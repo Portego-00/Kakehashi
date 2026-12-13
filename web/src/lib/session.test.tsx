@@ -37,6 +37,22 @@ describe("demo session transitions", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("backs off repeated failures and resets the delay after recovery", async () => {
+    vi.useFakeTimers();
+    const unavailable = () => Response.json({}, { status: 503 });
+    const fetch = vi.fn().mockImplementation(unavailable)
+      .mockImplementationOnce(unavailable).mockImplementationOnce(unavailable)
+      .mockResolvedValueOnce(Response.json({ user: realUser }));
+    vi.stubGlobal("fetch", fetch);
+    mount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(14_999); });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(session.status).toBe("authenticated");
+    await act(async () => { await session.refresh(); await vi.advanceTimersByTimeAsync(5000); });
+    expect(fetch).toHaveBeenCalledTimes(5);
+  });
+
   it("keeps an authenticated review mounted and quietly retries a rate-limited refresh", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("fetch", vi.fn()

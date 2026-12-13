@@ -111,7 +111,7 @@ function LevelItemGroup({ id, label, items }: { id: string; label: string; items
 function LevelItemRow({ item }: { item: LevelItem }) {
   const { subject, stage, meaning, reading } = item;
   const characters = subject.data.characters ?? meaning.slice(0, 2);
-  return <li><Link href={`/subjects/${subject.id}`} className={styles.levelItemRow} data-type={subject.object}>
+  return <li><Link prefetch={false} href={`/subjects/${subject.id}`} className={styles.levelItemRow} data-type={subject.object}>
     <SubjectCharacter subject={subject} fallbackText={characters} imageSize="70%" className={styles.levelItemGlyph} data-character-count={Math.min(12, Array.from(characters).length)} />
     <span className={styles.levelItemIdentity}><strong>{meaning}</strong>{reading ? <span lang="ja">{reading}</span> : <span>{subject.object === "radical" ? "Radical" : "No reading"}</span>}</span>
     <span className={styles.levelItemStage}>{stage > 0 ? <SrsStageIcon stage={stage} size={18} /> : <i aria-hidden />}<span>{srsStageLabel(stage)}</span></span>

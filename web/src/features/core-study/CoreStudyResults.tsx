@@ -32,7 +32,7 @@ function ResultSubject({ item, showAnswers }: { item: ReviewResultItem; showAnsw
   const hasReading = kindsForSubject(subject).includes("reading");
   const character = subject.data.characters ?? meaning;
   return <li>
-    <Link className={styles.subject} href={`/subjects/${subject.id}`} target="_blank" rel="noopener noreferrer" aria-label={`Open ${character} (${meaning}) subject details`} data-type={subject.object} data-show-answers={showAnswers}>
+    <Link prefetch={false} className={styles.subject} href={`/subjects/${subject.id}`} target="_blank" rel="noopener noreferrer" aria-label={`Open ${character} (${meaning}) subject details`} data-type={subject.object} data-show-answers={showAnswers}>
       <div className={styles.subjectTop}><SubjectCharacter subject={subject} className={styles.character} imageTone="light" imageSize="2.5rem" /><ExternalLink size={16} aria-hidden /></div>
       <div className={styles.answer} data-missed={item.meaningMistakes > 0}><span className={styles.answerLabel}>{item.meaningMistakes > 0 ? <X size={15} aria-hidden /> : <Check size={15} aria-hidden />}{item.meaningMistakes > 0 ? "Meaning missed" : "Meaning correct"}</span><strong className={styles.answerValue}>{meaning}</strong></div>
       {hasReading ? <div className={styles.answer} data-missed={item.readingMistakes > 0}><span className={styles.answerLabel}>{item.readingMistakes > 0 ? <X size={15} aria-hidden /> : <Check size={15} aria-hidden />}{item.readingMistakes > 0 ? "Reading missed" : "Reading correct"}</span><span className={styles.answerValue} lang="ja">{reading}</span></div> : <div className={styles.notApplicable}>No reading question</div>}

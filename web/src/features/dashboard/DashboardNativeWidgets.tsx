@@ -123,7 +123,7 @@ function LevelSubjectTile({ subject, preview }: { subject: LevelWidgetSubject; p
     : <span lang="ja">{subject.characters}</span>;
   const content = <><span className={styles.levelSubjectBlock}>{character}</span><SubjectStageMeter meaning={subject.meaning} stage={subject.stage} /></>;
   if (preview) return <span className={styles.levelSubjectTile} data-subject={subject.type} data-status={status}>{content}</span>;
-  return <Link href={`/subjects/${subject.id}`} className={styles.levelSubjectTile} data-subject={subject.type} data-status={status} title={`${subject.characters} · ${subject.meaning}`}>{content}</Link>;
+  return <Link prefetch={false} href={`/subjects/${subject.id}`} className={styles.levelSubjectTile} data-subject={subject.type} data-status={status} title={`${subject.characters} · ${subject.meaning}`}>{content}</Link>;
 }
 
 function LevelSubjectStrip({ title, type, subjects, preview }: { title: string; type: "radical" | "kanji"; subjects: LevelWidgetSubject[]; preview: boolean }) {
@@ -184,5 +184,5 @@ export function StudyModeCard({ mode, preview = false }: { mode: StudyModeDefini
   const Icon = mode.icon;
   const content = <><span className={styles.studyModeIcon} data-mode={mode.id}><Icon size={24} aria-hidden /></span><span className={styles.studyModeCopy}><strong>{mode.title}</strong><small>{mode.description}</small></span></>;
   if (preview) return <span className={styles.studyModeCard} data-accent={mode.accent}>{content}</span>;
-  return <Link href={`/study/${mode.id}`} className={styles.studyModeCard} data-accent={mode.accent}>{content}</Link>;
+  return <Link prefetch={false} href={`/study/${mode.id}`} className={styles.studyModeCard} data-accent={mode.accent}>{content}</Link>;
 }

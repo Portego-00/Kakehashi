@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { fetchAvailableReviewCount, userQuery, wkKeys } from "./queries";
+import { cachedSubjectsById, fetchAvailableReviewCount, userQuery, wkKeys } from "./queries";
 
 describe("WaniKani queries", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -24,10 +24,26 @@ describe("WaniKani queries", () => {
     }
   });
 
+  it("only reuses complete, current catalog matches in the requested order", () => {
+    const client = new QueryClient();
+    const key = wkKeys.subjects("");
+    const rows = [{ id: 8 }, { id: 9 }];
+    expect(cachedSubjectsById(client, [8])).toBeUndefined();
+    client.setQueryData(key, rows, { updatedAt: Date.now() - 86_400_000 });
+    expect(cachedSubjectsById(client, [8])).toBeUndefined();
+    client.setQueryData(key, rows);
+    expect(cachedSubjectsById(client, [9, 8])).toEqual([rows[1], rows[0]]);
+    expect(cachedSubjectsById(client, [8, 10])).toBeUndefined();
+    void client.invalidateQueries({ queryKey: key });
+    expect(cachedSubjectsById(client, [8])).toBeUndefined();
+    client.clear();
+  });
+
   it("uses WaniKani's filtered review scope and collection total", async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       expect(url).toBe("/api/wanikani/assignments?immediately_available_for_review=true&hidden=false");
       expect(init?.cache).toBe("no-store");
+      expect(new Headers(init?.headers).get("X-Kakehashi-Count-Only")).toBe("1");
       expect(new Headers(init?.headers).get("X-Kakehashi-Cache")).toBe("bypass");
       return new Response(JSON.stringify({
         object: "collection",

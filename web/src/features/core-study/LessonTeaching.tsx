@@ -11,6 +11,7 @@ import { SubjectCharacter } from "@/features/subjects/components/SubjectCharacte
 import { fetchSubjectEnrichments } from "@/features/subjects/enrichments";
 import { fetchImmersionExamples } from "@/features/study/immersion";
 import { wkCollection } from "@/lib/wanikani/client";
+import { cachedSubjectsById } from "@/lib/wanikani/queries";
 import type { Assignment, StudyMaterial, Subject } from "@/types/wanikani";
 import styles from "./core-study.module.css";
 
@@ -73,7 +74,7 @@ export function LessonTeaching({
   }, [subject]);
   const relations = useQuery({
     queryKey: ["wanikani", "subjects", `relations:${relationIds.join(",")}`],
-    queryFn: () => wkCollection<Subject>(`subjects?ids=${relationIds.join(",")}`),
+    queryFn: ({ client }) => cachedSubjectsById(client, relationIds) ?? wkCollection<Subject>(`subjects?ids=${relationIds.join(",")}`),
     enabled: relationIds.length > 0,
     staleTime: 24 * 60 * 60_000,
   });
@@ -139,7 +140,7 @@ export function LessonTeaching({
         <div className={styles.lessonHeroBar}>
           <div className={styles.sessionProgress}><span>Lessons</span><strong>{currentIndex + 1} / {subjects.length}</strong></div>
           <div className={styles.lessonHeroActions}>
-            <Link className={styles.lessonHeroAction} href={`/subjects/${subject.id}/constellation`} aria-label={`Explore ${meaning} constellation`}><Orbit size={20} aria-hidden /></Link>
+            <Link prefetch={false} className={styles.lessonHeroAction} href={`/subjects/${subject.id}/constellation`} aria-label={`Explore ${meaning} constellation`}><Orbit size={20} aria-hidden /></Link>
             <Button className={styles.lessonHeroLeave} tone="ghost" size="small" onClick={onStartOver}>Start over</Button>
             <ButtonLink className={styles.lessonHeroLeave} href="/dashboard" tone="ghost" size="small">Leave</ButtonLink>
           </div>
