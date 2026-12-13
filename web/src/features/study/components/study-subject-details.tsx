@@ -89,7 +89,7 @@ export function StudySubjectDetails({
             <p>Level {record.data.level} · {record.object.replace("_", " ")}</p>
           </div>
         </div>
-        <Link className={styles.itemDetailsLink} href={`/subjects/${record.id}`} target="_blank" rel="noopener noreferrer">
+        <Link prefetch={false} className={styles.itemDetailsLink} href={`/subjects/${record.id}`} target="_blank" rel="noopener noreferrer">
           <span>Open full subject</span>
           <ExternalLink size={15} aria-hidden />
         </Link>

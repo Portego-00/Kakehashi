@@ -128,7 +128,7 @@ export function ListStudyDialog({
         </>;
         return choice.disabledReason
           ? <button key={choice.id} type="button" className={styles.listStudyChoice} disabled>{content}</button>
-          : <Link
+          : <Link prefetch={false}
               key={choice.id}
               ref={index === 0 ? firstActionRef : undefined}
               className={styles.listStudyChoice}

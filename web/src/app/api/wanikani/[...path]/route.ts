@@ -72,13 +72,23 @@ async function handler(request: NextRequest, context: { params: Promise<{ path: 
 
   const target = new URL(`${API_BASE}/${path.map(encodeURIComponent).join("/")}`);
   request.nextUrl.searchParams.forEach((value, key) => target.searchParams.append(key, value));
+  // Project only the outgoing response. Full reads and count reads can share
+  // an upstream request and the same account-scoped cache entry.
+  const countOnly = request.method === "GET" && root === "assignments" && path.length === 1 &&
+    request.headers.get("X-Kakehashi-Count-Only") === "1";
+  function responseBody(value: unknown) {
+    if (countOnly && value && typeof value === "object" && "total_count" in value && typeof value.total_count === "number") {
+      return { total_count: value.total_count };
+    }
+    return value;
+  }
   const cacheKey = wkCacheKey(token, target.toString());
   const bypassCache = request.method === "GET" && isWkCacheBypass(request.headers);
   const cacheGeneration = wkCacheGeneration(token);
   if (request.method === "GET" && !bypassCache) {
     const cached = readWkCache<unknown>(cacheKey);
     if (cached !== undefined) {
-      const response = NextResponse.json(cached);
+      const response = NextResponse.json(responseBody(cached));
       response.headers.set("Cache-Control", "private, no-store");
       response.headers.set("X-Kakehashi-Cache", "HIT");
       return response;
@@ -134,7 +144,7 @@ async function handler(request: NextRequest, context: { params: Promise<{ path: 
     const upstream = request.method === "GET" ? await coalesceWkRequest(versionedWkCacheKey(`${cacheKey}${bypassCache ? ":fresh" : ""}`, cacheGeneration), load) : await load();
     if (upstream.ok && request.method === "GET" && !bypassCache) writeWkCacheIfCurrent(token, cacheGeneration, cacheKey, upstream.body, cacheTtl(root));
     if (upstream.ok && request.method !== "GET") invalidateWkStudyCache(token, root);
-    const response = NextResponse.json(upstream.body, { status: upstream.status });
+    const response = NextResponse.json(upstream.ok ? responseBody(upstream.body) : upstream.body, { status: upstream.status });
     response.headers.set("Cache-Control", "private, no-store");
     Object.entries(upstream.headers).forEach(([name, value]) => response.headers.set(name, value));
     return response;

@@ -4,11 +4,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { setDemoMode } from "@/features/demo/runtime";
 import { setReviewRecordingAccount } from "@/features/progress/analytics-review-ledger";
+import { pauseDashboardStartup, resetDashboardStarts } from "./dashboard-loads";
+import { catalogScope } from "@/lib/wanikani/subject-catalog";
+import { wkKeys } from "@/lib/wanikani/queries";
 import { rateLimitDelay } from "@/lib/wanikani/retry";
 import { WaniKaniApiError, resetWkRequestCooldown } from "@/lib/wanikani/client";
 import type { WKUser } from "@/types/wanikani";
 
-export type SessionStatus = "loading" | "authenticated" | "anonymous" | "unavailable";
+export type SessionStatus = "loading" | "authenticated" | "anonymous" | "unavailable" | "paused";
 type SessionContextValue = {
   status: SessionStatus;
   user: WKUser | null;
@@ -47,13 +50,16 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   const recordingAccount = useRef<string | null>(null);
   const revision = useRef(0);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const paused = useRef(false);
+  const retryCount = useRef(0);
   const mutationsPending = useRef(0);
   const mutationQueue = useRef<Promise<unknown>>(Promise.resolve());
 
   const applySession = useCallback(async (next: SessionPayload | null, expectedRevision: number) => {
     if (expectedRevision !== revision.current) return;
     const demo = next?.demo === true;
-    const nextIdentity = next ? `${demo ? "demo" : "account"}:${next.user.data.id ?? next.user.id}:${next.user.data.username}` : "";
+    const scope = next && !demo ? catalogScope(next.user) : null;
+    const nextIdentity = next ? `${demo ? "demo" : "account"}:${next.user.data.id ?? next.user.id}:${next.user.data.username}:${scope}` : "";
     if (identity.current !== nextIdentity) {
       resetWkRequestCooldown();
       setReviewRecordingAccount(null);
@@ -71,6 +77,8 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       if (expectedRevision !== revision.current) return;
     }
     setDemoMode(demo);
+    // Bind disk reads to this QueryClient before mounting authenticated queries.
+    queryClient.setQueryDefaults(wkKeys.subjects(""), { meta: { catalogScope: scope } });
     identity.current = nextIdentity;
     recordingAccount.current = next && !demo ? `account:${next.user.data.id ?? next.user.id ?? next.user.data.username}` : null;
     setReviewRecordingAccount(recordingAccount.current);
@@ -78,12 +86,18 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setUser(next?.user ?? null);
     setStatus(next ? "authenticated" : "anonymous");
     setError("");
+    retryCount.current = 0;
     sessionChangedElsewhere.current = false;
   }, [queryClient]);
 
   const refresh = useCallback(async function refreshSession() {
     if (mutationsPending.current) return;
     if (retryTimer.current) clearTimeout(retryTimer.current);
+    if (paused.current) {
+      resetDashboardStarts();
+      paused.current = false;
+      setStatus("loading");
+    }
     const requestRevision = ++revision.current;
     try {
       const next = await readSession();
@@ -91,7 +105,10 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     } catch (cause) {
       if (requestRevision !== revision.current) return;
       const limited = cause instanceof WaniKaniApiError && cause.status === 429;
-      const delay = cause instanceof WaniKaniApiError ? cause.retryAfterMs ?? 5_000 : 5_000;
+      const backoff = Math.min(60_000, 5_000 * 2 ** Math.min(retryCount.current, 4));
+      const requestedDelay = cause instanceof WaniKaniApiError ? cause.retryAfterMs ?? 5_000 : 5_000;
+      const delay = retryCount.current === 0 ? requestedDelay : Math.max(requestedDelay, backoff);
+      retryCount.current += 1;
       setError(identity.current && !sessionChangedElsewhere.current ? "" : limited
         ? `WaniKani’s rate limit is active. Retrying automatically in ${Math.ceil(delay / 1_000)} seconds.`
         : "WaniKani could not be reached. Retrying automatically shortly.");
@@ -103,7 +120,14 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   }, [applySession]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void refresh(), 0);
+    const timer = window.setTimeout(() => {
+      if (pauseDashboardStartup()) {
+        paused.current = true;
+        setStatus("paused");
+        return;
+      }
+      void refresh();
+    }, 0);
     const onStorage = (event: StorageEvent) => {
       if (event.key !== SESSION_EVENT_KEY) return;
       sessionChangedElsewhere.current = true;

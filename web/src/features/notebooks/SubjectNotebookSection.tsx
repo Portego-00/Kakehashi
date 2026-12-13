@@ -47,7 +47,7 @@ function AccessibleSubjectNotebookSection({ subject }: { subject: Subject }) {
             <SentenceActions subject={subject} sentence={sentence} mutate={notebook.mutate} />
           </>}
         </div>)}
-        <Link className={styles.pageLink} href={`/study/context-sentences?subjectIds=${subject.id}`}>Practice context sentences</Link>
+        <Link prefetch={false} className={styles.pageLink} href={`/study/context-sentences?subjectIds=${subject.id}`}>Practice context sentences</Link>
       </div> : null}
     </div>
   </section>;

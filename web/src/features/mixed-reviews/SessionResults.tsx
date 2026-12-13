@@ -59,11 +59,11 @@ function ResultRow({ item, play }: { item: SessionResult; play: () => void }) {
   return <li className={styles.item} data-source={item.source}>
     <div className={styles.resultIcon} data-correct={item.correct} title={item.correct ? "Correct first try" : "Missed on first try"}>{item.correct ? <Check size={20} aria-label="Correct first try" /> : <X size={20} aria-label="Missed on first try" />}</div>
     {item.subject ? <div className={styles.subject} data-type={item.subject.object}><SubjectCharacter subject={item.subject} imageTone="light" imageSize="2rem" /></div> : null}
-    <div className={styles.content}><div className={styles.title}>{item.href ? <Link href={item.href} target="_blank" rel="noopener noreferrer" lang="ja">{item.title}</Link> : <span lang="ja">{item.title}</span>}<span className={styles.kind}>{item.source === "wanikani" ? "WaniKani" : "Bunpro"} · {item.kind === "vocab" ? "vocabulary" : item.kind}</span></div>
+    <div className={styles.content}><div className={styles.title}>{item.href ? <Link prefetch={false} href={item.href} target="_blank" rel="noopener noreferrer" lang="ja">{item.title}</Link> : <span lang="ja">{item.title}</span>}<span className={styles.kind}>{item.source === "wanikani" ? "WaniKani" : "Bunpro"} · {item.kind === "vocab" ? "vocabulary" : item.kind}</span></div>
       {sentence ? <p className={styles.sentence} lang="ja"><BunproSentence parts={sentence.parts}><span data-correct={item.correct}><RubyText text={sentence.answer} /></span></BunproSentence></p> : item.reading ? <p lang="ja">{item.reading}</p> : null}
       <div className={styles.meaning}><BunproText value={item.translation || item.meaning} /></div>
       {item.saveFailed ? <p>Save not confirmed</p> : null}
       {item.stage || item.previousStage ? <p className={styles.stage}>{item.previousStage && item.stage && item.previousStage !== item.stage ? `${item.previousStage} → ${item.stage}` : item.stage || item.previousStage}</p> : null}
-    </div><div className={styles.rowActions}>{item.audioUrls?.length ? <button type="button" onClick={play} aria-label={`Play audio for ${item.title}`}><Volume2 size={19} /></button> : null}{item.href ? <Link href={item.href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.title} details`}><ExternalLink size={18} /></Link> : null}</div>
+    </div><div className={styles.rowActions}>{item.audioUrls?.length ? <button type="button" onClick={play} aria-label={`Play audio for ${item.title}`}><Volume2 size={19} /></button> : null}{item.href ? <Link prefetch={false} href={item.href} target="_blank" rel="noopener noreferrer" aria-label={`Open ${item.title} details`}><ExternalLink size={18} /></Link> : null}</div>
   </li>;
 }

@@ -171,7 +171,7 @@ function MistakeTile({ item, preview }: { item: DashboardSubjectRow; preview: bo
     title={item.characters}
   />;
   if (preview) return <span className={styles.recentMistakeTile} data-subject-type={item.type}>{character}</span>;
-  return <Link className={styles.recentMistakeTile} data-subject-type={item.type} href={`/subjects/${item.id}`} aria-label={`${item.characters}, ${item.meaning}`}>{character}</Link>;
+  return <Link prefetch={false} className={styles.recentMistakeTile} data-subject-type={item.type} href={`/subjects/${item.id}`} aria-label={`${item.characters}, ${item.meaning}`}>{character}</Link>;
 }
 
 function DisabledAction({ children, full = false }: { children: React.ReactNode; full?: boolean }) {
@@ -225,8 +225,8 @@ export function RecentMistakesWidget({ items, username = "anonymous", now = new 
 
     <div className={styles.recentMistakesActions} data-disabled={!hasMistakes || undefined}>
       <div>
-        {hasMistakes && !preview ? <Link className={styles.recentMistakeAction} href={studyHref("custom-review", filteredItems)}>{actionContents.extra}</Link> : <DisabledAction>{actionContents.extra}</DisabledAction>}
-        {hasMistakes && !preview ? <Link className={styles.recentMistakeAction} href={studyHref("custom-lessons", filteredItems)}>{actionContents.lessons}</Link> : <DisabledAction>{actionContents.lessons}</DisabledAction>}
+        {hasMistakes && !preview ? <Link prefetch={false} className={styles.recentMistakeAction} href={studyHref("custom-review", filteredItems)}>{actionContents.extra}</Link> : <DisabledAction>{actionContents.extra}</DisabledAction>}
+        {hasMistakes && !preview ? <Link prefetch={false} className={styles.recentMistakeAction} href={studyHref("custom-lessons", filteredItems)}>{actionContents.lessons}</Link> : <DisabledAction>{actionContents.lessons}</DisabledAction>}
       </div>
       {hasMistakes && !preview ? <button type="button" className={styles.recentMistakeAction} data-full="true" onClick={() => { setListControllerMounted(true); setListDialogOpen(true); }}>{actionContents.lists}</button> : <DisabledAction full>{actionContents.lists}</DisabledAction>}
     </div>

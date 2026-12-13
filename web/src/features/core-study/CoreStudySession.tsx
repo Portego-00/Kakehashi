@@ -30,7 +30,7 @@ import { fetchImmersionExamples } from "@/features/study/immersion";
 import { playAnswerFeedback } from "@/features/study/feedback-audio";
 import { useSession } from "@/lib/session";
 import { WaniKaniApiError, wkCollection, wkRequest } from "@/lib/wanikani/client";
-import { subjectsQuery as catalogSubjectsQuery, userQuery, wkKeys } from "@/lib/wanikani/queries";
+import { cachedSubjectsById, subjectsQuery as catalogSubjectsQuery, userQuery, wkKeys } from "@/lib/wanikani/queries";
 import type { Assignment, ReviewStatistic, StudyMaterial, Subject } from "@/types/wanikani";
 import quiz from "@/features/study/study.module.css";
 import { AnkiAnswerContent } from "./AnkiAnswerContent";
@@ -335,7 +335,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   const subjectRequestIds = useMemo(() => Array.from(new Set([...(mode === "lessons" ? lessonBatchIds ?? [] : []), ...candidateIds])), [candidateIds, lessonBatchIds, mode]);
   const subjectsQuery = useQuery({
     queryKey: ["core-study", mode, "subjects", subjectRequestIds.join(",")],
-    queryFn: () => fetchCoreStudyCollectionByIds<Subject>("subjects", "ids", subjectRequestIds),
+    queryFn: ({ client }) => cachedSubjectsById(client, subjectRequestIds) ?? fetchCoreStudyCollectionByIds<Subject>("subjects", "ids", subjectRequestIds),
     enabled: assignmentQuery.isSuccess && !isOnVacation,
     staleTime: 24 * 60 * 60_000,
   });
@@ -413,7 +413,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   }))), [selectedSubjects]);
   const answerContextQuery = useQuery({
     queryKey: ["core-study", mode, "answer-context", answerContextIds.join(",")],
-    queryFn: () => fetchCoreStudyCollectionByIds<Subject>("subjects", "ids", answerContextIds),
+    queryFn: ({ client }) => cachedSubjectsById(client, answerContextIds) ?? fetchCoreStudyCollectionByIds<Subject>("subjects", "ids", answerContextIds),
     enabled: subjectsQuery.isSuccess && !isOnVacation && answerContextIds.length > 0,
     staleTime: 24 * 60 * 60_000,
   });
@@ -646,7 +646,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   }, [detailSubject]);
   const detailRelations = useQuery({
     queryKey: ["wanikani", "subjects", `relations:${detailRelationIds.join(",")}`],
-    queryFn: () => wkCollection<Subject>(`subjects?ids=${detailRelationIds.join(",")}`),
+    queryFn: ({ client }) => cachedSubjectsById(client, detailRelationIds) ?? wkCollection<Subject>(`subjects?ids=${detailRelationIds.join(",")}`),
     enabled: loadStudyDetails && detailRelationIds.length > 0,
     staleTime: 24 * 60 * 60_000,
   });
@@ -1268,7 +1268,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
             {preferences.reviewSearchButtonEnabled ? <ButtonLink className={quiz.iconButton} href={`/search?q=${encodeURIComponent(searchQuery)}`} target="_blank" rel="noopener noreferrer" tone="ghost" size="small" aria-label="Search this item"><Search size={17} aria-hidden /></ButtonLink> : null}<Button className={quiz.iconButton} type="button" tone="ghost" size="small" aria-label="Add to saved lists" title="Add to saved lists" aria-pressed={subjectLists.lists.some((list) => list.subjectIds.includes(current.subject.id))} aria-haspopup="dialog" disabled={advancingQuestion} onClick={() => { recognitionRef.current?.stop(); setListDialogOpen(true); }}><Bookmark size={18} fill={subjectLists.lists.some((list) => list.subjectIds.includes(current.subject.id)) ? "currentColor" : "none"} aria-hidden /></Button><ReviewSettingsButton order={mode === "lessons" ? "lessonQuestionOrder" : "reviewOrder"} disabled={advancingQuestion} onOpenChange={(open) => { setReviewSettingsOpen(open); if (open) recognitionRef.current?.stop(); }} /><ButtonLink className={quiz.iconButton} href="/dashboard" tone="ghost" size="small" aria-label="Pause"><X size={19} aria-hidden /></ButtonLink></div>
         </div>
 
-          {mixed ? (mixed.active ? <MixedPreviousBadge key={mixed.previous?.id} answer={mixed.previous} claimAnimation={mixed.claimPreviousAnimation} animate={preferences.reviewAnimatePreviousQuestion} /> : null) : previousAnswerItem ? <Link key={`${previousAnswerItem.subject.id}:${previousAnswerItem.kind}`} className={quiz.previousSubjectLink} data-undo-available={Boolean(undo.undo) || undefined} target="_blank" rel="noopener noreferrer" data-type={previousAnswerItem.subject.object} data-animate={preferences.reviewAnimatePreviousQuestion || undefined} data-correct={previousAnswerItem.isCorrect} href={`/subjects/${previousAnswerItem.subject.id}`} aria-label={`Previous ${previousAnswerItem.kind} answer: ${primaryMeaning(previousAnswerItem.subject)}, ${previousAnswerItem.isCorrect ? "correct" : "incorrect"}`}><SubjectCharacter subject={previousAnswerItem.subject} className={quiz.previousSubjectCharacter} imageSize="1em" /><span className={quiz.previousSubjectStatus} data-correct={previousAnswerItem.isCorrect} aria-hidden>{previousAnswerItem.isCorrect ? <Check size={13} /> : <X size={13} />}</span></Link> : null}
+          {mixed ? (mixed.active ? <MixedPreviousBadge key={mixed.previous?.id} answer={mixed.previous} claimAnimation={mixed.claimPreviousAnimation} animate={preferences.reviewAnimatePreviousQuestion} /> : null) : previousAnswerItem ? <Link prefetch={false} key={`${previousAnswerItem.subject.id}:${previousAnswerItem.kind}`} className={quiz.previousSubjectLink} data-undo-available={Boolean(undo.undo) || undefined} target="_blank" rel="noopener noreferrer" data-type={previousAnswerItem.subject.object} data-animate={preferences.reviewAnimatePreviousQuestion || undefined} data-correct={previousAnswerItem.isCorrect} href={`/subjects/${previousAnswerItem.subject.id}`} aria-label={`Previous ${previousAnswerItem.kind} answer: ${primaryMeaning(previousAnswerItem.subject)}, ${previousAnswerItem.isCorrect ? "correct" : "incorrect"}`}><SubjectCharacter subject={previousAnswerItem.subject} className={quiz.previousSubjectCharacter} imageSize="1em" /><span className={quiz.previousSubjectStatus} data-correct={previousAnswerItem.isCorrect} aria-hidden>{previousAnswerItem.isCorrect ? <Check size={13} /> : <X size={13} />}</span></Link> : null}
       <header className={quiz.questionCard} aria-label={`${mode === "lessons" ? "Lesson quiz" : "Review"} prompt`}>
         {outboxMessage ? <p className={styles.syncNotice} role="alert">{outboxMessage}</p> : null}
           <h2 style={{ color: preferences.reviewPromptTextColor || undefined, fontSize: reviewCharacterSize, "--review-character-size": reviewCharacterSize } as React.CSSProperties}><SubjectCharacter subject={current.subject} imageTone={preferences.reviewPromptTextColor ? "subject" : "light"} className={current.subject.data.characters || current.subject.data.character_images?.length ? styles.characters : styles.subjectText} data-jitai-font={jitaiFamily && current.subject.data.characters ? true : undefined} style={{ fontSize: "inherit", fontFamily: jitaiFamily ?? reviewSubjectFont.style.fontFamily, fontWeight: 350, "--jitai-standard-font": reviewSubjectFont.style.fontFamily } as React.CSSProperties} eager /></h2>
@@ -1390,7 +1390,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
                 <SubjectCharacter subject={current.subject} className={quiz.itemDetailsCharacter} imageTone="subject" eager />
                 <div><h3 id="study-details-title">Subject details</h3><p>Level {current.subject.data.level} · {subjectType}</p></div>
               </div>
-              <Link className={quiz.itemDetailsLink} href={`/subjects/${current.subject.id}`} target="_blank" rel="noopener noreferrer">Open full subject<ExternalLink size={15} aria-hidden /></Link>
+              <Link prefetch={false} className={quiz.itemDetailsLink} href={`/subjects/${current.subject.id}`} target="_blank" rel="noopener noreferrer">Open full subject<ExternalLink size={15} aria-hidden /></Link>
             </header>
             <SubjectDetailPanels
               key={`${current.id}:${current.kind}:${initialDetailsTab}`}

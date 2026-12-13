@@ -21,6 +21,12 @@ const nextConfig: NextConfig = {
     ],
   },
   outputFileTracingRoot: join(projectRoot, ".."),
+  async headers() {
+    return ["/brand/kakehashi-mark.png", "/srs/srs-icons.svg"].map(source => ({
+      source,
+      headers: [{ key: "Cache-Control", value: "public, max-age=86400" }],
+    }));
+  },
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "cdn.myanimelist.net", pathname: "/images/anime/**" },

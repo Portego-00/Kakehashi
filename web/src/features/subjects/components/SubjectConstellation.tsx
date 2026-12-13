@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { EmptyState, Skeleton } from "@/components/ui/States";
 import { buildConstellationLayout, constellationNodeFontSize, type ConstellationBounds, type ConstellationNodePosition } from "@/features/subjects/constellation-canvas-layout";
 import { wkCollection, wkRequest } from "@/lib/wanikani/client";
+import { cachedSubjectsById } from "@/lib/wanikani/queries";
 import type { Subject } from "@/types/wanikani";
 import { SubjectCharacter } from "./SubjectCharacter";
 import styles from "../subjects.module.css";
@@ -39,12 +40,12 @@ function fittedTransform(bounds: ConstellationBounds, width: number, height: num
 }
 
 export function SubjectConstellation({ id }: { id: number }) {
-  const center = useQuery({ queryKey: ["wanikani", "subject", id], queryFn: () => wkRequest<Subject>(`subjects/${id}`), staleTime: 24 * 60 * 60_000 });
+  const center = useQuery({ queryKey: ["wanikani", "subject", id], queryFn: ({ client }) => cachedSubjectsById(client, [id])?.[0] ?? wkRequest<Subject>(`subjects/${id}`), staleTime: 24 * 60 * 60_000 });
   const relationIds = useMemo(() => Array.from(new Set([
     ...(center.data?.data.component_subject_ids ?? []),
     ...(center.data?.data.amalgamation_subject_ids ?? []),
   ])).slice(0, 160), [center.data]);
-  const relations = useQuery({ queryKey: ["wanikani", "subjects", `constellation:${relationIds.join(",")}`], queryFn: () => wkCollection<Subject>(`subjects?ids=${relationIds.join(",")}`), enabled: relationIds.length > 0, staleTime: 24 * 60 * 60_000 });
+  const relations = useQuery({ queryKey: ["wanikani", "subjects", `constellation:${relationIds.join(",")}`], queryFn: ({ client }) => cachedSubjectsById(client, relationIds) ?? wkCollection<Subject>(`subjects?ids=${relationIds.join(",")}`), enabled: relationIds.length > 0, staleTime: 24 * 60 * 60_000 });
 
   if (center.isLoading || relations.isLoading) return <main className={styles.constellationPage} data-constellation="active" aria-busy="true"><Skeleton className={styles.constellationSkeleton} height="100%" /></main>;
   if (!center.data || center.isError) return <main className={`page ${styles.page}`}><EmptyState title="Constellation unavailable" description="This subject could not be loaded." /></main>;
@@ -294,5 +295,5 @@ function ConstellationNode({ node, centerId }: { node: ConstellationNodePosition
   const style = { left: `${node.x}px`, top: `${node.y}px` } as CSSProperties;
 
   if (node.subject.id === centerId) return <div className={styles.constellationNode} data-kind="center" data-type={tone} style={style} title={`${meaning}, current subject`}>{content}</div>;
-  return <Link draggable={false} className={styles.constellationNode} data-constellation-node data-kind={node.kind} data-type={tone} style={style} href={`/subjects/${subject.id}/constellation`} title={`${subject.data.characters ?? meaning}: ${meaning}`} onDragStart={(event) => event.preventDefault()}>{content}</Link>;
+  return <Link prefetch={false} draggable={false} className={styles.constellationNode} data-constellation-node data-kind={node.kind} data-type={tone} style={style} href={`/subjects/${subject.id}/constellation`} title={`${subject.data.characters ?? meaning}: ${meaning}`} onDragStart={(event) => event.preventDefault()}>{content}</Link>;
 }

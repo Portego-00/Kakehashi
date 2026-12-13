@@ -57,7 +57,7 @@ export function StudyHub() {
               {STUDY_MODES.filter((mode) => mode.group === group).map((mode) => {
                 const Icon = mode.icon;
                 return (
-                  <Link key={mode.id} href={`/study/${mode.id}`} className={styles.modeCard} data-accent={mode.accent}>
+                  <Link prefetch={false} key={mode.id} href={`/study/${mode.id}`} className={styles.modeCard} data-accent={mode.accent}>
                     <span className={styles.modeIcon} aria-hidden="true"><Icon size={21} strokeWidth={1.8} /></span>
                     <span className={styles.modeCopy}>
                       <strong>{mode.title}</strong>

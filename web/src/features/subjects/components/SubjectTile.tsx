@@ -18,7 +18,7 @@ export function SubjectTile({ subject, assignment, statistic, action, returnTo, 
   const characterCount = Array.from(subject.data.characters || fallbackCharacters).length;
   const detailHref = returnTo ? `/subjects/${subject.id}?returnTo=${encodeURIComponent(returnTo)}` : `/subjects/${subject.id}`;
   return <article className={styles.subjectTile} data-type={tone}>
-    <Link href={detailHref} className={styles.subjectTileLink} aria-label={`${subject.data.characters ?? meaning}, ${meaning}${radicalMatch ? `, ${radicalMatch.label}` : ""}`}>
+    <Link prefetch={false} href={detailHref} className={styles.subjectTileLink} aria-label={`${subject.data.characters ?? meaning}, ${meaning}${radicalMatch ? `, ${radicalMatch.label}` : ""}`}>
       <SubjectCharacter subject={subject} fallbackText={fallbackCharacters} imageSize="2.5rem" className={styles.subjectCharacters} data-type={tone} data-character-count={Math.min(characterCount, 12)} />
       <span className={styles.subjectCopy}>
         <span className={styles.subjectMeta}><span>Level {subject.data.level}</span>{assignment ? <span className={styles.subjectSrs}><SrsStageIcon stage={assignment.data.srs_stage} size={15} />{srsStageLabel(assignment.data.srs_stage)}</span> : <span>Locked</span>}{statistic ? <span className={styles.subjectAccuracy}>{statistic.data.percentage_correct}% accuracy</span> : null}</span>

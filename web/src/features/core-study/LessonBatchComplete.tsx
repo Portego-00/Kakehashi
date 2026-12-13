@@ -31,7 +31,7 @@ export function LessonBatchComplete({ completed, upcoming, batchSize, dailyLimit
       <ul className={styles.items}>{completed.map((subject) => {
         const meaning = meaningFor(subject);
         const reading = subject.data.readings?.find((entry) => entry.primary)?.reading;
-        return <li key={subject.id}><Link className={`${cards.subject} ${styles.card}`} href={`/subjects/${subject.id}`} target="_blank" rel="noopener noreferrer" data-type={subject.object} aria-label={`Open ${meaning} subject details`}>
+        return <li key={subject.id}><Link prefetch={false} className={`${cards.subject} ${styles.card}`} href={`/subjects/${subject.id}`} target="_blank" rel="noopener noreferrer" data-type={subject.object} aria-label={`Open ${meaning} subject details`}>
           <div className={`${cards.subjectTop} ${styles.cardTop}`}><SubjectCharacter subject={subject} className={`${cards.character} ${styles.character}`} imageTone="light" imageSize="2rem" /></div>
           <div className={styles.cardCopy}><strong title={meaning}>{meaning}</strong>{reading ? <span lang="ja">{reading}</span> : null}</div>
         </Link></li>;
@@ -39,7 +39,7 @@ export function LessonBatchComplete({ completed, upcoming, batchSize, dailyLimit
     </section>
     {nextBatch.length ? <section className={styles.next} aria-labelledby="next-batch-title">
       <div className={styles.nextHeading}><h2 id="next-batch-title">Next batch</h2><span>{nextBatch.length} {nextBatch.length === 1 ? "item" : "items"}</span></div>
-      <ul className={styles.preview}>{nextBatch.map((subject) => <li key={subject.id}><Link href={`/subjects/${subject.id}`} target="_blank" rel="noopener noreferrer" title={meaningFor(subject)} aria-label={`Preview ${meaningFor(subject)}`} data-type={subject.object}><SubjectCharacter subject={subject} imageSize="1.5rem" /></Link></li>)}</ul>
+      <ul className={styles.preview}>{nextBatch.map((subject) => <li key={subject.id}><Link prefetch={false} href={`/subjects/${subject.id}`} target="_blank" rel="noopener noreferrer" title={meaningFor(subject)} aria-label={`Preview ${meaningFor(subject)}`} data-type={subject.object}><SubjectCharacter subject={subject} imageSize="1.5rem" /></Link></li>)}</ul>
     </section> : null}
     {dailyLimitReached ? <p className={styles.notice} role="status">You’ve reached your daily lesson limit. Your remaining lessons will be available tomorrow.</p> : null}
     <footer className={styles.actions}><ButtonLink href="/dashboard" tone={upcoming.length ? "ghost" : "primary"}>{upcoming.length ? "Finish for now" : "Finish"}</ButtonLink>{upcoming.length ? <Button tone="primary" onClick={onNextBatch}>Next batch<ArrowRight size={17} aria-hidden /></Button> : null}</footer>

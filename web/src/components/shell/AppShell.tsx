@@ -268,6 +268,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     };
   }, [moreOpen]);
 
+  if (status === "paused") {
+    return <main className={styles.loading}>
+      <div className={styles.sessionError} role="alert">
+        <strong>Dashboard loading paused</strong>
+        <span>This tab opened the dashboard several times in a few seconds. Continue when you’re ready.</span>
+        <Button onClick={() => void refresh()}>Continue to dashboard</Button>
+      </div>
+    </main>;
+  }
   if (status === "unavailable") {
     return <div className={styles.loading} role="alert"><div className={styles.sessionError}><strong>Your session could not be checked</strong><span>{error}</span><Button onClick={() => void refresh()}>Try Again</Button></div></div>;
   }

@@ -71,6 +71,20 @@ npx vercel deploy --prod --skip-domain --yes --local-config web/vercel.json
 
 Check the returned deployment URL before promoting it with `npx vercel promote <deployment-url> --yes`. Browser smoke checks can target an existing build with `PLAYWRIGHT_BASE_URL=<url> npm --prefix web run test:e2e -- web-feedback.spec.ts core-review-sync.spec.ts`.
 
+### Checking hosting usage
+
+Run `npm run test:e2e -- traffic.spec.ts` from `web/` against a production build. Next.js prefetch behavior differs in development. The test checks that the demo dashboard makes no subject detail requests before a click. Keep automatic prefetch off links in large subject grids and study lists. [Vercel counts CDN requests](https://vercel.com/docs/manage-cdn-usage#cdn-requests) for pages, static assets and functions, including background requests.
+
+- On the sixth dashboard document load within 15 seconds in one tab, the app pauses session startup until the user continues. This limits follow-up calls. If document requests keep arriving without JavaScript, inspect request rates by path and client in the host's traffic logs before considering an edge rule.
+- The browser stores one complete WaniKani subject catalog in IndexedDB, scoped to the account ID and subscription level limit. It reuses subjects for 24 hours, then requests [changed subjects](https://docs.api.wanikani.com/20170710/#get-all-subjects) on demand. A full refresh runs after 30 days or on a scope change. Demo data, credentials, assignments and review history stay out of this cache. Browsers without storage use the network.
+- After rollout, compare matching periods in Vercel Usage and check the whole team's trailing 30 days against [Hobby limits](https://vercel.com/docs/plans/hobby) and [eligibility](https://vercel.com/legal/terms). Look at CDN requests and function invocations separately, active CPU time, and Fast Origin Transfer. In Observability, check prefetch traffic to `/subjects/[id]`, transfer from `/api/wanikani/subjects`, and bursts to `/dashboard`.
+
+### Checking another host
+
+The app runs as a Node.js service. For a [Railway shared monorepo](https://docs.railway.com/deployments/monorepo) or a comparable host, keep the repository root as the build context so shared utilities and enrichment files stay available. With root dependencies installed, build with `npm ci --prefix web && npm --prefix web run build` and start with `npm --prefix web run start`. Supply the variables described in `web/.env.example` through the host. Test on a temporary hostname with isolated credentials, check memory, CPU and outbound traffic against [plan pricing](https://docs.railway.com/pricing/plans), and verify session cookies, review sync, audio and media conversion before switching DNS.
+
+Check [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) before a Cloudflare migration. The ONNX runtime build emits a WebAssembly file over the 25 MiB static asset limit. The speech and media routes also stream files from the Node.js filesystem. Plan for separate asset storage and test those routes in the target runtime.
+
 ## Community deployment
 
 Development can use the ignored `web/.data/community.json` store or the native app's Supabase URL and anonymous key. Production supports read-only community access with an anonymous key; posting requires `SUPABASE_SERVICE_ROLE_KEY` and `supabase/migrations/20260807000000_community_atomic_mutations.sql`. See `docs/community-security.md` for the RLS and write-boundary requirements.

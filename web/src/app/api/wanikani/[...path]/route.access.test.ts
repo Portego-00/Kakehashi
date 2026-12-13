@@ -10,7 +10,7 @@ vi.mock("@/lib/server/request-security", () => ({ clientAddress: () => "test", i
 vi.mock("@/lib/server/rate-limit", () => ({ opaqueRateLimitKey: () => "test", takeRateLimit: () => ({ allowed: true }) }));
 import { clearWkBudgetsForTests } from "@/lib/server/wk-upstream";
 import { clearWkCacheForTests, readWkCache, wkCacheKey, writeWkCache } from "@/lib/server/wk-cache";
-import { POST, PUT } from "./route";
+import { GET, POST, PUT } from "./route";
 import { SessionUpstreamError } from "@/lib/server/wanikani-session";
 
 beforeEach(() => {
@@ -69,4 +69,19 @@ it("preserves a rate-limited account check and its retry timing before a review"
   expect(response.headers.get("Retry-After")).toBe("7");
   expect(response.headers.get("RateLimit-Reset")).toBe("2000000000");
   expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it("sends just the review count when requested without changing full assignment responses", async () => {
+  const body = { object: "collection", total_count: 1111, data: [{ id: 5 }] };
+  mocks.fetch.mockImplementation(async () => Response.json(body));
+  const read = async (count: boolean) => {
+    const url = "https://kakehashiapp.com/api/wanikani/assignments?immediately_available_for_review=true&hidden=false";
+    const headers = new Headers({ cookie: "kakehashi_wk_session=sealed" });
+    if (count) headers.set("X-Kakehashi-Count-Only", "1");
+    return GET(new NextRequest(url, { headers }), { params: Promise.resolve({ path: ["assignments"] }) });
+  };
+  expect(await (await read(true)).json()).toEqual({ total_count: 1111 });
+  expect(await (await read(false)).json()).toEqual(body);
+  expect(await (await read(true)).json()).toEqual({ total_count: 1111 });
+  expect(mocks.fetch).toHaveBeenCalledOnce();
 });
