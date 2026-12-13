@@ -8,9 +8,11 @@ import React from "react";
 import { StyleSheet, TouchableOpacity } from "react-native";
 
 import { useSettingsStore } from "../../utils/store";
+import { getAllSubjects } from "../../utils/cache";
 import KanjiDetails from "../KanjiDetails";
 
 let mockHeaderInsets = { top: 0, left: 0, right: 0, bottom: 0 };
+jest.mock("../../utils/cache", () => ({ getAllSubjects: jest.fn() }));
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => mockHeaderInsets }));
 
 jest.mock("@expo/vector-icons", () => ({
@@ -247,6 +249,26 @@ it.each([false, true])("only shows the kanji JLPT row when enabled (%s)", (enabl
     expect(screen.queryByText("JLPT Level")).toBeNull();
   }
   expect(screen.queryByText("Frequency")).toBeNull();
+});
+
+it("keeps Composition visible alongside a separate matching radical", async () => {
+  mockSettings(false);
+  (useSettingsStore as unknown as jest.Mock)().showMatchingKanjiAndRadicals = true;
+  jest.mocked(getAllSubjects).mockResolvedValueOnce([
+    { id: 804, object: "radical", data: { characters: "足", level: 12, meanings: [{ meaning: "Foot" }] } },
+  ]);
+  const component = { id: 805, characters: "口", meanings: ["Mouth"], level: 1 };
+  const screen = render(
+    <KanjiDetails
+      kanji={{ ...kanji, characters: "足", componentSubjects: [component] }}
+      onSubjectPress={jest.fn()}
+      progressionStatus="success"
+      embedded
+    />,
+  );
+  expect(await screen.findByText("Matching radical")).toBeTruthy();
+  expect(screen.getAllByText("Composition").length).toBeGreaterThan(0);
+  expect(screen.getAllByText("Mouth").length).toBeGreaterThan(0);
 });
 
 it("shows translated Composition radicals and switches back to English",async()=>{

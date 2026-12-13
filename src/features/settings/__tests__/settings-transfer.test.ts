@@ -126,7 +126,7 @@ it("round-trips study preferences but leaves local speech identifiers on the dev
     criticalAccuracyThreshold: 82, ankiReadingAbovePrompt: true,
     ankiKeyboardShortcuts: false, reviewConvertOnSubmit: true,
     customStudyHideMeanings: true, customStudyListOrder: "addedDesc" as const,
-    showMatchingKanjiAndRadicals: true,
+    showMatchingKanjiAndRadicals: false,
     jlptSentencePauseMs: 1500,
   };
   useSettingsStore.setState({ ...values, jlptSystemVoice: "device-only" });

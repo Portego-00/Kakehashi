@@ -1108,7 +1108,7 @@ export const useSettingsStore = create<SettingsState>()(
       showInlineRadicalReminders: false, // Default to disabled (open full radical details instead)
       showKanjiEtymology: false, // Default to disabled so etymology stays opt-in
       showSubjectHistory: false,
-      showMatchingKanjiAndRadicals: false,
+      showMatchingKanjiAndRadicals: true,
       kanjiReadingTextToSpeechEnabled: false, // Default to disabled so reading chips remain non-interactive
       myAnimeListUsername: null, // No MyAnimeList user configured by default
       aniListUsername: null, // No AniList user configured by default

@@ -60,12 +60,13 @@ The vocabulary screen fetched live ImmersionKit examples for 先日. The listeni
 
 ## 9. Kanji and radical links
 
-**Settings → Subject Details → Matching Kanji and Radicals** is off by default. With it on, each subject links to its counterpart when there is a single match and no existing link. The example uses a level 4 kanji and level 12 radical from a test catalog.
+**Settings → Subject Details → Matching Kanji and Radicals** is on by default. Each subject links to its counterpart when there is a single match and no existing link. The example uses a level 4 kanji and level 12 radical from a test catalog. Composition stays below Notes. The last screenshot shows it with two sample components.
 
 <a href="./09-setting.jpg"><img width="220" src="./09-setting.jpg" alt="Matching Kanji and Radicals enabled under Subject Details" /></a>
 <a href="./09-disabled.jpg"><img width="220" src="./09-disabled.jpg" alt="Kanji details with matching links off" /></a>
 <a href="./09-kanji-link.jpg"><img width="220" src="./09-kanji-link.jpg" alt="Android kanji page with the matching radical link enabled" /></a>
 <a href="./09-radical-link.jpg"><img width="220" src="./09-radical-link.jpg" alt="iOS radical page with the matching kanji link enabled" /></a>
+<a href="./09-composition.jpg"><img width="220" src="./09-composition.jpg" alt="Composition below Notes with matching links enabled" /></a>
 
 ## 10. JLPT listening
 

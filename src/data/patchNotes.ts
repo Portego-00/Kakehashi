@@ -87,7 +87,7 @@ export const PATCH_NOTES: PatchNote[] = [
         type: "improvement",
         title: "Kanji and Radicals",
         description:
-          "Turn on Matching Kanji and Radicals in Subject Details to jump between identical characters. Galaxy now groups irregular readings separately.",
+          "Jump between matching kanji and radicals. You can turn these links off in Subject Details. Galaxy now groups irregular readings separately.",
       },
       {
         type: "improvement",
