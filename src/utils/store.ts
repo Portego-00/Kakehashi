@@ -601,6 +601,7 @@ type SettingsState = {
   skipKanjiReadings: boolean;
   minimizeReviewPenalty: boolean;
   reviewMultipleChoiceEnabled: boolean; // Offer answer choices for questions not using Anki
+  requireTypingBeforeBurn: boolean;
   ankiDroidExportEnabled: boolean;
   ankiCardMode: boolean;
   ankiGroupQuestions: boolean;
@@ -828,6 +829,7 @@ type SettingsState = {
   setSkipKanjiReadings: (skip: boolean) => void;
   setMinimizeReviewPenalty: (minimize: boolean) => void;
   setReviewMultipleChoiceEnabled: (enabled: boolean) => void;
+  setRequireTypingBeforeBurn: (enabled: boolean) => void;
   setAnkiDroidExportEnabled: (enabled: boolean) => void;
   setAnkiCardMode: (ankiMode: boolean) => void;
   setAnkiGroupQuestions: (group: boolean) => void;
@@ -1036,6 +1038,7 @@ export const useSettingsStore = create<SettingsState>()(
       skipKanjiReadings: false,
       minimizeReviewPenalty: true,
       reviewMultipleChoiceEnabled: false,
+      requireTypingBeforeBurn: false,
       ankiDroidExportEnabled: false,
       ankiCardMode: false, // Default to disabled (traditional WaniKani mode)
       ankiGroupQuestions: false, // Default to disabled (show questions separately)
@@ -1300,6 +1303,7 @@ export const useSettingsStore = create<SettingsState>()(
       setMinimizeReviewPenalty: (minimize) =>
         set({ minimizeReviewPenalty: minimize }),
       setReviewMultipleChoiceEnabled: (enabled) => set({ reviewMultipleChoiceEnabled: enabled }),
+      setRequireTypingBeforeBurn: (enabled) => set({ requireTypingBeforeBurn: enabled }),
       setAnkiDroidExportEnabled: (enabled) => set({ ankiDroidExportEnabled: enabled }),
       setAnkiCardMode: (ankiMode) => set({ ankiCardMode: ankiMode }),
       setAnkiGroupQuestions: (group) => set({ ankiGroupQuestions: group }),
@@ -1628,6 +1632,7 @@ export const useSettingsStore = create<SettingsState>()(
           bunproReviewPromptTextColor: normalizeReviewPromptTextColor(persisted.bunproReviewPromptTextColor),
           showLessonVocabularyUnlockCounts: persisted.showLessonVocabularyUnlockCounts === true,
           ankiUndoEnabled: persisted.ankiUndoEnabled === true,
+          requireTypingBeforeBurn: persisted.requireTypingBeforeBurn === true,
           ankiAskIncorrectPart: persisted.ankiAskIncorrectPart === true,
           reviewPresetsEnabled: persisted.reviewPresetsEnabled === true,
           reviewPresets: normalizeReviewPresets(persisted.reviewPresets),

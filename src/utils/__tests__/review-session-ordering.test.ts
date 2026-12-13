@@ -12,3 +12,13 @@ it("regroups only pending questions without reopening a finished item or changin
   const next = reorderPendingReviewSession(queue, items.map(item => ({ ...item, submitted: item.id === 3 })), head, { reviewOrder: "ascendingSrsStage" }, { groupQuestions: true });
   expect(next).toEqual([head, { itemId: 2, type: "meaning" }]);
 });
+it("adds just the missing side when typing before burn is enabled on a grouped card", () => {
+  const current = { itemId: 1, type: "meaning" as const };
+  const next = reorderPendingReviewSession(
+    [current, { itemId: 2, type: "meaning" }],
+    items.map(item => ({ ...item, meaningDone: false })), current,
+    { reviewOrder: "descendingSrsStage" },
+    { groupQuestions: true, requireTypingBeforeBurn: true, backToBack: true },
+  );
+  expect(next).toEqual([current, { itemId: 1, type: "reading" }, { itemId: 2, type: "meaning" }]);
+});

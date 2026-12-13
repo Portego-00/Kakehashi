@@ -447,6 +447,36 @@ describe("reviewOrdering", () => {
     ]);
   });
 
+  it("only splits Enlightened cards when opted in, including after a skip", () => {
+    const items = [
+      createTestItem({ id: 1, srsStage: 8 }),
+      createTestItem({ id: 2, srsStage: 7 }),
+      createTestItem({ id: 3, srsStage: 8, subjectType: "radical" }),
+    ];
+    const options = {
+      groupQuestions: true, questionTypeOrderEnabled: true,
+      questionTypeOrder: "reading" as const, randomFn: constantRandom(0),
+    };
+    expect(buildReviewQuestionQueue(items, options).map(q => q.type)).toEqual(["meaning", "meaning", "meaning"]);
+    const queue = buildReviewQuestionQueue(items, { ...options, requireTypingBeforeBurn: true });
+    expect(queue).toEqual([
+      { itemId: 1, type: "reading" },
+      { itemId: 2, type: "meaning" },
+      { itemId: 1, type: "meaning" },
+      { itemId: 3, type: "meaning" },
+    ]);
+    const skipped = rebuildReviewQueueAfterSkip({
+      ...options, requireTypingBeforeBurn: true, items,
+      remainingQuestions: queue.slice(1), skippedItemId: 1,
+    });
+    expect(skipped.queue).toEqual([
+      { itemId: 2, type: "meaning" },
+      { itemId: 3, type: "meaning" },
+      { itemId: 1, type: "reading" },
+      { itemId: 1, type: "meaning" },
+    ]);
+  });
+
   it("keeps paired questions within the configured max gap in spread mode", () => {
     const items = [
       createTestItem({ id: 31 }),

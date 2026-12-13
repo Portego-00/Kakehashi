@@ -414,6 +414,9 @@ describe("review question preferences", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /Accept user synonyms/i }));
     fireEvent.change(screen.getByRole("combobox", { name: /SRS progression/i }), { target: { value: "compact" } });
     fireEvent.click(screen.getByRole("radio", { name: "Anki cards" }));
+    const requireTyping = screen.getByRole("checkbox", { name: /Require typing before burn/i });
+    expect(requireTyping).not.toBeChecked();
+    fireEvent.click(requireTyping);
     fireEvent.click(screen.getByRole("checkbox", { name: /Group meaning and reading/i }));
     fireEvent.change(screen.getByRole("combobox", { name: "Combined Anki details tab" }), { target: { value: "reading" } });
     fireEvent.change(screen.getByRole("combobox", { name: /Review character size/i }), { target: { value: "0.3" } });
@@ -430,6 +433,7 @@ describe("review question preferences", () => {
       acceptUserSynonymsAsAnswers: !DEFAULT_WEB_SETTINGS.study.acceptUserSynonymsAsAnswers,
       srsProgressionCardDisplayMode: "compact",
       ankiMode: "both",
+      requireTypingBeforeBurn: true,
       ankiGroupQuestions: true,
       ankiCombinedDetailsTab: "reading",
       reviewCharacterFontScale: 0.3,

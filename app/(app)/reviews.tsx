@@ -1,7 +1,7 @@
 import { requestReviewExit } from "../../src/utils/requestReviewExit";
 import { applyReviewExclusions } from "../../src/utils/loadReviewExclusions";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useIsFocused } from "expo-router/react-navigation";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import {
@@ -51,8 +51,10 @@ import {
 import {
   buildReviewQuestionQueue,
   DEFAULT_MAX_QUESTION_GAP,
-  generateReviewQuestions,
+  hasReadingQuestion,
   rebuildReviewQueueAfterSkip,
+  requiresTypedReviewAnswer,
+  shouldGroupReviewQuestions,
   sortReviewItemsForQueue,
   type ReviewQueueQuestion,
 } from "../../src/utils/reviewOrdering";
@@ -151,6 +153,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
   const wrapUpDeferredQuestionsRef = useRef<ReviewQueueQuestion[]>([]);
   const {
     ankiUndoEnabled,
+    requireTypingBeforeBurn,
     ankiCardMode,
     ankiGroupQuestions,
     ankiCardModeScope,
@@ -259,7 +262,20 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     DEFAULT_MAX_QUESTION_GAP,
   );
 
-  const orderingKey = JSON.stringify({ reviewOrder, reviewTypeOrderEnabled, reviewTypeOrder, prioritizeCriticalItems, backToBackQuestions, reviewQuestionOrderEnabled, preferredQuestionType, effectiveAnkiGrouping });
+  const questionOptions = useMemo(() => ({
+    groupQuestions: effectiveAnkiGrouping,
+    requireTypingBeforeBurn,
+    backToBack: backToBackQuestions,
+    questionTypeOrderEnabled: reviewQuestionOrderEnabled,
+    questionTypeOrder: preferredQuestionType,
+    maxQuestionGap: REVIEW_MAX_QUESTION_GAP,
+  }), [effectiveAnkiGrouping, requireTypingBeforeBurn, backToBackQuestions, reviewQuestionOrderEnabled, preferredQuestionType, REVIEW_MAX_QUESTION_GAP]);
+  // A live refresh may finish after the learner changes their answer mode.
+  const questionOptionsRef = useRef(questionOptions);
+  React.useLayoutEffect(() => {
+    questionOptionsRef.current = questionOptions;
+  }, [questionOptions]);
+  const orderingKey = JSON.stringify({ reviewOrder, reviewTypeOrderEnabled, reviewTypeOrder, prioritizeCriticalItems, questionOptions });
   const undoEnabled = Boolean(ankiUndoEnabled && ankiCardMode && !mixed && apiToken);
   const ankiUndo = useAnkiReviewUndo(undoEnabled, isFocused, orderingKey + ankiCardModeScope, apiToken);
   const closeAnkiUndo = ankiUndo.close;
@@ -852,35 +868,35 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
             ? !item.meaningDone
             : !item.readingDone;
         };
+        // A stage change can split a cached card into two prompts or combine them.
+        // Keep the first pending occurrence, including the one currently on screen.
+        const options = questionOptionsRef.current;
+        const queuedKeys = new Set<string>();
+        const takePendingQuestion = (question: ReviewQueueQuestion) => {
+          if (!canStillAsk(question)) return false;
+          const item = nextItemById.get(question.itemId)!;
+          const key = shouldGroupReviewQuestions(item, options)
+            ? String(question.itemId)
+            : `${question.itemId}:${question.type}`;
+          if (queuedKeys.has(key)) return false;
+          queuedKeys.add(key);
+          return true;
+        };
         const existingQueue = [
           ...activeQueueRef.current,
           ...masterQueueRef.current,
-        ].filter(canStillAsk);
+        ].filter(takePendingQuestion);
         const deferredQueue =
-          wrapUpDeferredQuestionsRef.current.filter(canStillAsk);
-        const queuedKeys = new Set(
-          [...existingQueue, ...deferredQueue].map(
-            (question) => `${question.itemId}:${question.type}`,
-          ),
-        );
-        const useBackToBack = backToBackQuestions && !effectiveAnkiGrouping;
-        const missingQuestions = buildReviewQuestionQueue(nextItems, {
-          groupQuestions: effectiveAnkiGrouping,
-          backToBack: useBackToBack,
-          questionTypeOrderEnabled: reviewQuestionOrderEnabled,
-          questionTypeOrder: preferredQuestionType,
-          maxQuestionGap: REVIEW_MAX_QUESTION_GAP,
-        }).filter((question) => {
-          const key = `${question.itemId}:${question.type}`;
-          return canStillAsk(question) && !queuedKeys.has(key);
-        });
+          wrapUpDeferredQuestionsRef.current.filter(takePendingQuestion);
+        const missingQuestions = buildReviewQuestionQueue(nextItems, options).filter(takePendingQuestion);
 
         let nextQueue = existingQueue;
         if (isWrapUpModeRef.current) {
-          wrapUpDeferredQuestionsRef.current = [
-            ...deferredQueue,
-            ...missingQuestions,
-          ];
+          const activeIds = new Set(existingQueue.map(question => question.itemId));
+          for (const question of missingQuestions) {
+            (activeIds.has(question.itemId) ? nextQueue : deferredQueue).push(question);
+          }
+          wrapUpDeferredQuestionsRef.current = deferredQueue;
         } else {
           nextQueue = [...nextQueue, ...missingQuestions];
           wrapUpDeferredQuestionsRef.current = deferredQueue;
@@ -916,11 +932,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
         setProgress((previousProgress) => ({
           ...previousProgress,
           totalItems: nextItems.length,
-          total: effectiveAnkiGrouping
-            ? nextItems.length
-            : generateReviewQuestions(nextItems, {
-                groupQuestions: false,
-              }).length / 2,
+          total: nextItems.length,
         }));
 
         if (nextCurrentQuestion) {
@@ -941,17 +953,12 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
       }
     },
     [
-      REVIEW_MAX_QUESTION_GAP,
       acceptUserSynonymsAsAnswers,
       apiToken,
-      backToBackQuestions,
-      effectiveAnkiGrouping,
-      preferredQuestionType,
       prioritizeCriticalItems,
       reviewBatchSize,
       reviewBatchSizeEnabled,
       reviewOrder,
-      reviewQuestionOrderEnabled,
       reviewTypeOrder,
       reviewTypeOrderEnabled,
       showAnswerStopSubjectDetails,
@@ -1470,21 +1477,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
         );
       }
 
-      const allQuestions = generateReviewQuestions(cappedItems, {
-        groupQuestions: effectiveAnkiGrouping,
-      });
-
-      // Determine the final question order based on settings.
-      // Back-to-back mode keeps paired questions consecutive while preserving
-      // the selected item ordering.
-      const useBackToBack = backToBackQuestions && !effectiveAnkiGrouping;
-      const orderedQuestions = buildReviewQuestionQueue(cappedItems, {
-        groupQuestions: effectiveAnkiGrouping,
-        backToBack: useBackToBack,
-        questionTypeOrderEnabled: reviewQuestionOrderEnabled,
-        questionTypeOrder: preferredQuestionType,
-        maxQuestionGap: REVIEW_MAX_QUESTION_GAP,
-      });
+      const orderedQuestions = buildReviewQuestionQueue(cappedItems, questionOptionsRef.current);
 
       const initialMasterQueue = orderedQuestions.slice(ACTIVE_QUEUE_SIZE);
       const initialActiveQueue = orderedQuestions.slice(0, ACTIVE_QUEUE_SIZE);
@@ -1504,9 +1497,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
       setReviewItems(cappedItems);
       setProgress({
         current: 0,
-        total: effectiveAnkiGrouping
-          ? cappedItems.length
-          : allQuestions.length / 2, // In grouped mode, 1 question per item, otherwise divide by 2 since each item has meaning+reading
+        total: cappedItems.length,
         meaningCorrect: 0,
         readingCorrect: 0,
         totalItems: cappedItems.length,
@@ -1568,13 +1559,8 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     prioritizeCriticalItems,
     acceptUserSynonymsAsAnswers,
     showAnswerStopSubjectDetails,
-    backToBackQuestions,
-    reviewQuestionOrderEnabled,
-    preferredQuestionType,
-    effectiveAnkiGrouping,
     reviewBatchSizeEnabled,
     reviewBatchSize,
-    REVIEW_MAX_QUESTION_GAP,
     reconcileLiveReviewAssignments,
     getLearningPageMatcher,
     sessionLearningPage,
@@ -1628,12 +1614,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     const isSubjectPartial = (subjectId: number): boolean => {
       const reviewItem = reviewItems.find((item) => item.id === subjectId);
       if (!reviewItem) return false;
-      const isRadical = reviewItem.subject.object === "radical";
-      const isVocabWithoutReading =
-        (reviewItem.subject.object === "vocabulary" ||
-          reviewItem.subject.object === "kana_vocabulary") &&
-        !reviewItem.subject.data.readings;
-      if (isRadical || isVocabWithoutReading) return false; // single-part items cannot be partial
+      if (!hasReadingQuestion(reviewItem)) return false;
       return (
         (reviewItem.meaningDone && !reviewItem.readingDone) ||
         (!reviewItem.meaningDone && reviewItem.readingDone)
@@ -1644,12 +1625,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     const isSubjectNotStarted = (subjectId: number): boolean => {
       const reviewItem = reviewItems.find((item) => item.id === subjectId);
       if (!reviewItem) return false;
-      const isRadical = reviewItem.subject.object === "radical";
-      const isVocabWithoutReading =
-        (reviewItem.subject.object === "vocabulary" ||
-          reviewItem.subject.object === "kana_vocabulary") &&
-        !reviewItem.subject.data.readings;
-      if (isRadical || isVocabWithoutReading) {
+      if (!hasReadingQuestion(reviewItem)) {
         return !reviewItem.meaningDone;
       }
       return !reviewItem.meaningDone && !reviewItem.readingDone;
@@ -1856,7 +1832,8 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     setQuestionOccurrence((value) => value + 1);
     // Remove current question from the active queue
     const queueWithoutCurrent = activeQueue.slice(1);
-    const useBackToBack = backToBackQuestions && !effectiveAnkiGrouping;
+    const item = reviewItems.find((candidate) => candidate.id === question.itemId);
+    const useBackToBack = backToBackQuestions && item && !shouldGroupReviewQuestions(item, questionOptions);
     const useLegacyImmediateBackToBackRetry =
       useBackToBack && backToBackImmediateRetryIncorrect;
 
@@ -1991,13 +1968,15 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     appliedOrderingKey.current = orderingKey;
     const current = currentQuestionRef.current;
     if (!current || isFinishedRef.current) return;
-    const queue = reorderPendingReviewSession([...activeQueueRef.current, ...masterQueueRef.current], reviewItemsRef.current, current,
-      { reviewOrder, reviewTypeOrderEnabled, reviewTypeOrder, prioritizeCriticalItems, userLevel: dashboardDataRef.current.currentLevel || 1 },
-      { groupQuestions: effectiveAnkiGrouping, backToBack: backToBackQuestions && !effectiveAnkiGrouping, questionTypeOrderEnabled: reviewQuestionOrderEnabled, questionTypeOrder: preferredQuestionType, maxQuestionGap: REVIEW_MAX_QUESTION_GAP });
+    const ordering = { reviewOrder, reviewTypeOrderEnabled, reviewTypeOrder, prioritizeCriticalItems, userLevel: dashboardDataRef.current.currentLevel || 1 };
+    const queue = reorderPendingReviewSession([...activeQueueRef.current, ...masterQueueRef.current], reviewItemsRef.current, current, ordering, questionOptions);
+    if (wrapUpDeferredQuestionsRef.current.length) {
+      wrapUpDeferredQuestionsRef.current = reorderPendingReviewSession(wrapUpDeferredQuestionsRef.current, reviewItemsRef.current, null, ordering, questionOptions);
+    }
     activeQueueRef.current = queue.slice(0, ACTIVE_QUEUE_SIZE);
     masterQueueRef.current = queue.slice(ACTIVE_QUEUE_SIZE);
     setActiveQueue(activeQueueRef.current); setMasterQueue(masterQueueRef.current);
-  }, [isLoading, orderingKey, reviewOrder, reviewTypeOrderEnabled, reviewTypeOrder, prioritizeCriticalItems, effectiveAnkiGrouping, backToBackQuestions, reviewQuestionOrderEnabled, preferredQuestionType, REVIEW_MAX_QUESTION_GAP]);
+  }, [isLoading, orderingKey, reviewOrder, reviewTypeOrderEnabled, reviewTypeOrder, prioritizeCriticalItems, questionOptions]);
 
   const materialPreferencesKey = `${acceptUserSynonymsAsAnswers}:${showAnswerStopSubjectDetails}`;
   const previousMaterialPreferences = useRef(materialPreferencesKey);
@@ -2321,7 +2300,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
 
   // Handle answer from ReviewQuestionScreen
   const handleAnswer = async (
-    item: { id: number; subject: any },
+    item: { id: number; subject: any; srsStage?: number },
     questionType: "meaning" | "reading",
     isCorrect: boolean,
     _wasIncorrect: boolean,
@@ -2337,7 +2316,8 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     let checkpoint = ankiUndo.grade.current;
     if (!isGroupedAnswer || questionType === "meaning") {
       closeAnkiUndo();
-      const ankiQuestion = undoEnabled && (ankiCardModeScope === "both" || ankiCardModeScope === questionType);
+      const ankiQuestion = undoEnabled && !requiresTypedReviewAnswer(item.srsStage, questionOptions) &&
+        (ankiCardModeScope === "both" || ankiCardModeScope === questionType);
       checkpoint = ankiQuestion && isFocused && AppState.currentState !== "background"
         ? beginAnkiGrade(item.id) : null;
     }
@@ -2482,10 +2462,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     // Check if this item is now completely done (meaning and reading if applicable)
     const isRadical = updatedItems[itemIndex].subject.object === "radical";
     // Check if it's vocabulary that only has meaning (no reading)
-    const isVocabWithoutReading =
-      (updatedItems[itemIndex].subject.object === "vocabulary" ||
-        updatedItems[itemIndex].subject.object === "kana_vocabulary") &&
-      !updatedItems[itemIndex].subject.data.readings;
+    const isVocabWithoutReading = !isRadical && !hasReadingQuestion(updatedItems[itemIndex]);
 
     // Item is complete if:
     // - For radicals and vocab without reading: meaning is done
@@ -2926,7 +2903,6 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
       ),
     );
 
-    const useBackToBack = backToBackQuestions && !effectiveAnkiGrouping;
     const remainingQuestions = [...activeQueue.slice(1), ...masterQueue];
     const { queue: reorderedQueue, skippedItemIds } =
       rebuildReviewQueueAfterSkip({
@@ -2935,11 +2911,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
         skippedItemId: item.id,
         skippedItemIds: skippedItemIdsRef.current,
         skippedQuestionType: questionType,
-        groupQuestions: effectiveAnkiGrouping,
-        backToBack: useBackToBack,
-        maxQuestionGap: REVIEW_MAX_QUESTION_GAP,
-        questionTypeOrderEnabled: reviewQuestionOrderEnabled,
-        questionTypeOrder: preferredQuestionType,
+        ...questionOptions,
       });
     skippedItemIdsRef.current = skippedItemIds;
     const nextActiveQueue = reorderedQueue.slice(0, ACTIVE_QUEUE_SIZE);
@@ -3121,6 +3093,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
         key={undoRevision || undefined}
         onUndoLastAnswer={ankiUndo.undo}
         ankiUndoEnabled={undoEnabled}
+        forceTypedAnswer={requiresTypedReviewAnswer(item.srsStage, questionOptions)}
         hidePreviousAnswer={Boolean(mixed)}
         reviewActive={mixed?.active}
         item={{

@@ -64,6 +64,13 @@ export const PATCH_NOTES: PatchNote[] = [
     changes: [
       {
         type: "feature",
+        title: "Require Typing Before Burn",
+        description:
+          "Turn on “Require typing before burn” to type each answer for Enlightened items in WaniKani reviews, even with grouped Anki cards. It’s off by default on mobile and web.",
+        link: { route: "/anki-settings", label: "Open Anki Settings" },
+      },
+      {
+        type: "feature",
         title: "Study Filters",
         description:
           "Set your own accuracy cutoff for Critical Items. In custom lessons and reviews, open Filters → List display to hide meanings or sort a list by date added.",

@@ -73,6 +73,7 @@ const booleanSettings = [
   "skipKanjiReadings",
   "minimizeReviewPenalty",
   "reviewMultipleChoiceEnabled",
+  "requireTypingBeforeBurn",
   "ankiDroidExportEnabled",
   "ankiCardMode",
   "ankiGroupQuestions",

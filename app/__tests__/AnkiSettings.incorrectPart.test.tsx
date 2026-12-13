@@ -49,3 +49,11 @@ it("keeps Undo off by default and persists the opt-in", () => {
   fireEvent(toggle, "valueChange", true);
   expect(JSON.parse(permanentStorage.getString("wanikani-settings")!).state.ankiUndoEnabled).toBe(true);
 });
+
+it("keeps typing before burn off by default and saves the opt-in", () => {
+  const screen = render(<AnkiSettingsScreen />);
+  const toggle = screen.getByLabelText("Require typing before burn");
+  expect(toggle.props.value ?? toggle.props.on).toBe(false);
+  fireEvent(toggle, "valueChange", true);
+  expect(JSON.parse(permanentStorage.getString("wanikani-settings")!).state.requireTypingBeforeBurn).toBe(true);
+});

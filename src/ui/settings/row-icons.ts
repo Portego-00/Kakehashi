@@ -7,6 +7,7 @@ export const settingRowIcons = {
   "autoplay-vocabulary": "rowCirclePlay",
   "autoplay-lessons": "rowCirclePlay",
   "anki-advanced": "rowSlidersHorizontal",
+  "typing-before-burn": "keyboard",
   "subject-order": "rowListOrdered",
   "lesson-order": "rowListOrdered",
   "priority": "rowArrowUpWideNarrow",

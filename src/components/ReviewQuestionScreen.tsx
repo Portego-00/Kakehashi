@@ -254,6 +254,7 @@ interface ReviewQuestionProps {
   onSRSCardDismiss?: () => void;
   // Force disable Anki grouped questions (for random tests)
   forceDisableAnkiGrouping?: boolean;
+  forceTypedAnswer?: boolean;
   // Session-specific review mode without changing the learner's global settings.
   ankiSettingsOverride?: AnkiReviewSettings;
   // Hide accuracy for lesson flow
@@ -1034,6 +1035,7 @@ export default function ReviewQuestionScreen({
   srsProgression,
   onSRSCardDismiss,
   forceDisableAnkiGrouping = false,
+  forceTypedAnswer = false,
   ankiSettingsOverride,
   isLessonFlow = false,
   overridePromptText,
@@ -1139,7 +1141,7 @@ export default function ReviewQuestionScreen({
   );
   const canMarkCorrectAnswerWrong = allowMarkingCorrectAnswersWrong === true;
   const effectiveShowAnswerStopSubjectDetails = showAnswerStopSubjectDetails;
-  const isVoiceReviewEnabled = Platform.OS === "ios" && voiceReviewAnswersEnabled;
+  const isVoiceReviewEnabled = !forceTypedAnswer && Platform.OS === "ios" && voiceReviewAnswersEnabled;
   const resolvedReviewIncorrectKeyboardShortcuts = useMemo(
     () =>
       resolveReviewIncorrectKeyboardShortcuts(reviewIncorrectKeyboardShortcuts),
@@ -1154,9 +1156,8 @@ export default function ReviewQuestionScreen({
   const ankiModeMatchesQuestionType =
     resolvedAnkiScope === "both" || resolvedAnkiScope === questionType;
 
-  // Override Anki mode settings if forced to disable grouping
   const effectiveAnkiCardMode =
-    (ankiSettingsOverride?.enabled ?? ankiCardMode) && ankiModeMatchesQuestionType;
+    !forceTypedAnswer && (ankiSettingsOverride?.enabled ?? ankiCardMode) && ankiModeMatchesQuestionType;
   const effectiveAnkiGroupQuestions = forceDisableAnkiGrouping
     ? false
     : effectiveAnkiCardMode &&
@@ -1171,7 +1172,8 @@ export default function ReviewQuestionScreen({
     (!requireSubjectCharactersForReading &&
       !customAcceptedReadingAnswers?.length);
   const usesMultipleChoice = Boolean(
-    reviewMultipleChoiceEnabled &&
+    !forceTypedAnswer &&
+      reviewMultipleChoiceEnabled &&
       !effectiveAnkiCardMode &&
       supportsMultipleChoice,
   );

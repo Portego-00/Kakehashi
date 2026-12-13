@@ -44,6 +44,18 @@ it.each([false, true])("saves and resets the current provider's prompt color ind
   expect(screen.getByLabelText(label)).toBeInTheDocument();
 });
 
+it("keeps typing before burn opt-in and saves it without changing Anki preferences", () => {
+  saveWebSettings(localStorage, "settings-test", { ...DEFAULT_WEB_SETTINGS, study: { ...DEFAULT_WEB_SETTINGS.study, ankiMode: "both", ankiGroupQuestions: true } });
+  render(<ReviewSettingsButton />);
+  fireEvent.click(screen.getByRole("button", { name: "Review settings" }));
+  const toggle = screen.getByLabelText("Require typing before burn");
+  expect(toggle).not.toBeChecked();
+  fireEvent.click(toggle);
+  expect(loadWebSettings(localStorage, "settings-test").study).toMatchObject({
+    requireTypingBeforeBurn: true, ankiMode: "both", ankiGroupQuestions: true,
+  });
+});
+
 it("saves multiple choice during a review without changing Anki preferences", () => {
   saveWebSettings(localStorage, "settings-test", { ...DEFAULT_WEB_SETTINGS, study: { ...DEFAULT_WEB_SETTINGS.study, ankiMode: "reading" } });
   render(<ReviewSettingsButton />);

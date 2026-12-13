@@ -115,8 +115,28 @@ interface SortReviewItemsOptions {
   randomFn?: () => number;
 }
 
-interface BuildReviewQueueOptions {
+interface ReviewGroupingOptions {
   groupQuestions?: boolean;
+  requireTypingBeforeBurn?: boolean;
+}
+
+const ENLIGHTENED_STAGE = 8;
+
+export function requiresTypedReviewAnswer(
+  srsStage: number | null | undefined,
+  options: ReviewGroupingOptions
+): boolean {
+  return options.requireTypingBeforeBurn === true && srsStage === ENLIGHTENED_STAGE;
+}
+
+export function shouldGroupReviewQuestions(
+  item: OrderableReviewItem,
+  options: ReviewGroupingOptions = {}
+): boolean {
+  return Boolean(options.groupQuestions && !requiresTypedReviewAnswer(item.srsStage, options));
+}
+
+interface BuildReviewQueueOptions extends ReviewGroupingOptions {
   backToBack?: boolean;
   maxQuestionGap?: number;
   questionTypeOrderEnabled?: boolean;
@@ -124,18 +144,12 @@ interface BuildReviewQueueOptions {
   randomFn?: () => number;
 }
 
-interface RebuildReviewQueueAfterSkipOptions<T extends OrderableReviewItem> {
+interface RebuildReviewQueueAfterSkipOptions<T extends OrderableReviewItem> extends BuildReviewQueueOptions {
   items: T[];
   remainingQuestions: ReviewQueueQuestion[];
   skippedItemId: number;
   skippedItemIds?: number[];
   skippedQuestionType?: ReviewQuestionType;
-  groupQuestions?: boolean;
-  backToBack?: boolean;
-  maxQuestionGap?: number;
-  questionTypeOrderEnabled?: boolean;
-  questionTypeOrder?: ReviewQuestionType;
-  randomFn?: () => number;
 }
 
 interface RebuildReviewQueueAfterSkipResult {
@@ -372,7 +386,7 @@ export function sortReviewItemsForQueue<T extends OrderableReviewItem>(
   });
 }
 
-function hasReadingQuestion(item: OrderableReviewItem): boolean {
+export function hasReadingQuestion(item: OrderableReviewItem): boolean {
   if (item.subject.object === "radical") return false;
 
   const readings = item.subject.data.readings;
@@ -403,14 +417,13 @@ function getQuestionByType(
 
 export function generateReviewQuestions<T extends OrderableReviewItem>(
   items: T[],
-  options: { groupQuestions?: boolean } = {}
+  options: ReviewGroupingOptions = {}
 ): ReviewQueueQuestion[] {
-  const { groupQuestions = false } = options;
   const questions: ReviewQueueQuestion[] = [];
 
   items.forEach((item) => {
     questions.push(getMeaningQuestion(item.id));
-    if (!groupQuestions && hasReadingQuestion(item)) {
+    if (!shouldGroupReviewQuestions(item, options) && hasReadingQuestion(item)) {
       questions.push(getReadingQuestion(item.id));
     }
   });
@@ -420,7 +433,7 @@ export function generateReviewQuestions<T extends OrderableReviewItem>(
 
 function generateBackToBackQuestions<T extends OrderableReviewItem>(
   items: T[],
-  groupQuestions: boolean,
+  options: ReviewGroupingOptions,
   questionTypeOrder: ReviewQuestionType
 ): ReviewQueueQuestion[] {
   const questions: ReviewQueueQuestion[] = [];
@@ -428,7 +441,7 @@ function generateBackToBackQuestions<T extends OrderableReviewItem>(
   items.forEach((item) => {
     const meaningQuestion = getMeaningQuestion(item.id);
 
-    if (groupQuestions || !hasReadingQuestion(item)) {
+    if (shouldGroupReviewQuestions(item, options) || !hasReadingQuestion(item)) {
       questions.push(meaningQuestion);
       return;
     }
@@ -448,7 +461,7 @@ function generateBackToBackQuestions<T extends OrderableReviewItem>(
 
 function generateSpreadQuestions<T extends OrderableReviewItem>(
   items: T[],
-  groupQuestions: boolean,
+  options: ReviewGroupingOptions,
   maxQuestionGap: number,
   randomFn: () => number,
   questionTypeOrderEnabled: boolean,
@@ -460,7 +473,7 @@ function generateSpreadQuestions<T extends OrderableReviewItem>(
   items.forEach((item) => {
     const meaningQuestion = getMeaningQuestion(item.id);
 
-    if (groupQuestions || !hasReadingQuestion(item)) {
+    if (shouldGroupReviewQuestions(item, options) || !hasReadingQuestion(item)) {
       questions.push(meaningQuestion);
       return;
     }
@@ -513,7 +526,6 @@ export function buildReviewQuestionQueue<T extends OrderableReviewItem>(
   options: BuildReviewQueueOptions = {}
 ): ReviewQueueQuestion[] {
   const {
-    groupQuestions = false,
     backToBack = false,
     maxQuestionGap = DEFAULT_MAX_QUESTION_GAP,
     questionTypeOrderEnabled = false,
@@ -522,22 +534,21 @@ export function buildReviewQuestionQueue<T extends OrderableReviewItem>(
   } = options;
   const normalizedQuestionTypeOrder =
     questionTypeOrder === "reading" ? "reading" : "meaning";
-  const shouldForceQuestionTypeOrder = questionTypeOrderEnabled && !groupQuestions;
 
   if (backToBack) {
     return generateBackToBackQuestions(
       items,
-      groupQuestions,
-      shouldForceQuestionTypeOrder ? normalizedQuestionTypeOrder : "meaning"
+      options,
+      questionTypeOrderEnabled ? normalizedQuestionTypeOrder : "meaning"
     );
   }
 
   return generateSpreadQuestions(
     items,
-    groupQuestions,
+    options,
     maxQuestionGap,
     randomFn,
-    shouldForceQuestionTypeOrder,
+    questionTypeOrderEnabled,
     normalizedQuestionTypeOrder
   );
 }
@@ -545,14 +556,14 @@ export function buildReviewQuestionQueue<T extends OrderableReviewItem>(
 function buildSkippedReviewQuestionTail<T extends OrderableReviewItem>(
   items: T[],
   {
-    groupQuestions,
+    grouping,
     maxQuestionGap,
     questionTypeOrderEnabled,
     questionTypeOrder,
     firstQuestionTypeByItemId,
     randomFn,
   }: {
-    groupQuestions: boolean;
+    grouping: ReviewGroupingOptions;
     maxQuestionGap: number;
     questionTypeOrderEnabled: boolean;
     questionTypeOrder: ReviewQuestionType;
@@ -564,7 +575,6 @@ function buildSkippedReviewQuestionTail<T extends OrderableReviewItem>(
   const batchSize = Math.max(1, Math.floor(maxQuestionGap));
   const normalizedQuestionTypeOrder =
     questionTypeOrder === "reading" ? "reading" : "meaning";
-  const shouldForceQuestionTypeOrder = questionTypeOrderEnabled && !groupQuestions;
 
   for (let startIndex = 0; startIndex < items.length; startIndex += batchSize) {
     const batch = items.slice(startIndex, startIndex + batchSize);
@@ -573,12 +583,12 @@ function buildSkippedReviewQuestionTail<T extends OrderableReviewItem>(
     batch.forEach((item) => {
       const itemHasReadingQuestion = hasReadingQuestion(item);
 
-      if (groupQuestions || !itemHasReadingQuestion) {
+      if (shouldGroupReviewQuestions(item, grouping) || !itemHasReadingQuestion) {
         queue.push(getMeaningQuestion(item.id));
         return;
       }
 
-      const firstQuestionType = shouldForceQuestionTypeOrder
+      const firstQuestionType = questionTypeOrderEnabled
         ? normalizedQuestionTypeOrder
         : firstQuestionTypeByItemId.get(item.id) ??
           (randomFn() < 0.5 ? "meaning" : "reading");
@@ -601,12 +611,12 @@ export function rebuildReviewQueueAfterSkip<T extends OrderableReviewItem>({
   skippedItemId,
   skippedItemIds = [],
   skippedQuestionType,
-  groupQuestions = false,
   backToBack = false,
   maxQuestionGap = DEFAULT_MAX_QUESTION_GAP,
   questionTypeOrderEnabled = false,
   questionTypeOrder = "meaning",
   randomFn = Math.random,
+  ...grouping
 }: RebuildReviewQueueAfterSkipOptions<T>): RebuildReviewQueueAfterSkipResult {
   const itemById = new Map<number, T>();
   items.forEach((item) => {
@@ -648,7 +658,7 @@ export function rebuildReviewQueueAfterSkip<T extends OrderableReviewItem>({
     .filter((item): item is T => item !== undefined);
   const skippedTail = backToBack
     ? buildReviewQuestionQueue(skippedItems, {
-        groupQuestions,
+        ...grouping,
         backToBack: true,
         maxQuestionGap,
         questionTypeOrderEnabled,
@@ -656,7 +666,7 @@ export function rebuildReviewQueueAfterSkip<T extends OrderableReviewItem>({
         randomFn,
       })
     : buildSkippedReviewQuestionTail(skippedItems, {
-        groupQuestions,
+        grouping,
         maxQuestionGap,
         questionTypeOrderEnabled,
         questionTypeOrder,
