@@ -60,6 +60,7 @@ export const settingRowIcons = {
   "lyric-translation": "rowLanguages",
   "word-interaction": "rowMousePointer2",
   "jpdb-key": "rowKeyRound",
+  "jlpt-listening": "headphones",
   "voice-actor": "rowSpeech",
   "offline-audio": "rowCloudDownload",
   "stroke-animation": "rowPencilLine",

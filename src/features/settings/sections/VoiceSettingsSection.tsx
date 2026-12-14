@@ -1,4 +1,3 @@
-import { ListeningVoiceSettings } from "./ListeningVoiceSettings";
 import { SettingsRowIcon } from "../../../ui/settings/settings-row-icon";
 import { SettingsSectionSurface } from "../../../ui/settings/settings-section-surface";
 import { SettingsLabel } from "../../../ui/settings/settings-search";
@@ -35,6 +34,7 @@ export function VoiceSettingsSection() {
     offlineAudioProgress,
     offlineVocabularyAudioEnabled,
     openVocabularyAudioVoicePicker,
+    router,
     setAutoplayLessonReadingAudio,
     setAutoplayVocabularyAudio,
     theme,
@@ -67,7 +67,20 @@ export function VoiceSettingsSection() {
           Japanese Voice
         </Text>
 
-        <ListeningVoiceSettings />
+        <TouchableOpacity
+          style={styles.settingItem}
+          accessibilityRole="button"
+          onPress={() => router.push("/jlpt-listening-settings")}
+        >
+          <SettingsRowIcon setting="jlpt-listening" color={theme.primary} />
+          <View style={styles.settingTextContainer}>
+            <SettingsLabel style={[styles.settingText, { color: theme.textColor }]}>
+              JLPT listening
+            </SettingsLabel>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
+        </TouchableOpacity>
+
         <AdvancedSettingsGroup>
           <View
             style={[styles.settingItem, { borderBottomColor: "transparent" }]}
