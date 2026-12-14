@@ -70,9 +70,12 @@ The vocabulary screen fetched live ImmersionKit examples for 先日. The listeni
 
 ## 10. JLPT listening
 
-**JLPT listening** appears directly in **Settings → Japanese Voice**. Both platforms offer pauses between sentences and a **Test voice** button. iOS also lists installed Japanese voices. Defaults are Automatic and no extra pause. This screenshot shows Kyoko with a one-second pause.
+Tap **JLPT listening** under **Settings → Japanese Voice** to open its own screen. Both platforms offer pauses between sentences and a **Test voice** button. iOS also lists installed Japanese voices. The defaults are Automatic and no extra pause.
 
-<a href="./10-jlpt-voice.jpg"><img width="220" src="./10-jlpt-voice.jpg" alt="JLPT listening in the Japanese Voice section above the autoplay settings" /></a>
+The December 14 screenshots show the Japanese Voice section in isolation and the screen it opens on an iPhone 18 Pro simulator running iOS 27.
+
+<a href="./10-jlpt-entry.jpg"><img width="220" src="./10-jlpt-entry.jpg" alt="Compact JLPT listening row above the autoplay settings" /></a>
+<a href="./10-jlpt-voice.jpg"><img width="220" src="./10-jlpt-voice.jpg" alt="JLPT listening screen with Automatic selected, sentence pauses off and a Test voice button" /></a>
 
 ## December 13 patch notes
 

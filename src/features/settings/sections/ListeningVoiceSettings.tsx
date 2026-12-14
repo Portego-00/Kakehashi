@@ -14,7 +14,7 @@ export function ListeningVoiceSettings() {
   const setVoice = useSettingsStore((s) => s.setJlptSystemVoice);
   const pause = useSettingsStore((s) => s.jlptSentencePauseMs);
   const setPause = useSettingsStore((s) => s.setJlptSentencePauseMs);
-  const [voices, setVoices] = useState<Speech.Voice[]>([]);
+  const [voices, setVoices] = useState<Speech.Voice[] | null>(null);
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
   const preview = useRef(false);
@@ -42,7 +42,7 @@ export function ListeningVoiceSettings() {
     [],
   );
 
-  const selected = voices.find((v) => v.identifier === voice);
+  const selected = voices?.find((v) => v.identifier === voice);
   const finish = () => {
     preview.current = false;
     setPlaying(false);
@@ -70,19 +70,26 @@ export function ListeningVoiceSettings() {
 
   return (
     <View
-      style={{ padding: 18, gap: 12, backgroundColor: theme.cardBackground, borderRadius: 18 }}
+      style={{
+        padding: 16,
+        gap: 12,
+        backgroundColor: theme.cardBackground,
+        borderColor: theme.border,
+        borderWidth: 1,
+        borderRadius: 12,
+      }}
     >
-      <Text style={{ color: theme.textColor, fontSize: 18, fontWeight: "600" }}>
-        JLPT listening
-      </Text>
       {Platform.OS === "ios" && (
         <>
+          <Text style={{ color: theme.textColor, fontSize: 17, fontWeight: "600" }}>
+            Japanese voice
+          </Text>
           <Text style={{ color: theme.textSecondary, lineHeight: 21 }}>
             To download an enhanced voice, open Settings → Accessibility → Read &amp; Speak (or
             Spoken Content) → Voices → Japanese. Return here to choose it.
           </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-            {[undefined, ...voices].map((v) => {
+            {[undefined, ...(voices ?? [])].map((v) => {
               const checked = v === selected;
               return (
                 <TouchableOpacity
@@ -106,7 +113,7 @@ export function ListeningVoiceSettings() {
               );
             })}
           </View>
-          {voice && !selected && (
+          {voices && voice && !selected && (
             <Text style={{ color: theme.textSecondary }}>
               Saved voice unavailable. Using Automatic.
             </Text>
