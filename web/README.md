@@ -63,7 +63,15 @@ Run `npm run test:e2e:review-layout` for the mixed-review geometry regressions. 
 
 ## Production web deployment
 
-Run from the repository root and explicitly select the web configuration, since the root `vercel.json` belongs to the separate marketing website:
+Vercel builds the web app automatically from `main` only. Branches and pull requests get no Vercel previews. GitHub CI still runs on pull requests and pushes to `main`.
+
+The [ignored build step](scripts/ignore-build.sh) compares the current commit with the last successful deployment. It skips mobile-only and documentation-only changes. It builds for changes to `web/`, `shared/`, or the web app's shared files in `src/` and `assets/`. If Git cannot compare the commits, Vercel builds to avoid missing an update.
+
+When adding a web dependency under `src/` or `assets/`, add its file pattern and any missing parent directories to the [repository upload list](../.vercelignore). The build check reads the same file patterns. Run `npm --prefix web test -- scripts/tests/ignore-build.test.mjs` from the repository root to test the rules.
+
+### Manual deployment
+
+Run from the repository root and explicitly select the web configuration, since the root `vercel.json` belongs to the separate marketing website.
 
 ```sh
 npx vercel deploy --prod --skip-domain --yes --local-config web/vercel.json

@@ -78,7 +78,10 @@ web/src/features/study/components/mobile-multiple-choice-keyboard.test.tsx
 !src/utils/crosswordInput.ts
 !src/features
 !src/features/level-goals
-!src/features/level-goals/*.ts
+!src/features/level-goals/dial.ts
+!src/features/level-goals/model.ts
+!src/features/level-goals/planner.ts
+!src/features/level-goals/storage.ts
 !src/features/youglish
 !src/features/youglish/player.ts
 !src/ui
