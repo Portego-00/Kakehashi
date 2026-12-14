@@ -30,6 +30,7 @@ let mockReviewOrder = "lowestLevelFirst";
 let mockAnkiCardMode = false;
 let mockAnkiGroupQuestions = false;
 let mockAnkiUndoEnabled = false;
+let mockRequireTypingBeforeBurn = false;
 let mockAnkiScope = "both";
 const mockCancelGrade = jest.fn(async () => true);
 const mockReleaseGrade = jest.fn(async () => true);
@@ -121,6 +122,7 @@ jest.mock("../../src/utils/store", () => ({
     ankiGroupQuestions: mockAnkiGroupQuestions,
     ankiCardModeScope: mockAnkiScope,
     ankiUndoEnabled: mockAnkiUndoEnabled,
+    requireTypingBeforeBurn: mockRequireTypingBeforeBurn,
     reviewOrder: mockReviewOrder,
     reviewTypeOrderEnabled: false,
     prioritizeCriticalItems: false,
@@ -284,6 +286,7 @@ describe("review parent manual-correction accounting", () => {
     mockAnkiCardMode = false;
     mockAnkiGroupQuestions = false;
     mockAnkiUndoEnabled = false;
+    mockRequireTypingBeforeBurn = false;
     mockAnkiScope = "both";
     mockHoldAnkiReview.mockClear();
     mockReleaseGrade.mockClear();
@@ -377,6 +380,28 @@ describe("review parent manual-correction accounting", () => {
       expect(currentQuestion()).toMatchObject({ questionType: "reading", completedCount: 0, currentItem: 1 });
       screen.unmount();
       expect(mockReleaseGrade).not.toHaveBeenCalled();
+    });
+
+    it("requires both typed answers before burn and keeps the other Anki cards grouped", async () => {
+      mockAnkiGroupQuestions = true;
+      mockRequireTypingBeforeBurn = true;
+      mockReviewOrder = "descendingSrsStage";
+      addCachedReviews(2);
+      mockDashboard.assignments[1].data.srs_stage = 8;
+      const screen = render(<ReviewScreen />);
+      await screen.findByTestId("accounting-question");
+      expect(currentQuestion()).toMatchObject({ forceTypedAnswer: true, questionType: "meaning" });
+      await answerCurrent(true);
+      expect(mockPersistProgress).not.toHaveBeenCalled();
+      expect(currentQuestion()).toMatchObject({ forceTypedAnswer: true, questionType: "reading" });
+      expect(currentQuestion().onUndoLastAnswer).toBeUndefined();
+      await answerCurrent(true);
+      expect(mockPersistProgress).toHaveBeenCalledTimes(1);
+      expect(mockHoldAnkiReview).not.toHaveBeenCalled();
+      expect(currentQuestion()).toMatchObject({ forceTypedAnswer: false, item: { srsStage: 3 } });
+      await grouped(true, true);
+      await screen.findByText("Results");
+      expect(mockHoldAnkiReview).toHaveBeenCalledTimes(1);
     });
 
     it("undoes both parts of a grouped grade together and releases only the preceding card", async () => {
@@ -608,6 +633,46 @@ describe("review parent manual-correction accounting", () => {
       screen.unmount();
       await waitFor(() => expect(payloadFor(reading.item.id)).toHaveLength(1));
     });
+  });
+
+  it("submits a meaning-only Enlightened item after one typed answer", async () => {
+    mockAnkiCardMode = true;
+    mockAnkiGroupQuestions = true;
+    mockRequireTypingBeforeBurn = true;
+    mockReviewOrder = "descendingSrsStage";
+    addCachedReviews(2);
+    mockDashboard.assignments[1].data.srs_stage = 8;
+    mockDashboard.subjects[1].object = "kana_vocabulary";
+    mockDashboard.subjects[1].data.readings = [];
+    const screen = render(<ReviewScreen />);
+    await screen.findByTestId("accounting-question");
+    expect(currentQuestion()).toMatchObject({ forceTypedAnswer: true, questionType: "meaning" });
+    await answerCurrent(true);
+    expect(mockPersistProgress).toHaveBeenCalledWith(expect.objectContaining({ assignmentId: 11, readingIncorrectCount: 0 }));
+    expect(currentQuestion().item.id).toBe(10);
+  });
+
+  it("regroups a cached Enlightened item if the live assignment is now Master", async () => {
+    mockAnkiCardMode = true;
+    mockAnkiGroupQuestions = true;
+    mockRequireTypingBeforeBurn = true;
+    mockReviewOrder = "descendingSrsStage";
+    addCachedReviews(2);
+    mockDashboard.assignments[1].data.srs_stage = 8;
+    let finishRefresh!: (value: { data: typeof mockDashboard.assignments }) => void;
+    mockGetLiveAvailableReviews.mockImplementation(() => new Promise(resolve => { finishRefresh = resolve; }));
+    const screen = render(<ReviewScreen />);
+    await screen.findByTestId("accounting-question");
+    expect(currentQuestion().forceTypedAnswer).toBe(true);
+    const [other, cached] = mockDashboard.assignments;
+    await act(async () => finishRefresh({ data: [other, { ...cached, data: { ...cached.data, srs_stage: 7 } }] }));
+    const card = currentQuestion();
+    expect(card.forceTypedAnswer).toBe(false);
+    await act(async () => {
+      card.onAnswer(card.item, "meaning", true, false, true);
+      card.onAnswer(card.item, "reading", true, false, true);
+    });
+    expect(currentQuestion().item.id).toBe(10);
   });
 
   it("renders cached assignments while live reconciliation is still pending", async () => {

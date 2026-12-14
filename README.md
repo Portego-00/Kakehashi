@@ -114,6 +114,17 @@ npm run lint
 npm test
 ```
 
+## Require typing before burn
+
+Turn on **Require typing before burn** in Review Settings on mobile or Reviews
+on the web. If you use Anki cards, look under **Anki Advanced Settings** on iOS,
+**Anki Settings & Export** on Android, or **Anki mode** on the web.
+
+The setting is off by default. When enabled, Enlightened items in WaniKani
+reviews require a typed meaning and, when applicable, a separate typed reading.
+This also applies to the WaniKani portion of mixed reviews. Other stages,
+lessons, and Extra Study keep your usual answer mode.
+
 ## Kanji composition in Anki reviews
 
 Enable **Settings → Anki Advanced Settings → Show Kanji Composition** to see a

@@ -19,6 +19,7 @@ import { DEFAULT_WEB_SETTINGS } from "@/features/settings/settings";
 import type { WebStudyPreferences } from "@/features/settings/settings";
 import { useWebSettings } from "@/features/settings/use-workspace-preferences";
 import { applyReviewPreset, getEnabledReviewPreset } from "../../../../src/utils/review-presets";
+import { requiresTypedReviewAnswer } from "../../../../src/utils/reviewOrdering";
 import { composeKanaInput, finalizeKanaInput } from "@/lib/kana";
 import { installCustomJitaiFonts, resolveJitaiFontFamily } from "@/features/settings/jitai";
 import { SubjectDetailPanels, type SubjectDetailTab } from "@/features/subjects/components/SubjectDetail";
@@ -200,7 +201,6 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   const preferences = useMemo(() => applyReviewPreset(webSettings.study,
     mode === "reviews" && !mixed ? getEnabledReviewPreset(webSettings.study, reviewPresetId) : null,
   ), [webSettings.study, mode, mixed, reviewPresetId]);
-  const localAsrAllowed = sessionStatus === "authenticated" && canUseReviewAsr(user?.data.username, isDemo);
   const [lessonDay, setLessonDay] = useState(() => localDay());
   const dailyAssignmentsQuery = useQuery({
     queryKey: ["wanikani", "assignments", "lessons-started", lessonDay],
@@ -240,7 +240,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   const [wrapUpActive, setWrapUpActive] = useState(false);
   const [lessonStartsToday, setLessonStartsToday] = useState(0);
   const [displayNow, setDisplayNow] = useState(() => Date.now());
-  const [ankiRevealed, setAnkiRevealed] = useState(false);
+  const [ankiAnswerRevealed, setAnkiRevealed] = useState(false);
   const [answeredKinds, setAnsweredKinds] = useState<QuestionKind[]>([]);
   const [contextTranslationOpen, setContextTranslationOpen] = useState(false);
   const [studyDetailsOverride, setStudyDetailsOverride] = useState<{ questionId: string; open: boolean } | null>(null);
@@ -540,6 +540,11 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   const current = questions[0];
   const [voiceQuestionKey, setVoiceQuestionKey] = useState<string | null>(null);
   const voiceEntry = voiceQuestionKey === `${current?.id}:${choiceOccurrence}`;
+  const forceTypedAnswer = mode === "reviews" && requiresTypedReviewAnswer(current?.assignment.data.srs_stage, preferences);
+  const currentUsesSelfAssessment = Boolean(current && !forceTypedAnswer && !voiceEntry && usesSelfAssessment(current.kind, preferences));
+  const ankiRevealed = currentUsesSelfAssessment && ankiAnswerRevealed;
+  const localAsrAllowed = !forceTypedAnswer && sessionStatus === "authenticated" && canUseReviewAsr(user?.data.username, isDemo);
+  const browserVoiceEnabled = !forceTypedAnswer && preferences.voiceAnswers && !localAsrAllowed;
   const answerAccuracy = coreAccuracy(completed, errors, questions[0] && feedback && feedback.status !== "blocked" ? { id: questions[0].assignment.id, kinds: answeredKinds.length ? answeredKinds : [questions[0].kind], correct: lastCorrect } : undefined);
   const reportMixedAccuracy = useEffectEvent(() => mixed?.reportAccuracy?.(answerAccuracy));
   useEffect(() => { reportMixedAccuracy(); }, [answerAccuracy.correct, answerAccuracy.answered]);
@@ -577,11 +582,11 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   useEffect(() => { if (!mixedFailed && !mixedLoading && (isOnVacation || phase === "quiz" || phase === "results")) reportMixed(); }, [questions, phase, mixedFailed, mixedLoading, isOnVacation]);
   const selfAssessmentKinds = useMemo<QuestionKind[]>(() => {
     if (!current) return [];
-    if (voiceEntry || preferences.ankiMode !== "both" || !preferences.ankiGroupQuestions) return [current.kind];
+    if (!currentUsesSelfAssessment || preferences.ankiMode !== "both" || !preferences.ankiGroupQuestions) return [current.kind];
     const completedKinds = completed[current.assignment.id] || [];
     const availableKinds = kindsForSubject(current.subject).filter((kind) => !completedKinds.includes(kind) && questions.some((question) => question.assignment.id === current.assignment.id && question.kind === kind));
     return availableKinds.length > 1 ? availableKinds : [current.kind];
-  }, [voiceEntry, completed, current, preferences.ankiGroupQuestions, preferences.ankiMode, questions]);
+  }, [currentUsesSelfAssessment, completed, current, preferences.ankiGroupQuestions, preferences.ankiMode, questions]);
   const groupedSelfAssessment = selfAssessmentKinds.length > 1;
   const material = current ? materialsQuery.data?.find((item) => item.data.subject_id === current.subject.id) : undefined;
   const addSynonymMutation = useMutation({
@@ -617,9 +622,8 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   const completedItems = submittedIds.filter((id) => sessionItemIds.has(id)).length;
   const reportMixedProgress = useEffectEvent(() => mixed?.reportProgress?.({ completed: completedItems, total: totalItems }));
   useEffect(() => { reportMixedProgress(); }, [completedItems, totalItems]);
-  const currentUsesSelfAssessment = Boolean(current && !voiceEntry && usesSelfAssessment(current.kind, preferences));
   const choiceQuestionKey = `${current?.id}:${choiceOccurrence}`;
-  const multipleChoiceEnabled = preferences.reviewMultipleChoiceEnabled && !currentUsesSelfAssessment && !voiceEntry;
+  const multipleChoiceEnabled = !forceTypedAnswer && preferences.reviewMultipleChoiceEnabled && !currentUsesSelfAssessment && !voiceEntry;
   const reviewChoices = useReviewChoices({
     enabled: Boolean(multipleChoiceEnabled && phase === "quiz" && !isOnVacation && mixed?.active !== false),
     subject: current?.subject, kind: current?.kind, questionKey: choiceQuestionKey, meaningSynonyms: material?.data.meaning_synonyms,
@@ -627,7 +631,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   const hideTypedAnswer = reviewChoices.available || reviewChoices.loading;
   const initialDetailsTab = preferences.reviewDefaultDetailsTab && preferences.reviewDefaultDetailsTab !== "question" ? preferences.reviewDefaultDetailsTab : currentUsesSelfAssessment && groupedSelfAssessment ? preferences.ankiCombinedDetailsTab : current?.kind ?? "meaning";
   const reviewViewportRef = useMobileReviewViewport<HTMLDivElement>(mixed?.active !== false && phase === "quiz" && !currentUsesSelfAssessment);
-  const revealStudyDetails = canRevealStudyDetails(mode, feedback?.status) || Boolean(currentUsesSelfAssessment && ankiRevealed);
+  const revealStudyDetails = canRevealStudyDetails(mode, feedback?.status) || ankiRevealed;
   const answerStopped = Boolean(feedback && feedback.status !== "blocked" && ((hideTypedAnswer && feedback.status === "incorrect") || shouldPauseAfterResult(feedback.status, preferences)));
   const unresolvedCloseAnswer = feedback?.status === "close" && (preferences.pauseOnCorrect || preferences.pauseOnClose);
   const studyDetailsOpenByDefault = Boolean((feedback?.status === "incorrect" && preferences.showDetailsOnWrongAnswer)
@@ -635,7 +639,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   const studyDetailsOverrideForCurrent = current && studyDetailsOverride?.questionId === current.id ? studyDetailsOverride.open : undefined;
   const studyDetailsOpen = Boolean(current && revealStudyDetails && (studyDetailsOverrideForCurrent ?? studyDetailsOpenByDefault));
   const studyDetailsShouldOpen = studyDetailsOpen && !advancingQuestion;
-  const scrollableAnkiDetails = Boolean(currentUsesSelfAssessment && ankiRevealed && !advancingQuestion);
+  const scrollableAnkiDetails = ankiRevealed && !advancingQuestion;
   const [viewedDetailQuestion, setViewedDetailQuestion] = useState<string | null>(null);
   const loadStudyDetails = studyDetailsOpen || Boolean(current && viewedDetailQuestion === current.id);
   const detailSettings = webSettings.subjectDetails ?? DEFAULT_WEB_SETTINGS.subjectDetails;
@@ -659,7 +663,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   const detailCharacters = detailSubject?.data.characters;
   const detailIsVocabulary = detailSubject?.object === "vocabulary" || detailSubject?.object === "kana_vocabulary";
   const detailReadings = useMemo(() => detailSubject?.data.readings?.map((reading) => reading.reading) ?? [], [detailSubject]);
-  const ankiNeedsPitchAccent = Boolean(current && ankiRevealed && usesSelfAssessment(current.kind, preferences) && selfAssessmentKinds.includes("reading") && (preferences.ankiShowPitchAccentNumbers || preferences.ankiShowPitchAccentGraph));
+  const ankiNeedsPitchAccent = ankiRevealed && selfAssessmentKinds.includes("reading") && (preferences.ankiShowPitchAccentNumbers || preferences.ankiShowPitchAccentGraph);
   const detailEnrichments = useQuery({
     queryKey: ["subject-enrichments", detailSubject?.id ?? 0, detailCharacters, detailReadings.join(",")],
     queryFn: ({ signal }) => fetchSubjectEnrichments({ id: detailSubject!.id, level: detailSubject!.data.level, characters: detailCharacters!, readings: detailReadings }, signal),
@@ -713,7 +717,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   }
 
   function startVoiceAnswer() {
-    if (!current || !preferences.voiceAnswers || multipleChoiceEnabled) return;
+    if (!current || !browserVoiceEnabled || multipleChoiceEnabled) return;
     const Recognition = speechRecognitionConstructor();
     if (!Recognition) { setSpeechError("Speech recognition is not available in this browser."); return; }
     recognitionRef.current?.stop();
@@ -1002,7 +1006,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
         return;
       }
       if (action === "progress" && shouldIgnoreReviewShortcut(event)) return;
-      if (action === "progress" && current && usesSelfAssessment(current.kind, preferences) && !feedback) {
+      if (action === "progress" && currentUsesSelfAssessment && !feedback) {
         event.preventDefault();
         if (!ankiRevealed) revealSelfAssessmentAnswer();
       }
@@ -1368,7 +1372,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
         {!hideTypedAnswer ? renderedAnswerFeedback : null}
         <div className={quiz.reviewAnswerControls}>
           {localAsrAllowed ? <ReviewAsrAnswer language={current.kind === "reading" ? "ja" : "en"} enabled={preferences.reviewAsrEnabled} onStart={() => { recognitionRef.current?.stop(); setVoiceQuestionKey(choiceQuestionKey); }} questionKey={choiceQuestionKey} value={answer} blocked={Boolean(feedback) || advancingQuestion || replayingAudio || mixed?.active === false || listDialogOpen || reviewSettingsOpen} onTranscript={(text) => { setAnswer(text); setSpeechError(""); }} onAnswer={submitValue} isAcceptedAnswer={text => checkAnswer(current.subject, current.kind, text, preferences.acceptUserSynonymsAsAnswers ? material : undefined, current.kind === "reading" ? { singleKanjiReadings, acceptAnyKanjiOnyomiReading: preferences.acceptAnyKanjiOnyomiReading } : undefined).status === "correct"} /> : null}
-          {preferences.voiceAnswers && !localAsrAllowed && !selfAssessment && !multipleChoiceEnabled ? <Button className={quiz.textButton} type="button" tone="ghost" disabled={!voiceAvailable || listening || Boolean(feedback)} aria-label={!voiceAvailable ? "Voice answer unavailable" : listening ? "Listening for voice answer" : "Voice answer"} onClick={startVoiceAnswer}><Mic size={17} aria-hidden /><span>{listening ? "Listening…" : "Voice"}</span></Button> : null}
+          {browserVoiceEnabled && !selfAssessment && !multipleChoiceEnabled ? <Button className={quiz.textButton} type="button" tone="ghost" disabled={!voiceAvailable || listening || Boolean(feedback)} aria-label={!voiceAvailable ? "Voice answer unavailable" : listening ? "Listening for voice answer" : "Voice answer"} onClick={startVoiceAnswer}><Mic size={17} aria-hidden /><span>{listening ? "Listening…" : "Voice"}</span></Button> : null}
           {feedback && feedback.status !== "blocked" ? <div className={quiz.closeAnswerActions} aria-label="Answer result controls">
             <Button aria-label="Mark Incorrect" className={quiz.correctionButton} type="button" tone="ghost" disabled={advancingQuestion || addSynonymMutation.isPending} onMouseDown={preservePhoneInputFocus} onClick={() => !unresolvedCloseAnswer && !lastCorrect ? advance() : markAnswer(false)}><X size={17} aria-hidden />Mark Incorrect{preferences.keyboardShortcuts ? <kbd aria-hidden>{!unresolvedCloseAnswer && !lastCorrect ? shortcutLabel(studyKeys.progress) : shortcutLabel(studyKeys.markIncorrect)}</kbd> : null}</Button>
             {unresolvedCloseAnswer || !lastCorrect ? <Button aria-label="Mark Correct" className={quiz.correctionButton} type="button" tone="ghost" disabled={advancingQuestion || addSynonymMutation.isPending} onMouseDown={preservePhoneInputFocus} onClick={() => markAnswer(true)}><Check size={17} aria-hidden />Mark Correct{preferences.keyboardShortcuts ? <kbd aria-hidden>{shortcutLabel(studyKeys.markCorrect)}</kbd> : null}</Button> : null}

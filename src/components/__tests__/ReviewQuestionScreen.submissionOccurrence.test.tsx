@@ -2363,6 +2363,27 @@ describe("ReviewQuestionScreen question occurrences", () => {
     expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", false, true, false);
   });
 
+  it("requires a typed answer before burn and restores the usual controls on the next item", async () => {
+    mockSettings.ankiCardMode = true;
+    mockSettings.ankiGroupQuestions = true;
+    mockSettings.reviewMultipleChoiceEnabled = true;
+    mockSettings.voiceReviewAnswersEnabled = true;
+    const onAnswer = jest.fn();
+    const item = { ...radicalItem, srsStage: 8 };
+    const screen = render(<ReviewQuestionScreen
+      item={item} questionType="meaning" onAnswer={onAnswer} forceTypedAnswer
+    />);
+    expect(screen.queryByText("Tap anywhere to see the answer")).toBeNull();
+    expect(screen.queryByLabelText("Start voice answers")).toBeNull();
+    expect(mockGetAllSubjects).not.toHaveBeenCalled();
+    fireEvent.changeText(screen.getByTestId("answer-input"), "ground");
+    fireEvent.press(getSubmitButton(screen));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(item, "meaning", true, false, false));
+
+    screen.rerender(<ReviewQuestionScreen item={audioItem} questionType="meaning" onAnswer={onAnswer} />);
+    expect(screen.getByText("Tap anywhere to see the answer")).toBeTruthy();
+  });
+
   it("keeps Anki reveal controls when multiple choice is also enabled", async () => {
     mockSettings.reviewMultipleChoiceEnabled = true;
     mockSettings.ankiCardMode = true;

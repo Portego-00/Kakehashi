@@ -110,6 +110,7 @@ export interface WebStudyPreferences {
   vocabularyAudioVoice: VocabularyAudioVoice;
   ankiMode: AnkiMode;
   reviewMultipleChoiceEnabled: boolean;
+  requireTypingBeforeBurn: boolean;
   ankiHideAnswerCompletely: boolean;
   ankiUndoEnabled: boolean;
   ankiGroupQuestions: boolean;
@@ -396,6 +397,7 @@ export const DEFAULT_WEB_SETTINGS: WebSettings = {
     vocabularyAudioVoice: "female",
     ankiMode: "off",
     reviewMultipleChoiceEnabled: false,
+    requireTypingBeforeBurn: false,
     ankiHideAnswerCompletely: false,
     ankiUndoEnabled: false,
     ankiGroupQuestions: false,
@@ -639,6 +641,7 @@ export function readWebSettings(storage: Pick<ListStorage, "getItem">, username:
       reviewMultipleChoiceEnabled: typeof parsed.study?.reviewMultipleChoiceEnabled === "boolean" ? parsed.study.reviewMultipleChoiceEnabled : DEFAULT_WEB_SETTINGS.study.reviewMultipleChoiceEnabled,
       ankiHideAnswerCompletely: typeof parsed.study?.ankiHideAnswerCompletely === "boolean" ? parsed.study.ankiHideAnswerCompletely : DEFAULT_WEB_SETTINGS.study.ankiHideAnswerCompletely,
       ankiUndoEnabled: parsed.study?.ankiUndoEnabled === true,
+      requireTypingBeforeBurn: parsed.study?.requireTypingBeforeBurn === true,
       ankiGroupQuestions: typeof parsed.study?.ankiGroupQuestions === "boolean" ? parsed.study.ankiGroupQuestions : DEFAULT_WEB_SETTINGS.study.ankiGroupQuestions,
       ankiCombinedDetailsTab: ["meaning", "reading", "stroke"].includes(parsed.study?.ankiCombinedDetailsTab ?? "") ? parsed.study!.ankiCombinedDetailsTab : DEFAULT_WEB_SETTINGS.study.ankiCombinedDetailsTab,
       studyShortcuts: normalizeStudyShortcuts(parsed.study?.studyShortcuts),

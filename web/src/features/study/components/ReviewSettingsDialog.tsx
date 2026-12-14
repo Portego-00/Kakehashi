@@ -100,6 +100,7 @@ export function ReviewSettingsDialog({ order = "reviewOrder", ankiSupported = tr
           {study.backToBackQuestions ? toggle("backToBackImmediateRetryIncorrect", "Immediate retry on wrong") : null}
         </fieldset>
         <fieldset><legend>Answers and audio</legend>
+          {ankiSupported && !bunproSupported && order === "reviewOrder" && toggle("requireTypingBeforeBurn", "Require typing before burn")}
           {ankiSupported || !bunproSupported ? toggle("reviewMultipleChoiceEnabled", "Multiple Choice") : null}
           {toggle("pauseOnWrong", "Pause on wrong answer")}{toggle("pauseOnClose", "Pause on close answer", study.pauseOnCorrect)}{toggle("pauseOnCorrect", "Pause on correct answer")}
           {toggle("showDetailsOnWrongAnswer", "Show details on wrong answer")}

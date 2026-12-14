@@ -15,6 +15,7 @@ import {
   View,
 } from "react-native";
 import { AnkiDroidExportSettingsButton } from "../../src/components/AnkiDroidExportButton";
+import { TypingBeforeBurnSetting } from "../../src/features/settings/components/typing-before-burn-setting";
 import { useSettingsStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 
@@ -177,6 +178,7 @@ export default function AnkiSettingsScreen() {
               thumbColor="#f4f3f4"
             />
           </View>
+          <TypingBeforeBurnSetting />
           {ankiGroupQuestions && ankiCardModeScope === "both" ? (
             <View style={[styles.settingRow, { borderBottomColor: theme.border }]}>
               <Ionicons name="help-circle-outline" size={20} color={theme.primary} style={styles.settingIcon} />

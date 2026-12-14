@@ -1,4 +1,10 @@
-import { buildReviewQuestionQueue, sortReviewItemsForQueue, type OrderableReviewItem, type ReviewQueueQuestion } from "./reviewOrdering";
+import {
+  buildReviewQuestionQueue,
+  shouldGroupReviewQuestions,
+  sortReviewItemsForQueue,
+  type OrderableReviewItem,
+  type ReviewQueueQuestion,
+} from "./reviewOrdering";
 
 /** Rebuild only pending sides; preserve the active occurrence and all graded work. */
 export function reorderPendingReviewSession<T extends OrderableReviewItem & { submitted?: boolean; meaningDone?: boolean; readingDone?: boolean }>(
@@ -11,8 +17,10 @@ export function reorderPendingReviewSession<T extends OrderableReviewItem & { su
   const remaining = buildReviewQuestionQueue(pendingItems, questions).filter(question => {
     const item = byId.get(question.itemId);
     if (!item || item.submitted) return false;
-    if (current && question.itemId === current.itemId && (questions?.groupQuestions || question.type === current.type)) return false;
-    return questions?.groupQuestions ? !item.meaningDone || !item.readingDone : question.type === "meaning" ? !item.meaningDone : !item.readingDone;
+    const grouped = shouldGroupReviewQuestions(item, questions);
+    if (current && question.itemId === current.itemId && (grouped || question.type === current.type)) return false;
+    if (grouped) return !item.meaningDone || !item.readingDone;
+    return question.type === "meaning" ? !item.meaningDone : !item.readingDone;
   });
   return current ? [current, ...remaining] : remaining;
 }

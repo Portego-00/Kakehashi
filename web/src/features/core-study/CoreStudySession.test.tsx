@@ -152,6 +152,7 @@ const fixtures = vi.hoisted(() => {
       showListeningTranslation: true,
       vocabularyAudioVoice: "female",
       ankiMode: "off",
+      requireTypingBeforeBurn: false,
       reviewMultipleChoiceEnabled: false,
       studyShortcuts: undefined as typeof DEFAULT_STUDY_SHORTCUTS | undefined,
       ankiGroupQuestions: false,
@@ -697,6 +698,8 @@ describe("core study prompt layout", () => {
       excludeKanaVocabularyFromLessons: false,
       vocabularyAudioVoice: "female",
       ankiMode: "off",
+      requireTypingBeforeBurn: false,
+      voiceAnswers: false,
       reviewMultipleChoiceEnabled: false,
       studyShortcuts: { ...DEFAULT_STUDY_SHORTCUTS },
       ankiGroupQuestions: false,
@@ -836,6 +839,48 @@ describe("core study prompt layout", () => {
     renderSession("reviews");
     expect(await screen.findByRole("button", { name: "Skip review" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Search this item" })).toHaveAttribute("href", "/search?q=%E5%B7%9D");
+  });
+
+  it.each([
+    { stage: 7, enabled: true },
+    { stage: 8, enabled: false },
+  ])("keeps grouped Anki at stage $stage with typing before burn set to $enabled", async ({ stage, enabled }) => {
+    fixtures.settings.study.requireTypingBeforeBurn = enabled;
+    fixtures.settings.study.ankiMode = "both";
+    fixtures.settings.study.ankiGroupQuestions = true;
+    fixtures.reviewAssignmentsResponse = [
+      { ...fixtures.reviewAssignment, data: { ...fixtures.reviewAssignment.data, srs_stage: stage } },
+    ];
+    renderSession("reviews");
+    await screen.findByRole("region", { name: "Anki answer" });
+    fireEvent.keyDown(document.body, { key: DEFAULT_STUDY_SHORTCUTS.progress });
+    expect(screen.getByTestId("anki-answer-content")).toHaveTextContent("River");
+    expect(screen.getByTestId("anki-answer-content")).toHaveTextContent("かわ");
+  });
+
+  it("requires both typed answers before burn even with grouped Anki, shortcuts and choices", async () => {
+    enableChoices();
+    fixtures.settings.study.requireTypingBeforeBurn = true;
+    fixtures.settings.study.ankiMode = "both";
+    fixtures.settings.study.ankiGroupQuestions = true;
+    fixtures.settings.study.voiceAnswers = true;
+    fixtures.reviewAssignmentsResponse = [
+      { ...fixtures.reviewAssignment, data: { ...fixtures.reviewAssignment.data, srs_stage: 8 } },
+    ];
+    renderSession("reviews");
+    await screen.findByRole("heading", { name: "meaning" });
+    expect(screen.queryByRole("region", { name: "Anki answer" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Answer choices" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /voice answer/i })).not.toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: DEFAULT_STUDY_SHORTCUTS.progress });
+    fireEvent.keyDown(document.body, { key: DEFAULT_STUDY_SHORTCUTS.markCorrect });
+    await submitAnswer("river", "meaning");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByRole("heading", { name: "reading" });
+    expect(wkRequest).not.toHaveBeenCalledWith("reviews", expect.anything());
+    await submitAnswer("かわ", "reading");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await waitFor(() => expect(vi.mocked(wkRequest).mock.calls.filter(([path]) => path === "reviews")).toHaveLength(1));
   });
 
   it.each([false, true])("groups Anki questions with custom keys %s", async (customKeys) => {

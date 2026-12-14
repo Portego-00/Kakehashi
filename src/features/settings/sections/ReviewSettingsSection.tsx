@@ -3,6 +3,7 @@ import { SettingsSectionSurface } from "../../../ui/settings/settings-section-su
 import { SettingsLabel } from "../../../ui/settings/settings-search";
 import { SettingsDisclosure } from "../components/settings-disclosure";
 import { ReviewAnswerModeSetting } from "../components/review-answer-mode-setting";
+import { TypingBeforeBurnSetting } from "../components/typing-before-burn-setting";
 import React from "react";
 import {
   REVIEW_PAUSED_UI_SCALE_MAX,
@@ -175,6 +176,7 @@ export function ReviewSettingsSection() {
         </Text>
         <AdvancedSettingsGroup grouped>
           <ReviewAnswerModeSetting />
+          {!ankiCardMode && <TypingBeforeBurnSetting />}
           <View style={[styles.settingItem, { borderBottomColor: theme.border }]}>
             <View style={styles.settingTextContainer}>
               <SettingsLabel style={[styles.settingText, { color: theme.textColor }]}>
