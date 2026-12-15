@@ -3783,7 +3783,7 @@ function assertNoNegativeAncestorMargins(node: any) {
   while (cursor) {
     const flat = StyleSheet.flatten(cursor.props?.style);
     if (flat) {
-      for (const prop of ["marginRight", "marginLeft", "marginHorizontal", "marginBottom"] as const) {
+      for (const prop of ["marginRight", "marginLeft", "marginHorizontal", "marginBottom", "right", "left"] as const) {
         const value = flat[prop];
         if (typeof value === "number") {
           expect(value).toBeGreaterThanOrEqual(0);
@@ -4194,12 +4194,12 @@ it("reserves Wrap Up clearance, frequency badge room, and non-overlapping SRS po
       try {
         emitKeyboard("keyboardDidShow", { height: 265, width: 466, screenX: 0, screenY: 413 });
         const promptSize = view.UNSAFE_getByType(ReviewPromptCharacters).props.size;
-        expect(promptSize).toBeGreaterThanOrEqual(48);
+        expect(promptSize).toBeGreaterThanOrEqual(64);
         expect(promptSize).toBeLessThanOrEqual(96);
 
         mockSettings.srsProgressionCardDisplayMode = "normal";
         view.rerender(<ReviewQuestionScreen {...baseProps} srsProgression={srs} />);
-        expect(view.getByTestId("srs-progression-card-micro")).toBeTruthy();
+        expect(view.getByTestId("srs-progression-card-topCompact")).toBeTruthy();
 
         mockSettings.srsProgressionCardDisplayMode = "compact";
         view.rerender(<ReviewQuestionScreen {...baseProps} srsProgression={srs} />);
@@ -4486,6 +4486,7 @@ it("keeps Duo Cover prompt size and vertical anchor invariant when activating Di
         };
 
         const baseline = readPromptGeometry();
+        expect(baseline.size).toBeGreaterThanOrEqual(68);
         for (const [kb, occH] of [
           [265, 174],
           [309, 174],
@@ -4509,6 +4510,131 @@ it("keeps Duo Cover prompt size and vertical anchor invariant when activating Di
           });
           expect(readPromptGeometry()).toEqual(baseline);
         }
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+});
+
+it("keeps 2-character vocabulary with frequency badge generously sized on Duo Cover Portrait and iPhone SE", async () => {
+  const tooruVocab = makeReviewTestItem({
+    id: 8160,
+    object: "vocabulary",
+    characters: "通る",
+    meaning: "To Pass Through",
+    reading: "とおる",
+    level: 8,
+  });
+
+  await withDuoReviewHarness(
+    {
+      width: 466,
+      height: 678,
+      insets: DUO_COVER_INSETS,
+      occlusion: {
+        boundsWidth: 466,
+        boundsHeight: 678,
+        verticalBarEdge: "trailing",
+        supported: true,
+        regions: [{ x: 382, y: 0, width: 84, height: 174 }],
+      },
+      settings: {
+        showVocabularyFrequency: true,
+        showReviewItemLevelAndSrsStage: true,
+        jitaiEnabled: true,
+        reviewSearchButtonEnabled: true,
+        srsProgressionCardDisplayMode: "normal",
+      },
+    },
+    ({ emitKeyboard }) => {
+      const view = render(
+        <ReviewQuestionScreen
+          item={tooruVocab}
+          questionType="meaning"
+          onAnswer={jest.fn()}
+          isWrapUpAvailable
+          onWrapUp={jest.fn()}
+          remainingSubjectsCount={443}
+          totalItems={448}
+          mixedPrevious={{ title: "生保", correct: true, source: "wanikani" }}
+        />,
+      );
+      try {
+        emitKeyboard("keyboardDidShow", { height: 268, width: 466, screenX: 0, screenY: 410 });
+        const promptSize = view.UNSAFE_getByType(ReviewPromptCharacters).props.size;
+        expect(promptSize).toBeGreaterThanOrEqual(64);
+        // Switching to 1-LA moves Wrap Up / [Aa] / [Search] into a single top row
+        // without shrinking or shifting the prompt.
+        act(() => {
+          setSystemOcclusionOverrideForTesting({
+            boundsWidth: 466,
+            boundsHeight: 678,
+            verticalBarEdge: "trailing",
+            supported: true,
+            regions: [{ x: 382, y: 0, width: 84, height: 252 }],
+          });
+        });
+        expect(view.UNSAFE_getByType(ReviewPromptCharacters).props.size).toBe(promptSize);
+        expect(StyleSheet.flatten(view.getByLabelText(/Wrap up after/).props.style)).toMatchObject({
+          top: 80,
+          right: 176,
+        });
+        expect(StyleSheet.flatten(view.getByLabelText("Open search").props.style)).toMatchObject({
+          top: 78,
+          right: 96,
+        });
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+
+  await withDuoReviewHarness(
+    {
+      width: 375,
+      height: 667,
+      insets: { top: 20, right: 0, bottom: 0, left: 0 },
+      settings: {
+        showVocabularyFrequency: true,
+        showReviewItemLevelAndSrsStage: true,
+        jitaiEnabled: true,
+        reviewSearchButtonEnabled: true,
+        srsProgressionCardDisplayMode: "normal",
+      },
+    },
+    ({ emitKeyboard }) => {
+      const view = render(
+        <ReviewQuestionScreen
+          item={tooruVocab}
+          questionType="meaning"
+          onAnswer={jest.fn()}
+          isWrapUpAvailable
+          onWrapUp={jest.fn()}
+          remainingSubjectsCount={20}
+          totalItems={25}
+          mixedPrevious={{
+            source: "wanikani",
+            title: "親しい",
+            correct: true,
+          }}
+        />,
+      );
+      try {
+        emitKeyboard("keyboardDidShow", { height: 216, width: 375, screenX: 0, screenY: 451 });
+        const promptSize = view.UNSAFE_getByType(ReviewPromptCharacters).props.size;
+        expect(promptSize).toBeGreaterThanOrEqual(50);
+        expect(StyleSheet.flatten(view.getByLabelText(/Wrap up after/).props.style)).toMatchObject({
+          top: 92,
+          right: 96,
+        });
+        expect(StyleSheet.flatten(view.getByLabelText("Open search").props.style)).toMatchObject({
+          top: 90,
+          right: 16,
+        });
+        expect(
+          StyleSheet.flatten(view.getByTestId("previous-answer-flying-box").props.style).top,
+        ).toBeLessThanOrEqual(96);
       } finally {
         view.unmount();
       }
@@ -4843,6 +4969,150 @@ it("keeps Anki pre-reveal context ScrollView unblocked, expands context hints wh
         });
         expect(detailsPanel).toBeTruthy();
         expect(StyleSheet.flatten(detailsPanel!.props.style).height).toBeGreaterThanOrEqual(320);
+      } finally {
+        view.unmount();
+      }
+    },
+  );
+});
+
+it("keeps Anki Skip inside review-prompt-host bounds with open context hints on Duo Cover & Unfolded Landscape and avoids double right-rail inset on metadata + actions", async () => {
+  const vocabItem = makeReviewTestItem({
+    id: 1099,
+    object: "vocabulary",
+    characters: "図書館",
+    meaning: "Library",
+    reading: "としょかん",
+    level: 13,
+  });
+
+  // 1. Duo Cover Portrait (466x678, right: 84) & Unfolded Landscape (951x669, right: 84)
+  // in Anki mode with open context sentence hint: review-prompt-host stays full-width
+  // (marginRight: 16), PromptScrollView takes marginRight: 84, and anki-pre-card-overlay-row
+  // never uses negative right so UIKit hitTest accepts taps on Skip.
+  for (const posture of [
+    { width: 466, height: 678, insets: DUO_COVER_INSETS },
+    { width: 951, height: 669, insets: { top: 0, right: 84, bottom: 21, left: 0 } },
+  ]) {
+    await withDuoReviewHarness(
+      {
+        width: posture.width,
+        height: posture.height,
+        insets: posture.insets,
+        settings: {
+          ankiCardMode: true,
+          ankiCardModeScope: "both",
+          ankiGroupQuestions: true,
+          allowSkippingReviews: true,
+          showReviewItemLevelAndSrsStage: true,
+          showJLPTLevel: true,
+        },
+      },
+      async () => {
+        const onSkip = jest.fn();
+        const view = render(
+          <ReviewQuestionScreen
+            item={vocabItem}
+            questionType="meaning"
+            onAnswer={jest.fn()}
+            onSkip={onSkip}
+            remainingSubjectsCount={10}
+            totalItems={20}
+            contextSentencesHint={[
+              {
+                ja: "毎日図書館で日本語を勉強しています。",
+                en: "I study Japanese at the library every day.",
+              },
+            ]}
+            contextHintDisplayMode="visible"
+            contextHintTranslationMode="visible"
+          />,
+        );
+        try {
+          const promptHostStyle = StyleSheet.flatten(
+            view.getByTestId("review-prompt-host").props.style,
+          );
+          const promptScrollStyle = StyleSheet.flatten(
+            view.getByTestId("review-prompt-scroll").props.style,
+          );
+          const overlayRow = view.getByTestId("anki-pre-card-overlay-row");
+          const overlayRowStyle = StyleSheet.flatten(overlayRow.props.style);
+          const skipChip = view.getByLabelText("Skip this card");
+
+          expect(promptHostStyle.marginRight).toBe(16);
+          expect(promptScrollStyle.marginRight).toBe(posture.insets.right);
+          expect(overlayRowStyle.right).toBeGreaterThanOrEqual(0);
+          assertNoNegativeAncestorMargins(skipChip);
+
+          fireEvent.press(skipChip);
+          await waitFor(() => expect(onSkip).toHaveBeenCalledWith(vocabItem, "meaning"));
+        } finally {
+          view.unmount();
+        }
+      },
+    );
+  }
+
+  // 2. Duo Cover Portrait (466x678, right: 84) with revealed Anki card + 1-LA right-rail
+  // occlusion pushing the pre-card metadata + Undo/Skip row into the right-rail clearance zone:
+  // right-rail inset (84pt) is applied ONCE on anki-pre-card-overlay-row, never duplicated
+  // on both metadata (paddingRight) and ankiCardActions (marginRight).
+  await withDuoReviewHarness(
+    {
+      width: 466,
+      height: 678,
+      insets: DUO_COVER_INSETS,
+      occlusion: {
+        supported: true,
+        boundsWidth: 466,
+        boundsHeight: 678,
+        verticalBarEdge: "trailing",
+        regions: [{ x: 382, y: 0, width: 84, height: 416 }],
+      },
+      settings: {
+        ankiCardMode: true,
+        ankiCardModeScope: "both",
+        ankiGroupQuestions: true,
+        allowSkippingReviews: true,
+        showReviewItemLevelAndSrsStage: true,
+        showJLPTLevel: true,
+        enableJitai: true,
+        enableReviewSearch: true,
+        appTextSizeScale: 1.3,
+        reviewAnswerRevealScale: 1.8,
+        reviewCorrectionButtonScale: 1.6,
+      },
+    },
+    async () => {
+      const view = render(
+        <ReviewQuestionScreen
+          item={vocabItem}
+          questionType="meaning"
+          onAnswer={jest.fn()}
+          onSkip={jest.fn()}
+          onUndoLastAnswer={jest.fn()}
+          isWrapUpAvailable
+          onWrapUp={jest.fn()}
+          remainingSubjectsCount={10}
+          totalItems={20}
+        />,
+      );
+      try {
+        fireEvent.press(view.getByLabelText("Reveal answer"));
+        await waitFor(() => expect(view.getByText("Library")).toBeTruthy());
+        const ankiCardStyle = StyleSheet.flatten(
+          view.getByTestId("anki-card-container").props.style,
+        );
+        expect(ankiCardStyle.marginRight).toBe(16);
+        const overlayRow = view.getByTestId("anki-pre-card-overlay-row");
+        const overlayRowStyle = StyleSheet.flatten(overlayRow.props.style);
+        expect(overlayRowStyle.right).toBe(DUO_COVER_INSETS.right);
+
+        const [metadataChild, actionsChild] = overlayRow.props.children;
+        const metadataStyle = StyleSheet.flatten(metadataChild.props.style);
+        const actionsStyle = StyleSheet.flatten(actionsChild.props.style);
+        expect(metadataStyle.paddingRight ?? 0).toBe(0);
+        expect(actionsStyle.marginRight).toBe(14);
       } finally {
         view.unmount();
       }

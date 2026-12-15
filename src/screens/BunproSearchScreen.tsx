@@ -10,6 +10,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { resolveFixedHeaderTopPadding, useOptionalSafeAreaInsets } from "../utils/safe-area";
@@ -177,6 +178,8 @@ export default function BunproSearchScreen() {
   const { theme } = useTheme();
   const router = useRouter();
   const insets = useOptionalSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const isCompactSearchWidth = windowWidth <= 380;
   const { userData } = useAuthStore();
   const usesNativeTabSearch = supportsNativeTabs();
   const isPortegoUser = isPortegoUsername(userData?.username);
@@ -339,9 +342,17 @@ export default function BunproSearchScreen() {
               style={styles.searchIcon}
             />
             <TextInput
-              style={[styles.searchInput, { color: theme.textColor }]}
+              style={[
+                styles.searchInput,
+                isCompactSearchWidth && { fontSize: 14 },
+                { color: theme.textColor },
+              ]}
               onChangeText={setSearchQuery}
-              placeholder="Search Bunpro grammar or vocabulary..."
+              placeholder={
+                isCompactSearchWidth
+                  ? "Search Bunpro grammar or vocab..."
+                  : "Search Bunpro grammar or vocabulary..."
+              }
               placeholderTextColor={theme.textSecondary}
               autoCorrect={false}
               returnKeyType="search"

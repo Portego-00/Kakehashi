@@ -3,6 +3,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Keyboard,
   KeyboardAvoidingView,
   Animated,
   Modal,
@@ -20,6 +21,9 @@ import {
   resolveBottomActionPadding,
   useOptionalSafeAreaInsets,
 } from "../utils/safe-area";
+import { useSystemOcclusion } from "../utils/system-occlusion";
+import { getIosDuoPosture } from "../utils/foldable-posture";
+import { resolveIosKeyboardFrame } from "../utils/keyboard-frame";
 import { useSubjectColors } from "../utils/subjectColors";
 import { useTheme } from "../utils/theme";
 import { mergeMeaningSynonymEdits } from "../utils/meaningSynonyms";
@@ -41,7 +45,14 @@ export const SynonymsModal: React.FC<SynonymsModalProps> = ({
 }) => {
   const { theme } = useTheme();
   const insets = useOptionalSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const systemOcclusion = useSystemOcclusion(insets, windowWidth, windowHeight);
+  const duoPosture = getIosDuoPosture(insets, windowWidth, windowHeight, systemOcclusion);
+  const isDuoTopRightRailPosture = duoPosture.isTopRightRailPosture;
+  const duoTopRightRailTopClearance = isDuoTopRightRailPosture
+    ? Math.max(156, Math.ceil(systemOcclusion.topRightRailOcclusionBottom) + 8)
+    : 156;
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
   const subjectColors = useSubjectColors();
   const [synonyms, setSynonyms] = useState<string[]>(currentSynonyms);
   const [newSynonym, setNewSynonym] = useState("");
@@ -149,6 +160,49 @@ export const SynonymsModal: React.FC<SynonymsModalProps> = ({
     }
   }, [synonyms, onSave, animateClose]);
 
+  useEffect(() => {
+    if (!visible) {
+      setKeyboardHeight(0);
+      return;
+    }
+    const updateKeyboardHeight = (event: {
+      endCoordinates?: { height?: number; width?: number; screenX?: number; screenY?: number };
+    }) => {
+      if (Platform.OS === "ios") {
+        const resolved = resolveIosKeyboardFrame(event.endCoordinates, windowWidth, windowHeight);
+        if (resolved.kind === "visible") setKeyboardHeight(resolved.height);
+        else if (resolved.kind === "hidden" || resolved.kind === "suspicious") setKeyboardHeight(0);
+        return;
+      }
+      setKeyboardHeight(Math.max(0, Math.round(event.endCoordinates?.height ?? 0)));
+    };
+    const willShow = Platform.OS === "ios" ? Keyboard.addListener("keyboardWillShow", updateKeyboardHeight) : null;
+    const didShow = Keyboard.addListener("keyboardDidShow", updateKeyboardHeight);
+    const didChange = Keyboard.addListener("keyboardDidChangeFrame", updateKeyboardHeight);
+    const willHide = Platform.OS === "ios" ? Keyboard.addListener("keyboardWillHide", () => setKeyboardHeight(0)) : null;
+    const didHide = Keyboard.addListener("keyboardDidHide", () => setKeyboardHeight(0));
+    return () => {
+      willShow?.remove();
+      didShow.remove();
+      didChange.remove();
+      willHide?.remove();
+      didHide.remove();
+    };
+  }, [visible, windowWidth, windowHeight]);
+
+  const panelMaxHeight = Math.max(
+    240,
+    Math.min(
+      Math.round(windowHeight * 0.85),
+      isDuoTopRightRailPosture
+        ? windowHeight - keyboardHeight - duoTopRightRailTopClearance
+        : windowHeight - Math.max(insets.top, 24) - 48,
+    ),
+  );
+  const shouldProtectReclaimedRightRail =
+    isDuoTopRightRailPosture &&
+    (keyboardHeight > 0 || windowHeight - panelMaxHeight < duoTopRightRailTopClearance);
+
   const hasChanges =
     JSON.stringify([...synonyms].sort()) !==
     JSON.stringify([...originalSynonymsRef.current].sort());
@@ -176,6 +230,7 @@ export const SynonymsModal: React.FC<SynonymsModalProps> = ({
           style={[
             styles.panel,
             {
+              maxHeight: panelMaxHeight,
               transform: [
                 {
                   translateY: panelAnimation.interpolate({
@@ -196,9 +251,16 @@ export const SynonymsModal: React.FC<SynonymsModalProps> = ({
             style={[
               styles.content,
               {
-                paddingLeft: 24 + insets.left,
-                paddingRight: 24 + insets.right,
-                paddingBottom: resolveBottomActionPadding(insets.bottom, 40),
+                paddingLeft: 24 + (isDuoTopRightRailPosture ? 0 : insets.left),
+                paddingRight:
+                  24 +
+                  (isDuoTopRightRailPosture && !shouldProtectReclaimedRightRail
+                    ? 0
+                    : insets.right),
+                paddingBottom: resolveBottomActionPadding(
+                  insets.bottom,
+                  isDuoTopRightRailPosture ? 20 : 40,
+                ),
                 backgroundColor: theme.isDark
                   ? "rgba(30,30,30,0.8)"
                   : "rgba(255,255,255,0.8)",

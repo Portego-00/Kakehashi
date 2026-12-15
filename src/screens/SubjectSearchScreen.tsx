@@ -31,6 +31,7 @@ import Reanimated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { isIosIpadOrMacFormFactor } from "../utils/foldable-posture";
 import { resolveFixedHeaderTopPadding } from "../utils/safe-area";
 import { SvgXml } from "react-native-svg";
 import { type RadicalMatchInfo, findRadicalMatches, limitSearchResults } from "../../shared/radicalSearch";
@@ -249,7 +250,11 @@ export default function SubjectSearchScreen({
   const usesNativeTabSearch = supportsNativeTabs() && !forceInlineSearchBar;
   const { width, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const isWideLayout = width - insets.left - insets.right > 768;
+  const isIpadOrMac = isIosIpadOrMacFormFactor();
+  const safeContentWidth = width - insets.left - insets.right;
+  const isRegularIpadNativeSearch =
+    usesNativeTabSearch && isIpadOrMac && safeContentWidth >= 678;
+  const isWideLayout = isRegularIpadNativeSearch || safeContentWidth > 768;
   const containerStyle = [
     styles.container,
     {
@@ -1158,7 +1163,10 @@ export default function SubjectSearchScreen({
 
   const resolvedTopPadding =
     topPadding === 60
-      ? resolveFixedHeaderTopPadding(insets.top, 60, 16)
+      ? Math.max(
+          resolveFixedHeaderTopPadding(insets.top, 60, 16),
+          isRegularIpadNativeSearch ? topPadding : 0,
+        )
       : Math.max(topPadding, insets.top);
   return (
     <View
@@ -1185,7 +1193,11 @@ export default function SubjectSearchScreen({
               />
               <TextInput
                 ref={textInputRef}
-                style={[styles.searchInput, { color: theme.textColor }]}
+                style={[
+                  styles.searchInput,
+                  width <= 420 && { fontSize: 14 },
+                  { color: theme.textColor },
+                ]}
                 /* Uncontrolled to avoid RN controlled TextInput lag/cursor issues */
                 onChangeText={setSearchQuery}
                 onFocus={handleFocus}

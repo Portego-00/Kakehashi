@@ -1,8 +1,10 @@
-import { Platform } from "react-native";
+import { Dimensions, Platform } from "react-native";
 import {
   getIosDuoPosture,
   isCrossDisplayFrameWidth,
   isIosIpadOrMacFormFactor,
+  isIosMultiWindowOrTablet,
+  isIosNonFullScreenWindow,
   isRotatedSameDisplayFrameWidth,
 } from "../foldable-posture";
 
@@ -121,5 +123,116 @@ describe("foldable-posture", () => {
     expect(isRotatedSameDisplayFrameWidth(678, 678)).toBe(true);
     expect(isRotatedSameDisplayFrameWidth(677, 678)).toBe(true);
     expect(isRotatedSameDisplayFrameWidth(951, 678)).toBe(false);
+  });
+
+  it("never classifies iPadOS 26/27 floating top tab bar or landscape viewports as Duo Unfolded Portrait inline header", () => {
+    const originalIsPad = (Platform as { isPad?: boolean }).isPad;
+    const originalConstants = Platform.constants;
+    try {
+      Object.defineProperty(Platform, "isPad", { configurable: true, value: true });
+      Object.defineProperty(Platform, "constants", {
+        configurable: true,
+        value: { interfaceIdiom: "pad" },
+      });
+
+      const ipadMiniPortrait = getIosDuoPosture(
+        { top: 82, right: 0, bottom: 20, left: 0 },
+        744,
+        1133,
+        undefined,
+        "ios",
+      );
+      expect(ipadMiniPortrait.isUnfoldedPortraitInlineHeader).toBe(false);
+      expect(ipadMiniPortrait.kind).toBe("none");
+
+      const ipadProLandscape = getIosDuoPosture(
+        { top: 84, right: 0, bottom: 20, left: 0 },
+        1194,
+        834,
+        undefined,
+        "ios",
+      );
+      expect(ipadProLandscape.isUnfoldedPortraitInlineHeader).toBe(false);
+      expect(ipadProLandscape.kind).toBe("none");
+
+      // Even on a phone idiom, landscape must never match isUnfoldedPortraitInlineHeader
+      Object.defineProperty(Platform, "isPad", { configurable: true, value: false });
+      Object.defineProperty(Platform, "constants", {
+        configurable: true,
+        value: { interfaceIdiom: "phone" },
+      });
+      const phoneLandscape = getIosDuoPosture(
+        { top: 82, right: 0, bottom: 21, left: 0 },
+        951,
+        669,
+        undefined,
+        "ios",
+      );
+      expect(phoneLandscape.isUnfoldedPortraitInlineHeader).toBe(false);
+    } finally {
+      Object.defineProperty(Platform, "isPad", { configurable: true, value: originalIsPad });
+      Object.defineProperty(Platform, "constants", {
+        configurable: true,
+        value: originalConstants,
+      });
+    }
+  });
+
+  it("detects unfolded iPhone Duo Split View non-full-screen windows (phone idiom) without misclassifying full-screen Duo postures", () => {
+    const originalWindow = Dimensions.get("window");
+    const originalScreen = Dimensions.get("screen");
+    const originalIsPad = Object.getOwnPropertyDescriptor(Platform, "isPad");
+    const originalConstants = Object.getOwnPropertyDescriptor(Platform, "constants");
+    try {
+      Object.defineProperty(Platform, "isPad", { configurable: true, value: false });
+      Object.defineProperty(Platform, "constants", {
+        configurable: true,
+        value: { interfaceIdiom: "phone" },
+      });
+
+      // Full-screen Duo Unfolded Landscape -> NOT multi-window
+      Dimensions.set({
+        window: { ...originalWindow, width: 951, height: 669 },
+        screen: { ...originalScreen, width: 951, height: 669 },
+      });
+      expect(isIosNonFullScreenWindow("ios")).toBe(false);
+      expect(isIosMultiWindowOrTablet("ios")).toBe(false);
+
+      // Full-screen Duo mid-rotation (swapped width/height) -> NOT multi-window
+      Dimensions.set({
+        window: { ...originalWindow, width: 669, height: 951 },
+        screen: { ...originalScreen, width: 951, height: 669 },
+      });
+      expect(isIosNonFullScreenWindow("ios")).toBe(false);
+      expect(isIosMultiWindowOrTablet("ios")).toBe(false);
+
+      // Unfolded iPhone Duo Split View right/left pane (470x669 on 951x669 screen, phone idiom)
+      Dimensions.set({
+        window: { ...originalWindow, width: 470, height: 669 },
+        screen: { ...originalScreen, width: 951, height: 669 },
+      });
+      expect(isIosIpadOrMacFormFactor("ios")).toBe(false);
+      expect(isIosNonFullScreenWindow("ios")).toBe(true);
+      expect(isIosMultiWindowOrTablet("ios")).toBe(true);
+      expect(isIosNonFullScreenWindow("android")).toBe(false);
+
+      // Unfolded iPhone Duo Portrait Split View pane (330x951 on 669x951 screen)
+      Dimensions.set({
+        window: { ...originalWindow, width: 330, height: 951 },
+        screen: { ...originalScreen, width: 669, height: 951 },
+      });
+      expect(isIosNonFullScreenWindow("ios")).toBe(true);
+      expect(isIosMultiWindowOrTablet("ios")).toBe(true);
+    } finally {
+      Dimensions.set({ window: originalWindow, screen: originalScreen });
+      if (originalIsPad) {
+        Object.defineProperty(Platform, "isPad", originalIsPad);
+      } else {
+        delete (Platform as { isPad?: boolean }).isPad;
+      }
+      if (originalConstants) {
+        Object.defineProperty(Platform, "constants", originalConstants);
+      }
+    }
   });
 });

@@ -16,6 +16,8 @@ import {
   View,
 } from "react-native";
 import { useOptionalSafeAreaInsets } from "../utils/safe-area";
+import { useSystemOcclusion } from "../utils/system-occlusion";
+import { getIosDuoPosture } from "../utils/foldable-posture";
 import { useTheme } from "../utils/theme";
 import type { VocabularyTypedSubject } from "../utils/vocabularyTypeFilter";
 import { VocabularyTypeFilter } from "./vocabulary-type-filter";
@@ -57,14 +59,25 @@ export const CommonFilterModal: React.FC<CommonFilterModalProps> = ({
 }) => {
   const { theme } = useTheme();
   const insets = useOptionalSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const systemOcclusion = useSystemOcclusion(insets, windowWidth, windowHeight);
+  const duoPosture = getIosDuoPosture(insets, windowWidth, windowHeight, systemOcclusion);
+  const isDuoTopRightRailPosture = duoPosture.isTopRightRailPosture;
+  const duoTopRightRailTopClearance = isDuoTopRightRailPosture
+    ? Math.max(156, Math.ceil(systemOcclusion.topRightRailOcclusionBottom) + 8)
+    : 156;
   const panelMaxHeight = Math.max(
     240,
     Math.min(
       Math.round(windowHeight * 0.85),
-      windowHeight - Math.max(insets.top, 24) - 48,
+      isDuoTopRightRailPosture
+        ? windowHeight - duoTopRightRailTopClearance
+        : windowHeight - Math.max(insets.top, 24) - 48,
     ),
   );
+  const shouldProtectReclaimedRightRail =
+    isDuoTopRightRailPosture &&
+    windowHeight - panelMaxHeight < duoTopRightRailTopClearance;
   const [pendingValues, setPendingValues] =
     useState<Record<string, any>>(currentValues);
 
@@ -176,8 +189,12 @@ export const CommonFilterModal: React.FC<CommonFilterModalProps> = ({
           style={[
             styles.content,
             {
-              paddingLeft: 24 + insets.left,
-              paddingRight: 24 + insets.right,
+              paddingLeft: 24 + (isDuoTopRightRailPosture ? 0 : insets.left),
+              paddingRight:
+                24 +
+                (isDuoTopRightRailPosture && !shouldProtectReclaimedRightRail
+                  ? 0
+                  : insets.right),
               paddingBottom: Math.max(40, insets.bottom + 12),
               backgroundColor: theme.isDark
                 ? "rgba(30,30,30,0.8)"

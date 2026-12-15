@@ -1,4 +1,4 @@
-import { Platform } from "react-native";
+import { Dimensions, Platform } from "react-native";
 import type { EdgeInsets } from "react-native-safe-area-context";
 import { isIOSOnMac } from "./platformSupport";
 
@@ -25,6 +25,7 @@ export const IPHONE_DUO_METRICS = {
   coverLandscapeIdleOcclusionBottom: 173,
   unfoldedPortraitIdleHeaderOcclusionWidth: 144,
   dockedKeyboardHeight: {
+    homeButtonPortrait: 260,
     coverPortrait: 309,
     unfoldedLandscape: 271,
     unfoldedPortrait: 355,
@@ -79,6 +80,7 @@ export function getIosDuoPosture(
   platformOS: string = Platform.OS,
 ): IosDuoPosture {
   const isIos = platformOS === "ios";
+  const isIpadOrMac = isIosIpadOrMacFormFactor(platformOS);
   const isLandscape = windowWidth > windowHeight;
   const isPortrait = windowHeight > windowWidth;
   const isCoverLandscapeBounds =
@@ -100,6 +102,8 @@ export function getIosDuoPosture(
   const isCoverPortraitSideRail = isPortrait && isSingleSidedSideRail;
   const isUnfoldedPortraitInlineHeader =
     isIos &&
+    !isIpadOrMac &&
+    isPortrait &&
     insets.top >= IPHONE_DUO_METRICS.unfoldedPortraitMinTopInset &&
     insets.left === 0 &&
     insets.right === 0 &&
@@ -164,6 +168,65 @@ export function isIosIpadOrMacFormFactor(platformOS: string = Platform.OS): bool
     interfaceIdiom === "pad" ||
     interfaceIdiom === "mac" ||
     (platformOS === Platform.OS && isIOSOnMac())
+  );
+}
+
+/**
+ * Returns true when running inside a non-full-screen iOS multi-window container
+ * (iPhone Duo Split View / Slide Over / Stage Manager where `Platform.isPad` is
+ * false, as well as iPad Split View / Slide Over / Stage Manager) where
+ * `Dimensions.get("window")` is strictly smaller than `Dimensions.get("screen")`.
+ *
+ * Compares both same and 90-degree-swapped orientations so a full-screen phone
+ * or Duo display rotation never misclassifies as multi-window.
+ */
+export function isIosNonFullScreenWindow(
+  platformOS: string = Platform.OS,
+): boolean {
+  if (platformOS !== "ios") {
+    return false;
+  }
+  const win = Dimensions.get("window");
+  const scr = Dimensions.get("screen");
+  if (
+    !win ||
+    !scr ||
+    !Number.isFinite(win.width) ||
+    !Number.isFinite(win.height) ||
+    !Number.isFinite(scr.width) ||
+    !Number.isFinite(scr.height) ||
+    win.width <= 0 ||
+    win.height <= 0 ||
+    scr.width <= 0 ||
+    scr.height <= 0
+  ) {
+    return false;
+  }
+  const matchesSameOrientation =
+    Math.abs(win.width - scr.width) <= 2 &&
+    Math.abs(win.height - scr.height) <= 2;
+  const matchesSwappedOrientation =
+    Math.abs(win.width - scr.height) <= 2 &&
+    Math.abs(win.height - scr.width) <= 2;
+  if (matchesSameOrientation || matchesSwappedOrientation) {
+    return false;
+  }
+  const winMin = Math.min(win.width, win.height);
+  const winMax = Math.max(win.width, win.height);
+  const scrMin = Math.min(scr.width, scr.height);
+  const scrMax = Math.max(scr.width, scr.height);
+  return winMin < scrMin - 2 || winMax < scrMax - 2;
+}
+
+/**
+ * Returns true on iPad/Mac OR inside any non-full-screen iOS multi-window
+ * container (including unfolded iPhone Duo Split View / Stage Manager).
+ */
+export function isIosMultiWindowOrTablet(
+  platformOS: string = Platform.OS,
+): boolean {
+  return (
+    isIosIpadOrMacFormFactor(platformOS) || isIosNonFullScreenWindow(platformOS)
   );
 }
 

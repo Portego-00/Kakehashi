@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, BackHandler, Keyboard, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Alert, BackHandler, Keyboard, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import ReviewScreen from "./reviews";
@@ -17,6 +17,18 @@ import { BunproReviewSettingsSheet } from "../../src/components/bunpro/bunpro-re
 import { BunproProgressionCard } from "../../src/components/bunpro/bunpro-progression-card";
 import { createBunproReviewSavePolicy } from "../../src/utils/bunproReviewSavePolicy";
 import { resolveReviewOverlayTopAnchor } from "../../src/utils/safe-area";
+import {
+  getIosDuoPosture,
+  isIosIpadOrMacFormFactor,
+} from "../../src/utils/foldable-posture";
+import { getDefaultDockedKeyboardHeight } from "../../src/utils/keyboard-frame";
+import { useSystemOcclusion } from "../../src/utils/system-occlusion";
+import {
+  resolveMixedReviewSettingsButtonPosition,
+  resolveReviewFloatingToolsLayout,
+} from "../../src/utils/review-layout";
+import { useFeatureFlag } from "../../src/hooks/useFeatureFlags";
+import { normalizeAppTextSizeScale } from "../../src/utils/appTextSize";
 
 const MixedWaniKaniScreen = React.memo(ReviewScreen, (before, after) =>
   before?.mixed?.active === false && after?.mixed?.active === false &&
@@ -50,6 +62,12 @@ export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab"
   const jitaiEnabled = useSettingsStore(state => state.jitaiEnabled);
   const wrapUpSize = useSettingsStore((state) => state.reviewWrapUpTargetSubjects);
   const hideWrapUpButton = useSettingsStore((state) => state.hideReviewWrapUpButton) === true;
+  const ankiCardMode = useSettingsStore((state) => state.ankiCardMode) === true;
+  const appTextSizeScale = useSettingsStore((state) => state.appTextSizeScale);
+  const normalizedAppTextScale = normalizeAppTextSizeScale(appTextSizeScale);
+  const adaptiveDuoReviewLayout = useFeatureFlag("adaptive_duo_review_layout");
+  const systemOcclusion = useSystemOcclusion(insets, windowWidth, windowHeight);
+  const duoPosture = getIosDuoPosture(insets, windowWidth, windowHeight, systemOcclusion);
   const startedAt = useRef(Date.now());
   const [duration, setDuration] = useState(0);
   const [state, setState] = useState(() => createMixedReviewState(mode));
@@ -186,11 +204,68 @@ export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab"
         {lane === "wanikani" ? <MixedWaniKaniScreen mixed={laneBridge} /> : <MixedBunproScreen initialMode={lane} mixed={laneBridge} savePolicy={bunproSavePolicy} />}
       </View>;
     })}
-    {!state.complete && state.active === "wanikani" && state.started ? <>
-      {/* Anchor settings button below ReviewQuestionScreen's header across Duo Cover, Unfolded Portrait inline header, and standard phones, offset left of Search/Jitai (48pt each) + right cutout inset. */}
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mixed review settings" disabled={isSaving} onPress={() => { Keyboard.dismiss(); setSettingsOpen(true); }} style={{ position: "absolute", top: (() => { const { floatingTop } = resolveReviewOverlayTopAnchor(insets, windowWidth, windowHeight); return floatingTop + (wrapUp || (!hideWrapUpButton && progress.total - progress.completed > wrapUpSize) ? 44 : 0); })(), right: 16 + insets.right + (reviewSearchEnabled ? 48 : 0) + (jitaiEnabled ? 48 : 0), minHeight: 44, minWidth: 36, padding: 8, zIndex: 40 }}><Text style={{ color: theme.textColor }}>⚙</Text></TouchableOpacity>
-      {bunproProgression ? <View pointerEvents="none" style={{ position: "absolute", bottom: insets.bottom + 96, left: 24 + insets.left, right: 24 + insets.right }}><BunproProgressionCard progression={bunproProgression} /></View> : null}
-    </> : null}
+    {!state.complete && state.active === "wanikani" && state.started ? (() => {
+      const topAnchor = resolveReviewOverlayTopAnchor(
+        insets,
+        windowWidth,
+        windowHeight,
+        systemOcclusion.topRightHeaderOcclusionWidth,
+        normalizedAppTextScale,
+      );
+      const hasWrapUpPill =
+        Boolean(wrapUp) ||
+        (!hideWrapUpButton && progress.total - progress.completed > wrapUpSize);
+      const useDockedBudget =
+        (Platform.OS === "ios" || Platform.OS === "android") &&
+        !isIosIpadOrMacFormFactor() &&
+        !ankiCardMode;
+      const defaultDockedKeyboardHeight = useDockedBudget
+        ? getDefaultDockedKeyboardHeight(
+            windowWidth,
+            windowHeight,
+            Platform.OS,
+            insets.bottom,
+          )
+        : 0;
+      const dockedKeyboardInset =
+        useDockedBudget && defaultDockedKeyboardHeight > 0
+          ? Platform.OS === "ios"
+            ? Math.max(0, defaultDockedKeyboardHeight - insets.bottom + 10)
+            : defaultDockedKeyboardHeight
+          : 0;
+      const floatingTools = resolveReviewFloatingToolsLayout({
+        insets,
+        windowHeight,
+        duoPosture,
+        systemOcclusion,
+        adaptiveDuoReviewLayout,
+        reviewHeaderBottom: topAnchor.headerBottom,
+        normalizedAppTextScale,
+        dockedKeyboardInset,
+        pausedScaleExtraHeight: 0,
+        effectiveAnkiCardMode: ankiCardMode,
+        isContextHintVisible: false,
+        isPausedWithDetailsSheet: false,
+        sessionHasFloatingWrapUpPill: hasWrapUpPill,
+        sessionHasFloatingToolButtonsRow: Boolean(reviewSearchEnabled || jitaiEnabled),
+        sessionShowReviewSearchButton: Boolean(reviewSearchEnabled),
+        sessionCanToggleJitaiFont: Boolean(jitaiEnabled),
+        useCompactFloatingOffsets: windowHeight <= 720 || topAnchor.isDuoCoverPortraitSideRail,
+        questionContainerBaseBottomPadding: Platform.OS === "ios" ? 0 : 16,
+      });
+      const settingsPosition = resolveMixedReviewSettingsButtonPosition({
+        floatingTools,
+        insets,
+        reviewHeaderBottom: topAnchor.headerBottom,
+        reviewSearchEnabled: Boolean(reviewSearchEnabled),
+        jitaiEnabled: Boolean(jitaiEnabled),
+      });
+      return <>
+        {/* Align settings button with ReviewQuestionScreen's floating tools across Duo Cover 0-LA/1-LA, compact SE, Unfolded Portrait, and standard phones. */}
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mixed review settings" disabled={isSaving} onPress={() => { Keyboard.dismiss(); setSettingsOpen(true); }} style={{ position: "absolute", top: settingsPosition.top, right: settingsPosition.right, minHeight: 44, minWidth: 36, padding: 8, zIndex: 40 }}><Text style={{ color: theme.textColor }}>⚙</Text></TouchableOpacity>
+        {bunproProgression ? <View pointerEvents="none" style={{ position: "absolute", bottom: insets.bottom + 96, left: 24 + insets.left, right: 24 + insets.right }}><BunproProgressionCard progression={bunproProgression} /></View> : null}
+      </>;
+    })() : null}
     <BunproReviewSettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} />
     {!state.complete && previous ? <ReviewPreviousAnswerCard answer={previous} /> : null}
   </View>;

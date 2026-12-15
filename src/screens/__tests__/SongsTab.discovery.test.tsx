@@ -1,7 +1,8 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React from "react";
-import { Image } from "react-native";
+import { Dimensions, Image, Platform, StyleSheet } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
 import SongsTab from "../../../app/(app)/(tabs)/songs";
 import type { SpotifyTrack } from "../../services/spotifyService";
@@ -50,7 +51,8 @@ jest.mock("../../services/errorService", () => ({
   errorService: { logError: jest.fn(async () => {}) },
 }));
 jest.mock("../../hooks/useActivityTracking", () => ({ useActivityTracking: jest.fn() }));
-jest.mock("../../utils/nativeTabs", () => ({ supportsNativeTabs: () => false }));
+let mockSupportsNativeTabs = false;
+jest.mock("../../utils/nativeTabs", () => ({ supportsNativeTabs: () => mockSupportsNativeTabs }));
 jest.mock("../../components/CoachMarks", () => ({ CoachMarks: () => null }));
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
@@ -91,6 +93,7 @@ describe("Music discovery connection messages", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockHistory = [];
+    mockSupportsNativeTabs = false;
     mockLegacyGetInfo.mockResolvedValue({ exists: false });
     mockLegacyDownload.mockResolvedValue({ status: 200 });
     consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
@@ -270,5 +273,77 @@ describe("Music discovery connection messages", () => {
     expect(errorService.logError).toHaveBeenCalledWith(expect.objectContaining({ message: "Spotify auth error: 401" }), {
       extra: { context: "music", provider: "spotify", operation: "discovery", section: "anime", statusCode: 401, errorName: "Error" },
     });
+  });
+
+  it("avoids +20pt header top-padding overshoot on Duo Unfolded Landscape and iPadOS 26/27 NativeTabs", async () => {
+    const originalWindow = Dimensions.get("window");
+    const originalScreen = Dimensions.get("screen");
+    const originalOS = Object.getOwnPropertyDescriptor(Platform, "OS");
+    const originalIsPad = Object.getOwnPropertyDescriptor(Platform, "isPad");
+    const originalConstants = Object.getOwnPropertyDescriptor(Platform, "constants");
+    try {
+      Object.defineProperty(Platform, "OS", { configurable: true, value: "ios" });
+      mockSupportsNativeTabs = true;
+
+      const findHeaderPaddingTop = (view: ReturnType<typeof render>) => {
+        let cursor = view.getByText("Music").parent;
+        while (cursor) {
+          const style = StyleSheet.flatten(cursor.props?.style);
+          if (typeof style?.paddingTop === "number") {
+            return style.paddingTop;
+          }
+          cursor = cursor.parent;
+        }
+        return undefined;
+      };
+
+      // 1. Duo Unfolded Landscape (951x669, right:84, top:0, phone idiom): must stay 16pt (not 36pt)
+      Object.defineProperty(Platform, "isPad", { configurable: true, value: false });
+      Object.defineProperty(Platform, "constants", {
+        configurable: true,
+        value: { interfaceIdiom: "phone" },
+      });
+      act(() => Dimensions.set({ window: { ...originalWindow, width: 951, height: 669 } }));
+      const duoView = render(
+        <SafeAreaInsetsContext.Provider value={{ top: 0, right: 84, bottom: 20, left: 0 }}>
+          <SongsTab />
+        </SafeAreaInsetsContext.Provider>,
+      );
+      expect(findHeaderPaddingTop(duoView)).toBe(16);
+      duoView.unmount();
+
+      // 2. iPad mini Portrait (756x1158, status-bar-only top:32): clears top NativeTabs at 80pt
+      Object.defineProperty(Platform, "isPad", { configurable: true, value: true });
+      Object.defineProperty(Platform, "constants", {
+        configurable: true,
+        value: { interfaceIdiom: "pad" },
+      });
+      act(() => Dimensions.set({ window: { ...originalWindow, width: 756, height: 1158 } }));
+      const ipadStatusOnly = render(
+        <SafeAreaInsetsContext.Provider value={{ top: 32, right: 0, bottom: 20, left: 0 }}>
+          <SongsTab />
+        </SafeAreaInsetsContext.Provider>,
+      );
+      expect(findHeaderPaddingTop(ipadStatusOnly)).toBe(80);
+      ipadStatusOnly.unmount();
+
+      // 3. iPadOS 26/27 when insets.top already includes top NativeTabs (top:88): stays 88pt (never 108pt)
+      const ipadNativeTop = render(
+        <SafeAreaInsetsContext.Provider value={{ top: 88, right: 0, bottom: 20, left: 0 }}>
+          <SongsTab />
+        </SafeAreaInsetsContext.Provider>,
+      );
+      expect(findHeaderPaddingTop(ipadNativeTop)).toBe(88);
+      ipadNativeTop.unmount();
+    } finally {
+      act(() => Dimensions.set({ window: originalWindow, screen: originalScreen }));
+      if (originalOS) Object.defineProperty(Platform, "OS", originalOS);
+      if (originalIsPad) {
+        Object.defineProperty(Platform, "isPad", originalIsPad);
+      } else {
+        delete (Platform as { isPad?: boolean }).isPad;
+      }
+      if (originalConstants) Object.defineProperty(Platform, "constants", originalConstants);
+    }
   });
 });

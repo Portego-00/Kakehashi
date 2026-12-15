@@ -12,7 +12,6 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { resolveFixedHeaderTopPadding, useOptionalSafeAreaInsets } from "@/src/utils/safe-area";
@@ -24,7 +23,6 @@ type SearchMode = "japanese" | "english";
 
 export default function SpeechSearchScreen() {
   const { theme } = useTheme();
-  const { width: screenWidth } = useWindowDimensions();
   const insets = useOptionalSafeAreaInsets();
   const subjectColors = useSubjectColors();
   const router = useRouter();

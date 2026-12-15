@@ -1,0 +1,660 @@
+diff --git a/node_modules/react-native-keyboard-controller/ios/observers/movement/KeyboardTrackingView.swift b/node_modules/react-native-keyboard-controller/ios/observers/movement/KeyboardTrackingView.swift
+index 00a8528..fd6693a 100644
+--- a/node_modules/react-native-keyboard-controller/ios/observers/movement/KeyboardTrackingView.swift
++++ b/node_modules/react-native-keyboard-controller/ios/observers/movement/KeyboardTrackingView.swift
+@@ -59,6 +59,18 @@ public final class KeyboardTrackingView: UIView {
+       name: UIResponder.keyboardDidShowNotification,
+       object: nil
+     )
++    NotificationCenter.default.addObserver(
++      self,
++      selector: #selector(keyboardWillChangeFrame),
++      name: UIResponder.keyboardWillChangeFrameNotification,
++      object: nil
++    )
++    NotificationCenter.default.addObserver(
++      self,
++      selector: #selector(keyboardDidChangeFrame),
++      name: UIResponder.keyboardDidChangeFrameNotification,
++      object: nil
++    )
+   }
+ 
+   override public func willMove(toWindow newWindow: UIWindow?) {
+@@ -115,12 +127,127 @@ public final class KeyboardTrackingView: UIView {
+     updateHeightFromNotification(notification)
+   }
+ 
++  @objc private func keyboardWillChangeFrame(_ notification: Notification) {
++    updateHeightFromFrameChange(notification)
++  }
++
++  @objc private func keyboardDidChangeFrame(_ notification: Notification) {
++    updateHeightFromFrameChange(notification)
++  }
++
+   private func updateHeightFromNotification(_ notification: Notification) {
++    updateHeightFromFrameChange(notification, allowCrossDisplayFullScreenPhone: true)
++  }
++
++  private func resolveActiveWindow() -> UIWindow? {
++    // Only use `self.window` (never `self.view?.window`, which resolves to Apple's
++    // full-screen `UITextEffectsWindow` on iOS < 26 when keyboardLayoutGuide
++    // tracking is disabled) so Split View / Stage Manager bounds match the app window.
++    if let attachedWindow = self.window, !attachedWindow.isHidden, attachedWindow.windowLevel == .normal {
++      return attachedWindow
++    }
++    let windowScenes = UIApplication.shared.connectedScenes
++      .compactMap { $0 as? UIWindowScene }
++    let activeNormalWindows = windowScenes
++      .filter { $0.activationState == .foregroundActive }
++      .flatMap { $0.windows }
++      .filter { !$0.isHidden && $0.windowLevel == .normal }
++    if let activeKeyWindow = activeNormalWindows.first(where: { $0.isKeyWindow }) {
++      return activeKeyWindow
++    }
++    let inactiveNormalWindows = windowScenes
++      .filter { $0.activationState == .foregroundInactive }
++      .flatMap { $0.windows }
++      .filter { !$0.isHidden && $0.windowLevel == .normal }
++    if let inactiveKeyWindow = inactiveNormalWindows.first(where: { $0.isKeyWindow }) {
++      return inactiveKeyWindow
++    }
++    let allNormalWindows = windowScenes
++      .flatMap { $0.windows }
++      .filter { !$0.isHidden && $0.windowLevel == .normal }
++    return allNormalWindows.first(where: { $0.isKeyWindow })
++      ?? activeNormalWindows.first
++      ?? inactiveNormalWindows.first
++      ?? allNormalWindows.first
++  }
++
++  private func isMultiWindowOrTablet(in window: UIWindow) -> Bool {
++    let idiom = window.traitCollection.userInterfaceIdiom
++    if idiom == .pad {
++      return true
++    }
++    if #available(iOS 14.0, *), idiom == .mac {
++      return true
++    }
++    let windowW = window.bounds.size.width
++    let windowH = window.bounds.size.height
++    let screenBounds = window.screen.bounds
++    let matchesFullScreen =
++      (abs(windowW - screenBounds.size.width) <= 2 && abs(windowH - screenBounds.size.height) <= 2) ||
++      (abs(windowW - screenBounds.size.height) <= 2 && abs(windowH - screenBounds.size.width) <= 2)
++    return !matchesFullScreen &&
++      (min(windowW, windowH) < min(screenBounds.size.width, screenBounds.size.height) - 2 ||
++        max(windowW, windowH) < max(screenBounds.size.width, screenBounds.size.height) - 2)
++  }
++
++  // Track same-display keyboard frame resizes (e.g., Kana-Flick dictation mic
++  // expansion, Duo fold/unfold handoffs, or iPad / unfolded iPhone Duo Split View
++  // & Stage Manager) while ignoring cross-display full-screen phone transitions.
++  private func updateHeightFromFrameChange(
++    _ notification: Notification,
++    allowCrossDisplayFullScreenPhone: Bool = false
++  ) {
+     let (_, frame) = notification.keyboardMetaData()
+-    if let keyboardFrame = frame {
+-      let keyboardHeight = keyboardFrame.cgRectValue.size.height
+-      self.keyboardHeight = keyboardHeight
++    guard let keyboardFrame = frame?.cgRectValue else { return }
++    guard let window = resolveActiveWindow() else {
++      if allowCrossDisplayFullScreenPhone {
++        self.keyboardHeight = keyboardFrame.size.height
++      }
++      return
++    }
++    let windowBounds = window.bounds
++    let windowW = windowBounds.size.width
++    let windowH = windowBounds.size.height
++    guard windowW > 0, windowH > 0 else { return }
++    let localRect = window.convert(keyboardFrame, from: window.screen.coordinateSpace)
++    if isMultiWindowOrTablet(in: window) {
++      let overlap = localRect.intersection(windowBounds)
++      let isValidDockedOverlap =
++        !overlap.isNull &&
++        !overlap.isEmpty &&
++        overlap.size.width > 0 &&
++        overlap.size.height > 0 &&
++        overlap.size.height < windowH * 0.9 &&
++        overlap.maxY >= windowBounds.maxY - 2
++      guard isValidDockedOverlap else {
++        if KeyboardControllerConfiguration.usesKeyboardLayoutGuideTracking &&
++          allowCrossDisplayFullScreenPhone
++        {
++          self.keyboardHeight = 0
++        }
++        return
++      }
++      // On iOS 26+ keyboardLayoutGuide tracks window-clamped overlap height;
++      // on iOS < 26 `interactive(point:)` compares against `KeyboardView.bounds.height`.
++      self.keyboardHeight = KeyboardControllerConfiguration.usesKeyboardLayoutGuideTracking
++        ? overlap.size.height
++        : localRect.size.height
++      return
++    }
++    if allowCrossDisplayFullScreenPhone {
++      self.keyboardHeight = keyboardFrame.size.height
++      return
+     }
++    guard
++      localRect.size.height > 0,
++      localRect.origin.y >= 0,
++      localRect.origin.x >= -2,
++      localRect.origin.x < windowW,
++      abs(localRect.size.width - windowW) <= 2,
++      localRect.origin.y < windowH,
++      localRect.size.height < windowH * 0.9
++    else { return }
++    self.keyboardHeight = localRect.size.height
+   }
+ 
+   @objc var view: UIView? {
+@@ -141,7 +268,12 @@ public final class KeyboardTrackingView: UIView {
+     // for `keyboardLayoutGuide` case we can just read keyboard position directly - no interpolation needed
+     if KeyboardControllerConfiguration.usesKeyboardLayoutGuideTracking {
+       if keyboardPosition > keyboardHeight {
+-        return Self.invalidPosition
++        // Accept mid-session height growth (e.g., dictation bar) instead of rejecting as invalid.
++        if keyboardWindowH > 0, keyboardPosition < keyboardWindowH * 0.9 {
++          keyboardHeight = keyboardPosition
++        } else {
++          return Self.invalidPosition
++        }
+       }
+       // when we are the top position KVO takes `inputAccessoryView` into consideration,
+       // so we handle it here
+diff --git a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Animation.swift b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Animation.swift
+index c56d308..63f5ea5 100644
+--- a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Animation.swift
++++ b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Animation.swift
+@@ -7,6 +7,7 @@
+ 
+ extension KeyboardMovementObserver {
+   func initializeAnimation(fromValue: Double, toValue: Double) {
++    animation = nil
+     for key in ["position", "opacity"] {
+       if let keyboardAnimation = keyboardTrackingView.view?.layer.presentation()?.animation(forKey: key) {
+         if let springAnimation = keyboardAnimation as? CASpringAnimation {
+diff --git a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Interactive.swift b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Interactive.swift
+index 7f2cb90..9fb2d54 100644
+--- a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Interactive.swift
++++ b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Interactive.swift
+@@ -47,14 +47,20 @@ extension KeyboardMovementObserver {
+       return
+     }
+ 
++    if position > keyboardHeight {
++      self.keyboardHeight = position + KeyboardAreaExtender.shared.offset
++    }
++
+     prevKeyboardPosition = position
+ 
+     keyboardDidTask?.cancel()
+ 
++    let progress = keyboardHeight > 0 ? min(position / CGFloat(keyboardHeight), 1.0) : 0
++
+     onEvent(
+       "onKeyboardMoveInteractive",
+       position as NSNumber,
+-      position / CGFloat(keyboardHeight) as NSNumber,
++      progress as NSNumber,
+       -1,
+       tag
+     )
+diff --git a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Lifecycle.swift b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Lifecycle.swift
+index cdbd633..d7d9a29 100644
+--- a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Lifecycle.swift
++++ b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Lifecycle.swift
+@@ -25,10 +25,19 @@ public extension KeyboardMovementObserver {
+       name: UIResponder.keyboardWillShowNotification,
+       object: nil
+     )
++    NotificationCenter.default.addObserver(
++      self,
++      selector: #selector(keyboardWillChangeFrame),
++      name: UIResponder.keyboardWillChangeFrameNotification,
++      object: nil
++    )
+   }
+ 
+   @objc func unmount() {
+     isMounted = false
++    isKeyboardVisible = false
++    didEmitFrameChangeInCurrentTurn = false
++    didEmitFrameChangeHideInCurrentTurn = false
+     // swiftlint:disable:next notification_center_detachment
+     NotificationCenter.default.removeObserver(self)
+   }
+diff --git a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Listeners.swift b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Listeners.swift
+index 545a5b2..3881604 100644
+--- a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Listeners.swift
++++ b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Listeners.swift
+@@ -11,10 +11,39 @@ extension KeyboardMovementObserver {
+ 
+     let (duration, frame) = notification.keyboardMetaData()
+     if let keyboardFrame = frame {
++      let keyboardRect = keyboardFrame.cgRectValue
++      let rawKeyboardHeight = keyboardRect.size.height
++      var resolvedKeyboardHeight = rawKeyboardHeight
++      if let window = resolveActiveWindow(), isMultiWindowOrTablet(in: window) {
++        resolvedKeyboardHeight = resolveMultiWindowKeyboardHeight(for: keyboardRect, in: window)
++      }
++      // UIKit posts keyboardWillChangeFrame immediately before keyboardWillShow
++      // in the same runloop turn during EN<->JP/Emoji switches; skip the duplicate
++      // show emission so we never reset the in-flight frame-change animation.
++      if didEmitFrameChangeInCurrentTurn &&
++        ((!isKeyboardVisible && resolvedKeyboardHeight <= 0) ||
++          (isKeyboardVisible &&
++            abs(resolvedKeyboardHeight - (self.keyboardHeight + KeyboardAreaExtender.shared.offset)) < 0.5))
++      {
++        return
++      }
++      // In multi-window / tablet mode, an off-pane/floating keyboard or a Stage
++      // Manager window sitting above the docked keyboard has 0 bottom overlap.
++      // Avoid emitting a bogus full-screen show height when no keyboard was visible.
++      if resolvedKeyboardHeight <= 0 && !isKeyboardVisible && prevKeyboardPosition <= 0 && rawKeyboardHeight > 0 {
++        return
++      }
++
+       tag = UIResponder.current.reactViewTag
+-      let keyboardHeight = keyboardFrame.cgRectValue.size.height
+-      self.keyboardHeight = keyboardHeight
+-      self.notification = notification
++      self.keyboardHeight = resolvedKeyboardHeight
++      isKeyboardVisible = resolvedKeyboardHeight > 0
++      didEmitFrameChangeInCurrentTurn = false
++      didEmitFrameChangeHideInCurrentTurn = false
++      assignAdjustedNotification(
++        notification,
++        rawRect: keyboardRect,
++        resolvedHeight: resolvedKeyboardHeight
++      )
+ 
+       guard !KeyboardEventsIgnorer.shared.shouldIgnore else {
+         KeyboardEventsIgnorer.shared.shouldIgnoreKeyboardEvents = false
+@@ -23,23 +52,251 @@ extension KeyboardMovementObserver {
+ 
+       self.duration = duration
+ 
++      let targetHeight = resolvedKeyboardHeight > 0 ? max(0, self.keyboardHeight) : 0
+       // foldable devices can emit `keyboardWillShow` with a `0` keyboard height when the device is rotated
+-      let progress: NSNumber = self.keyboardHeight > 0 ? 1 : 0
++      let progress: NSNumber = targetHeight > 0 ? 1 : 0
+ 
+       onRequestAnimation()
+-      onEvent("onKeyboardMoveStart", Float(self.keyboardHeight) as NSNumber, progress, duration as NSNumber, tag)
+-      onNotify("KeyboardController::keyboardWillShow", buildEventParams(self.keyboardHeight, duration, tag))
++      onEvent("onKeyboardMoveStart", Float(targetHeight) as NSNumber, progress, duration as NSNumber, tag)
++      onNotify("KeyboardController::keyboardWillShow", buildEventParams(targetHeight, duration, tag))
+ 
+       setupKeyboardWatcher()
+-      initializeAnimation(fromValue: prevKeyboardPosition, toValue: self.keyboardHeight)
+-      scheduleDidEvent(height: self.keyboardHeight, duration: animation?.duration ?? CGFloat(duration) / 1000)
++      initializeAnimation(fromValue: prevKeyboardPosition, toValue: targetHeight)
++      scheduleDidEvent(height: targetHeight, duration: animation?.duration ?? CGFloat(duration) / 1000)
++    }
++  }
++
++  func resolveActiveWindow() -> UIWindow? {
++    // Only use `keyboardTrackingView.window` (never `keyboardTrackingView.view?.window`,
++    // which resolves to Apple's full-screen `UITextEffectsWindow` on iOS < 26).
++    if let attachedWindow = keyboardTrackingView.window, !attachedWindow.isHidden, attachedWindow.windowLevel == .normal {
++      return attachedWindow
++    }
++    let windowScenes = UIApplication.shared.connectedScenes
++      .compactMap { $0 as? UIWindowScene }
++    let activeNormalWindows = windowScenes
++      .filter { $0.activationState == .foregroundActive }
++      .flatMap { $0.windows }
++      .filter { !$0.isHidden && $0.windowLevel == .normal }
++    if let activeKeyWindow = activeNormalWindows.first(where: { $0.isKeyWindow }) {
++      return activeKeyWindow
++    }
++    let inactiveNormalWindows = windowScenes
++      .filter { $0.activationState == .foregroundInactive }
++      .flatMap { $0.windows }
++      .filter { !$0.isHidden && $0.windowLevel == .normal }
++    if let inactiveKeyWindow = inactiveNormalWindows.first(where: { $0.isKeyWindow }) {
++      return inactiveKeyWindow
++    }
++    let allNormalWindows = windowScenes
++      .flatMap { $0.windows }
++      .filter { !$0.isHidden && $0.windowLevel == .normal }
++    return allNormalWindows.first(where: { $0.isKeyWindow })
++      ?? activeNormalWindows.first
++      ?? inactiveNormalWindows.first
++      ?? allNormalWindows.first
++  }
++
++  func isMultiWindowOrTablet(in window: UIWindow) -> Bool {
++    let idiom = window.traitCollection.userInterfaceIdiom
++    if idiom == .pad {
++      return true
+     }
++    if #available(iOS 14.0, *), idiom == .mac {
++      return true
++    }
++    let windowWidth = window.bounds.size.width
++    let windowHeight = window.bounds.size.height
++    let screenBounds = window.screen.bounds
++    let matchesFullScreen =
++      (abs(windowWidth - screenBounds.size.width) <= 2 && abs(windowHeight - screenBounds.size.height) <= 2) ||
++      (abs(windowWidth - screenBounds.size.height) <= 2 && abs(windowHeight - screenBounds.size.width) <= 2)
++    return !matchesFullScreen &&
++      (min(windowWidth, windowHeight) < min(screenBounds.size.width, screenBounds.size.height) - 2 ||
++        max(windowWidth, windowHeight) < max(screenBounds.size.width, screenBounds.size.height) - 2)
++  }
++
++  func resolveMultiWindowKeyboardHeight(
++    for keyboardRect: CGRect,
++    from coordinateSpace: UICoordinateSpace? = nil,
++    in window: UIWindow
++  ) -> CGFloat {
++    let windowBounds = window.bounds
++    let windowHeight = windowBounds.size.height
++    guard windowBounds.size.width > 0, windowHeight > 0 else { return 0 }
++    let localRect = window.convert(
++      keyboardRect,
++      from: coordinateSpace ?? window.screen.coordinateSpace
++    )
++    let overlap = localRect.intersection(windowBounds)
++    guard
++      !overlap.isNull,
++      !overlap.isEmpty,
++      overlap.size.width > 0,
++      overlap.size.height > 0,
++      overlap.size.height < windowHeight * 0.9,
++      overlap.maxY >= windowBounds.maxY - 2
++    else {
++      return 0
++    }
++    return overlap.size.height
++  }
++
++  private func assignAdjustedNotification(
++    _ notification: Notification,
++    rawRect: CGRect,
++    resolvedHeight: CGFloat
++  ) {
++    self.notification = notification
++    if abs(resolvedHeight - rawRect.size.height) >= 0.5 {
++      // Rewrite the stored end frame to the window-clamped overlap height so
++      // scheduleDidEvent -> keyboardDidAppear does not jump back to the full
++      // screen keyboard height in iPad / Duo Stage Manager or Split View windows.
++      var adjustedFrame = rawRect
++      adjustedFrame.size.height = resolvedHeight
++      self.notification?.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] =
++        NSValue(cgRect: adjustedFrame)
++    }
++  }
++
++  // Re-emit keyboard height updates when an already-visible keyboard changes height
++  // (such as enabling dictation or switching keyboards on iPhone Duo or iPad Split View)
++  // or when a Stage Manager window moves onto/off a docked keyboard without hide/show.
++  @objc func keyboardWillChangeFrame(_ notification: Notification) {
++    guard !UIResponder.isKeyboardPreloading else { return }
++
++    let (duration, frame) = notification.keyboardMetaData()
++    guard let keyboardRect = frame?.cgRectValue, let window = resolveActiveWindow() else { return }
++    let windowBounds = window.bounds
++    let windowWidth = windowBounds.size.width
++    let windowHeight = windowBounds.size.height
++    guard windowWidth > 0, windowHeight > 0 else { return }
++
++    let screenBounds = window.screen.bounds
++    let isMultiWindow = isMultiWindowOrTablet(in: window)
++    if !isMultiWindow {
++      guard isKeyboardVisible else { return }
++    }
++
++    let nextHeight: CGFloat
++    if isMultiWindow {
++      let overlapHeight = resolveMultiWindowKeyboardHeight(for: keyboardRect, in: window)
++      if overlapHeight > 0 {
++        nextHeight = overlapHeight
++      } else {
++        guard isKeyboardVisible else { return }
++        // When a docked keyboard dismisses off the bottom of the screen, UIKit
++        // posts keyboardWillHide immediately after keyboardWillChangeFrame; let
++        // keyboardWillDisappear handle it without emitting a duplicate hide.
++        // When the keyboard remains on screen (Stage Manager window moved above
++        // a docked keyboard, or keyboard undocked/moved off-pane), collapse to 0.
++        guard keyboardRect.size.height > 0, keyboardRect.minY < screenBounds.maxY - 2 else {
++          return
++        }
++        nextHeight = 0
++      }
++    } else {
++      let localRect = window.convert(keyboardRect, from: window.screen.coordinateSpace)
++      guard
++        localRect.size.height > 0,
++        localRect.origin.y >= 0,
++        localRect.origin.x >= -2,
++        localRect.origin.x < windowWidth,
++        abs(localRect.size.width - windowWidth) <= 2,
++        localRect.origin.y < windowHeight,
++        localRect.size.height < windowHeight * 0.9
++      else { return }
++      nextHeight = localRect.size.height
++    }
++
++    if nextHeight > 0 && isKeyboardVisible &&
++      abs(nextHeight - (self.keyboardHeight + KeyboardAreaExtender.shared.offset)) < 0.5
++    {
++      return
++    }
++
++    let fromPosition = prevKeyboardPosition > 0
++      ? prevKeyboardPosition
++      : (isKeyboardVisible ? max(0, self.keyboardHeight) : 0)
++    tag = UIResponder.current.reactViewTag
++    self.duration = duration
++
++    if nextHeight <= 0 {
++      isKeyboardVisible = false
++      self.notification = notification
++      self.notification?.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] =
++        NSValue(cgRect: CGRect(x: 0, y: 0, width: 0, height: 0))
++
++      guard !KeyboardEventsIgnorer.shared.shouldIgnore else {
++        return
++      }
++
++      didEmitFrameChangeInCurrentTurn = true
++      didEmitFrameChangeHideInCurrentTurn = true
++      DispatchQueue.main.async { [weak self] in
++        self?.didEmitFrameChangeInCurrentTurn = false
++        self?.didEmitFrameChangeHideInCurrentTurn = false
++      }
++
++      onRequestAnimation()
++      onEvent("onKeyboardMoveStart", 0, 0, duration as NSNumber, tag)
++      onNotify("KeyboardController::keyboardWillHide", buildEventParams(0, duration, tag))
++
++      setupKeyboardWatcher()
++      removeKVObserver()
++      initializeAnimation(fromValue: fromPosition, toValue: 0)
++      scheduleDidEvent(height: 0, duration: animation?.duration ?? CGFloat(duration) / 1000)
++      return
++    }
++
++    self.keyboardHeight = nextHeight
++    isKeyboardVisible = true
++    assignAdjustedNotification(
++      notification,
++      rawRect: keyboardRect,
++      resolvedHeight: nextHeight
++    )
++
++    guard !KeyboardEventsIgnorer.shared.shouldIgnore else {
++      return
++    }
++
++    didEmitFrameChangeInCurrentTurn = true
++    didEmitFrameChangeHideInCurrentTurn = false
++    DispatchQueue.main.async { [weak self] in
++      self?.didEmitFrameChangeInCurrentTurn = false
++      self?.didEmitFrameChangeHideInCurrentTurn = false
++    }
++
++    let targetHeight = max(0, self.keyboardHeight)
++    let progress: NSNumber = targetHeight > 0 ? 1 : 0
++    onRequestAnimation()
++    onEvent("onKeyboardMoveStart", Float(targetHeight) as NSNumber, progress, duration as NSNumber, tag)
++    onNotify("KeyboardController::keyboardWillShow", buildEventParams(targetHeight, duration, tag))
++
++    setupKeyboardWatcher()
++    initializeAnimation(fromValue: fromPosition, toValue: targetHeight)
++    scheduleDidEvent(height: targetHeight, duration: animation?.duration ?? CGFloat(duration) / 1000)
+   }
+ 
+   @objc func keyboardWillDisappear(_ notification: Notification) {
+     guard !UIResponder.isKeyboardPreloading else { return }
++    if didEmitFrameChangeInCurrentTurn && !isKeyboardVisible && didEmitFrameChangeHideInCurrentTurn {
++      return
++    }
++    if let window = resolveActiveWindow(),
++       isMultiWindowOrTablet(in: window),
++       !isKeyboardVisible,
++       prevKeyboardPosition <= 0,
++       self.keyboardHeight <= 0
++    {
++      return
++    }
+     let (duration, _) = notification.keyboardMetaData()
+     tag = UIResponder.current.reactViewTag
++    isKeyboardVisible = false
++    didEmitFrameChangeInCurrentTurn = false
++    didEmitFrameChangeHideInCurrentTurn = false
+     self.notification = notification
+     // when keyboard disappears immediately replace the keyboard frame with .zero
+     // since this will be the final frame of the keyboard after animation
+@@ -65,10 +322,12 @@ extension KeyboardMovementObserver {
+       let keyboardHeight = keyboardFrame.cgRectValue.size.height
+       tag = UIResponder.current.reactViewTag
+       self.keyboardHeight = keyboardHeight
++      prevKeyboardPosition = self.keyboardHeight
++      isKeyboardVisible = keyboardHeight > 0
+ 
+       let height = self.keyboardHeight
+       // always limit progress to the maximum possible value
+-      let progress = min(height / self.keyboardHeight, 1.0)
++      let progress = self.keyboardHeight > 0 ? min(height / self.keyboardHeight, 1.0) : 0
+ 
+       onCancelAnimation()
+       onEvent("onKeyboardMoveEnd", height as NSNumber, progress as NSNumber, duration as NSNumber, tag)
+@@ -94,7 +353,11 @@ extension KeyboardMovementObserver {
+     onNotify("KeyboardController::keyboardDidHide", buildEventParams(0, duration, tag))
+ 
+     removeKeyboardWatcher()
++    isKeyboardVisible = false
++    didEmitFrameChangeInCurrentTurn = false
++    didEmitFrameChangeHideInCurrentTurn = false
+     prevKeyboardPosition = 0
++    self.keyboardHeight = 0
+     animation = nil
+   }
+ 
+diff --git a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Watcher.swift b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Watcher.swift
+index 61b53a1..ab4ed1f 100644
+--- a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Watcher.swift
++++ b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver+Watcher.swift
+@@ -22,19 +22,57 @@ extension KeyboardMovementObserver {
+   }
+ 
+   @objc func updateKeyboardFrame(link: CADisplayLink) {
+-    if keyboardTrackingView.view == nil {
++    guard let trackedView = keyboardTrackingView.view else {
+       return
+     }
+ 
+-    let (visibleKeyboardHeight, keyboardFrameY) = keyboardTrackingView.view.frameTransitionInWindow
+-    var keyboardPosition = visibleKeyboardHeight - KeyboardAreaExtender.shared.offset
++    let visibleKeyboardHeight: CGFloat
++    let isLegacyMultiWindow: Bool
++    if !KeyboardControllerConfiguration.usesKeyboardLayoutGuideTracking,
++       let appWindow = resolveActiveWindow(),
++       isMultiWindowOrTablet(in: appWindow)
++    {
++      guard let keyboardWindow = trackedView.window,
++            let presentationLayer = trackedView.layer.presentation()
++      else {
++        return
++      }
++      let presentationRect = presentationLayer.frame
++      guard presentationRect.size.height > 0 else {
++        return
++      }
++      isLegacyMultiWindow = true
++      let rectInKeyboardWindow =
++        trackedView.superview?.convert(presentationRect, to: keyboardWindow) ?? presentationRect
++      var overlapHeight = resolveMultiWindowKeyboardHeight(
++        for: rectInKeyboardWindow,
++        from: keyboardWindow.coordinateSpace,
++        in: appWindow
++      )
++      if (presentationLayer.animationKeys() ?? []).contains("opacity") {
++        overlapHeight = CGFloat(presentationLayer.opacity) * overlapHeight
++      }
++      visibleKeyboardHeight = overlapHeight
++    } else {
++      isLegacyMultiWindow = false
++      let (height, frameY) = keyboardTrackingView.view.frameTransitionInWindow
++      if frameY == 0 {
++        return
++      }
++      visibleKeyboardHeight = CGFloat(height)
++    }
+ 
+-    if keyboardPosition == prevKeyboardPosition || keyboardFrameY == 0 {
++    var keyboardPosition = isLegacyMultiWindow
++      ? max(0, visibleKeyboardHeight - KeyboardAreaExtender.shared.offset)
++      : visibleKeyboardHeight - KeyboardAreaExtender.shared.offset
++
++    if keyboardPosition == prevKeyboardPosition {
+       return
+     }
+ 
+     if animation == nil {
+-      initializeAnimation(fromValue: prevKeyboardPosition, toValue: keyboardHeight)
++      let targetHeight = isKeyboardVisible ? max(0, keyboardHeight) : 0
++      initializeAnimation(fromValue: prevKeyboardPosition, toValue: targetHeight)
+     }
+ 
+     prevKeyboardPosition = keyboardPosition
+@@ -62,13 +100,17 @@ extension KeyboardMovementObserver {
+       // but CASpringAnimation can never get to this final destination
+       let race: (CGFloat, CGFloat) -> CGFloat = animation.isIncreasing ? max : min
+       keyboardPosition = race(position, keyboardPosition)
++      if isLegacyMultiWindow {
++        keyboardPosition = max(0, keyboardPosition)
++      }
+       animation.lastValue = keyboardPosition
+     }
+ 
++    let progress: CGFloat = keyboardHeight > 0 ? min(max(keyboardPosition / CGFloat(keyboardHeight), 0), 1.0) : 0
+     onEvent(
+       "onKeyboardMove",
+       keyboardPosition as NSNumber,
+-      keyboardPosition / CGFloat(keyboardHeight) as NSNumber,
++      progress as NSNumber,
+       duration as NSNumber,
+       tag
+     )
+diff --git a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver.swift b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver.swift
+index ae97d61..41cff0e 100644
+--- a/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver.swift
++++ b/node_modules/react-native-keyboard-controller/ios/observers/movement/observer/KeyboardMovementObserver.swift
+@@ -22,6 +22,9 @@ public class KeyboardMovementObserver: NSObject {
+   var animation: KeyboardAnimation?
+ 
+   var prevKeyboardPosition = 0.0
++  var isKeyboardVisible = false
++  var didEmitFrameChangeInCurrentTurn = false
++  var didEmitFrameChangeHideInCurrentTurn = false
+   var displayLink: CADisplayLink!
+   var interactiveKeyboardObserver: NSKeyValueObservation?
+   var isMounted = false

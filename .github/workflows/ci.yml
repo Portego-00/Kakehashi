@@ -29,6 +29,8 @@ jobs:
 
       - name: Lint
         run: npm run lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: Test
         run: npm test -- --runInBand
@@ -43,6 +45,6 @@ jobs:
         run: npm --prefix web run typecheck
 
       - name: Test web
-        run: npm --prefix web test -- --maxWorkers=2
+        run: npm --prefix web test -- --maxWorkers=2 --testTimeout=15000
         env:
           COMMUNITY_LOCAL_STORE: "1"

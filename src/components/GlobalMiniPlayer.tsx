@@ -2,7 +2,10 @@ import { useGlobalSearchParams, usePathname, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Platform, useWindowDimensions } from "react-native";
 import { useOptionalSafeAreaInsets } from "../utils/safe-area";
-import { getIosDuoPosture } from "../utils/foldable-posture";
+import {
+  getIosDuoPosture,
+  isIosIpadOrMacFormFactor,
+} from "../utils/foldable-posture";
 import { useSharedValue, withSpring } from "react-native-reanimated";
 import { useMusicPlayer } from "../contexts/MusicPlayerContext";
 import { supportsNativeTabs } from "../utils/nativeTabs";
@@ -81,12 +84,15 @@ export default function GlobalMiniPlayer() {
   // NativeTabs, the tab bar does not sit at the bottom. Also skip the extra offset
   // if `insets.bottom` already includes a native bottom tab bar.
   const { hasSideTabRail } = getIosDuoPosture(insets, width, height);
+  const safeContentWidth = width - insets.left - insets.right;
   const hasBottomTabBar =
     insets.bottom < 70 &&
     !(
       Platform.OS === "ios" &&
       supportsNativeTabs() &&
-      (width - insets.left - insets.right >= 768 || hasSideTabRail)
+      ((isIosIpadOrMacFormFactor() && safeContentWidth >= 678) ||
+        safeContentWidth >= 768 ||
+        hasSideTabRail)
     );
   useEffect(() => {
     let targetOffset =

@@ -3,6 +3,7 @@ import {
   FOLDABLE_LAYOUT_METRICS,
   IPHONE_DUO_METRICS,
   isCrossDisplayFrameWidth,
+  isIosMultiWindowOrTablet,
   isRotatedSameDisplayFrameWidth,
 } from "./foldable-posture";
 
@@ -21,6 +22,7 @@ export function getDefaultDockedKeyboardHeight(
   windowWidth: number,
   windowHeight: number,
   platformOS: string = Platform.OS,
+  bottomInset?: number,
 ): number {
   const isLandscape = windowWidth > windowHeight;
   if (
@@ -35,14 +37,18 @@ export function getDefaultDockedKeyboardHeight(
   // Calibrated against real iOS Simulator / hardware Japanese 10-key Kana Flick
   // + candidate/predictive bar steady-state measurements so EN <-> JP <-> Dictation
   // transitions never ratchet or resize prompts mid-question:
+  // - Home-button portrait iPhones (iPhone SE 375x667, bottomInset === 0): 260pt (216pt + 44pt candidate bar)
   // - Duo Unfolded Landscape (951x669): 271pt (227pt + 44pt candidate bar)
-  // - Duo Cover Portrait (466x678) / SE (375x667): 309pt (265pt + 44pt candidate bar)
+  // - Duo Cover Portrait (466x678, bottomInset > 0): 309pt (265pt + 44pt candidate bar)
   // - Duo Unfolded Portrait (669x951): 355pt (311pt + 44pt candidate bar)
   // - Standard tall portrait iPhones (402x874, Pro Max): 345pt (301pt + 44pt candidate bar)
   if (isLandscape && windowWidth >= IPHONE_DUO_METRICS.coverLandscapeMaxWidth) {
     return IPHONE_DUO_METRICS.dockedKeyboardHeight.unfoldedLandscape;
   }
   if (windowHeight <= 720) {
+    if (bottomInset === 0 && windowWidth <= 420) {
+      return IPHONE_DUO_METRICS.dockedKeyboardHeight.homeButtonPortrait;
+    }
     return IPHONE_DUO_METRICS.dockedKeyboardHeight.coverPortrait;
   }
   if (
@@ -64,11 +70,13 @@ export function getMaxDockedKeyboardHeight(
   windowWidth: number,
   windowHeight: number,
   platformOS: string = Platform.OS,
+  bottomInset?: number,
 ): number {
   const defaultHeight = getDefaultDockedKeyboardHeight(
     windowWidth,
     windowHeight,
     platformOS,
+    bottomInset,
   );
   const ratioCap = Math.round(
     Math.max(1, windowHeight) * (windowHeight <= 720 ? 0.58 : 0.56),
@@ -104,6 +112,7 @@ export function resolveIosKeyboardFrame(
   windowWidth: number,
   windowHeight: number,
   suspiciousRatio = IOS_SUSPICIOUS_KEYBOARD_HEIGHT_RATIO,
+  isMultiWindowOrTablet = isIosMultiWindowOrTablet(),
 ): ResolvedIosKeyboardFrame {
   if (!endCoordinates) {
     return { kind: "hidden" };
@@ -111,7 +120,11 @@ export function resolveIosKeyboardFrame(
 
   const boundedWindowWidth = Math.max(1, Math.round(windowWidth));
   const boundedWindowHeight = Math.max(1, Math.round(windowHeight));
-  const reportedHeight = Math.max(0, Math.round(endCoordinates.height ?? 0));
+  const reportedHeight =
+    typeof endCoordinates.height === "number" &&
+    Number.isFinite(endCoordinates.height)
+      ? Math.max(0, Math.round(endCoordinates.height))
+      : 0;
   const hasWidth =
     typeof endCoordinates.width === "number" &&
     Number.isFinite(endCoordinates.width) &&
@@ -129,6 +142,61 @@ export function resolveIosKeyboardFrame(
   const reportedScreenY = hasScreenY
     ? Math.round(endCoordinates.screenY!)
     : boundedWindowHeight - reportedHeight;
+
+  // On iPad / Mac Catalyst AND non-full-screen iPhone Duo Split View / Slide Over
+  // / Stage Manager windows, RCTKeyboardObserver converts endFrame into
+  // window-local coordinates (`[window convertRect:endFrame fromCoordinateSpace:window.screen.coordinateSpace]`).
+  // A full-screen docked keyboard or ~55pt shortcut bar in Split View Right Pane
+  // (e.g. iPad window.origin.x = 524 or Duo window.origin.x = 481), Slide Over,
+  // or a shifted Stage Manager window (window.origin.x = 117) validly arrives with
+  // negative `screenX = -window.origin.x` and width exceeding the pane width
+  // (which may coincidentally equal `windowHeight`). Evaluate true window-local
+  // rectangle overlap here before applying strict full-screen phone/foldable heuristics.
+  if (isMultiWindowOrTablet) {
+    if (reportedHeight <= 0) {
+      return { kind: "hidden" };
+    }
+    // Disjoint off-pane or above-window keyboards have zero overlap with this
+    // window; return "hidden" (not "ignore") so callers clear any stale docked
+    // height when focus moves to an adjacent Slide Over / floating keyboard,
+    // matching native KeyboardMovementObserver.
+    if (
+      hasScreenX &&
+      ((hasWidth && reportedScreenX + reportedWidth <= 0) ||
+        reportedScreenX >= boundedWindowWidth)
+    ) {
+      return { kind: "hidden" };
+    }
+    if (hasScreenY) {
+      if (reportedScreenY >= boundedWindowHeight) {
+        return { kind: "hidden" };
+      }
+      if (reportedScreenY + reportedHeight <= 0) {
+        return { kind: "hidden" };
+      }
+    }
+    const effectiveTop = hasScreenY
+      ? Math.max(0, reportedScreenY)
+      : boundedWindowHeight - reportedHeight;
+    const effectiveBottom = hasScreenY
+      ? Math.min(boundedWindowHeight, reportedScreenY + reportedHeight)
+      : boundedWindowHeight;
+    // Undocked / floating keyboards hovering above the window's bottom edge do
+    // not reserve a bottom-docked keyboard inset (matching UIView.keyboardLayoutGuide
+    // and KeyboardMovementObserver's `overlap.maxY >= windowBounds.maxY - 2` check).
+    if (hasScreenY && effectiveBottom < boundedWindowHeight - 2) {
+      return { kind: "hidden" };
+    }
+    const visibleHeight = Math.max(0, effectiveBottom - effectiveTop);
+    if (visibleHeight <= 0) {
+      return { kind: "hidden" };
+    }
+    const maxAllowed = Math.round(boundedWindowHeight * suspiciousRatio);
+    if ((hasScreenY && effectiveTop <= 1) || visibleHeight >= maxAllowed) {
+      return { kind: "suspicious" };
+    }
+    return { kind: "visible", height: visibleHeight };
+  }
 
   // Reject off-screen / mid-fold display handoff transition artifacts
   // (e.g. Duo emitting screenX=693 or negative screenY=-48 during hinge sweep).

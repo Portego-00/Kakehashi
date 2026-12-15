@@ -20,7 +20,8 @@ import type { KanaInputHandle } from "../components/TextToKanaInput";
 import KanaInput from "../components/TextToKanaInput";
 import ReviewKeyboardAvoidingView from "../components/ReviewKeyboardAvoidingView";
 import { useReviewKeyboardLayout } from "../hooks/useReviewKeyboardLayout";
-import { FOLDABLE_LAYOUT_METRICS } from "../utils/foldable-posture";
+import { FOLDABLE_LAYOUT_METRICS, getIosDuoPosture } from "../utils/foldable-posture";
+import { useSystemOcclusion } from "../utils/system-occlusion";
 import type {
   BunproJsonApiResource,
   BunproReviewOnlyFilter,
@@ -1166,6 +1167,8 @@ export default function BunproReviewScreen({
   const adaptiveDuoReviewLayout = useFeatureFlag("adaptive_duo_review_layout");
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const systemOcclusion = useSystemOcclusion(insets, windowWidth, windowHeight);
+  const duoPosture = getIosDuoPosture(insets, windowWidth, windowHeight, systemOcclusion);
   const ankiEnabled = useSettingsStore((state) => state.ankiCardMode);
   const {
     iosKeyboardAvoidingEnabled,
@@ -1182,6 +1185,10 @@ export default function BunproReviewScreen({
     adaptiveDuoReviewLayout &&
     windowWidth > windowHeight &&
     windowHeight <= FOLDABLE_LAYOUT_METRICS.shortLandscapeMaxHeight;
+  const reclaimDuoCoverRightRail =
+    adaptiveDuoReviewLayout &&
+    duoPosture.isTopRightRailPosture &&
+    !isShortLandscape;
   const effectiveKeyboardInset = sizingKeyboardHeight > 0
     ? Math.max(0, sizingKeyboardHeight - insets.bottom)
     : 0;
@@ -1550,6 +1557,16 @@ export default function BunproReviewScreen({
 
   const reviewableRelation = currentItem?.data?.relationships?.reviewable?.data;
   const reviewableKind = reviewableRelation?.type === "grammar_point" || reviewableType === "GrammarPoint" ? "grammar" : "vocab";
+  const plainQuestionText = questionSentence
+    .replace(/（[^）]*）|\([^)]*\)/g, "")
+    .replace(/\s+/g, "");
+  const isShortStandaloneVocabPrompt =
+    reviewableKind === "vocab" &&
+    questionParts.length === 1 &&
+    plainQuestionText.length > 0 &&
+    plainQuestionText.length <= 6;
+  const promptFontSize = sentenceFontSize;
+  const promptLineHeight = sentenceLineHeight;
   const questionKind = reviewableKind === "vocab" && canonicalAnswer && !/[\u3040-\u30ff\u3400-\u9fff]/u.test(canonicalAnswer) ? "meaning" : "reading";
   const selfAssessment = Boolean(ankiEnabled && (!ankiScope || ankiScope === "both" || ankiScope === questionKind));
   const answerRevealed = Boolean(pendingOutcome || (selfAssessment && ankiRevealed));
@@ -2224,7 +2241,8 @@ export default function BunproReviewScreen({
             paddingLeft:
               (isShortLandscape && !selfAssessment ? 12 : 0) + insets.left,
             paddingRight:
-              (isShortLandscape && !selfAssessment ? 12 : 0) + insets.right,
+              (isShortLandscape && !selfAssessment ? 12 : 0) +
+              (reclaimDuoCoverRightRail ? 0 : insets.right),
           },
         ]}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -2239,6 +2257,11 @@ export default function BunproReviewScreen({
           contentContainerStyle={[
             styles.promptArea,
             isCompactVerticalLayout && styles.promptAreaCompact,
+            // Short standalone vocab words sit vertically below the Duo top-right
+            // status rail, so keep horizontal padding symmetric to center them
+            // directly above the full-width bottom toolbar.
+            reclaimDuoCoverRightRail &&
+              !isShortStandaloneVocabPrompt && { paddingRight: 16 + insets.right },
           ]}
           keyboardShouldPersistTaps="handled"
         >
@@ -2248,8 +2271,8 @@ export default function BunproReviewScreen({
 
           <View style={styles.rubyLine}>
             {questionParts.map((runs, index) => <React.Fragment key={index}>
-              {index > 0 ? <Text style={[styles.answerInline, { fontFamily: jitaiFamily, fontSize: sentenceFontSize, lineHeight: sentenceLineHeight, borderBottomColor: statusColor, color: statusColor }]}>{translatedPrompt}</Text> : null}
-              <RubyText runs={runs} hideFurigana={hideFurigana} questionKey={`${occurrenceId}:${index}`} baseTextStyle={[styles.japaneseSentenceBase, { color: promptTextColor, fontSize: sentenceFontSize, lineHeight: sentenceLineHeight, fontFamily: jitaiFamily }]} readingTextStyle={[styles.japaneseSentenceReading, { color: mutedColor }]} />
+              {index > 0 ? <Text style={[styles.answerInline, { fontFamily: jitaiFamily, fontSize: promptFontSize, lineHeight: promptLineHeight, borderBottomColor: statusColor, color: statusColor }]}>{translatedPrompt}</Text> : null}
+              <RubyText runs={runs} hideFurigana={hideFurigana} questionKey={`${occurrenceId}:${index}`} baseTextStyle={[styles.japaneseSentenceBase, { color: promptTextColor, fontSize: promptFontSize, lineHeight: promptLineHeight, fontFamily: jitaiFamily }]} readingTextStyle={[styles.japaneseSentenceReading, { color: mutedColor }]} />
             </React.Fragment>)}
           </View>
 

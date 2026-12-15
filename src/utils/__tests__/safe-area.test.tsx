@@ -1,22 +1,33 @@
 import { act, renderHook } from "@testing-library/react-native";
 import React from "react";
 import { Dimensions, Platform } from "react-native";
-import { SafeAreaInsetsContext } from "react-native-safe-area-context";
+import {
+  SafeAreaFrameContext,
+  SafeAreaInsetsContext,
+  useSafeAreaFrame,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 import {
   clampTooltipPosition,
   clampTooltipVerticalPosition,
+  deriveSafeAreaInsetsFromOcclusionSnapshot,
+  DisplaySyncedSafeAreaProvider,
   getKanjiQuizCanvasSize,
   getSafeViewportDimensions,
   resolveBottomActionPadding,
   resolveDetailsBodyHorizontalInsets,
   resolveDetailsHeroLayout,
+  resolveDisplaySyncedSafeAreaMetrics,
+  resetObservedIosSafeAreaInsetsCacheForTesting,
   resolveFixedHeaderTopPadding,
   resolveInlineTopRightStatusHeaderPadding,
+  resolveReviewOverlayTopAnchor,
   useCenteredSheetSafeArea,
   useOptionalSafeAreaInsets,
   useSafeViewportMeasuredWidth,
 } from "../safe-area";
+import { setSystemOcclusionOverrideForTesting } from "../system-occlusion";
 
 describe("useOptionalSafeAreaInsets", () => {
   it("defaults to zero insets when rendered outside a SafeAreaProvider", () => {
@@ -118,6 +129,48 @@ describe("resolveInlineTopRightStatusHeaderPadding", () => {
         852,
       ),
     ).toEqual({ paddingTop: 82, paddingRight: 16 });
+  });
+
+  it("preserves full top tab-bar padding and zero bogus right indent on iPadOS 26/27", () => {
+    const originalIsPad = (Platform as { isPad?: boolean }).isPad;
+    const originalConstants = Platform.constants;
+    try {
+      Object.defineProperty(Platform, "OS", { configurable: true, value: "ios" });
+      Object.defineProperty(Platform, "isPad", { configurable: true, value: true });
+      Object.defineProperty(Platform, "constants", {
+        configurable: true,
+        value: { interfaceIdiom: "pad" },
+      });
+
+      expect(
+        resolveInlineTopRightStatusHeaderPadding(
+          { top: 82, right: 0, bottom: 20, left: 0 },
+          744,
+          60,
+          16,
+          16,
+          undefined,
+          1133,
+        ),
+      ).toEqual({ paddingTop: 82, paddingRight: 16 });
+      expect(
+        resolveInlineTopRightStatusHeaderPadding(
+          { top: 84, right: 0, bottom: 20, left: 0 },
+          1194,
+          60,
+          16,
+          16,
+          undefined,
+          834,
+        ),
+      ).toEqual({ paddingTop: 84, paddingRight: 16 });
+    } finally {
+      Object.defineProperty(Platform, "isPad", { configurable: true, value: originalIsPad });
+      Object.defineProperty(Platform, "constants", {
+        configurable: true,
+        value: originalConstants,
+      });
+    }
   });
 });
 
@@ -598,6 +651,31 @@ describe("shared safe-area hooks and canvas sizing", () => {
     }
   });
 
+  it("avoids a 1-frame 82->0 topInset jump on Duo Unfolded Portrait and iPadOS 26/27 sheets", () => {
+    const originalPlatform = Platform.OS;
+    const originalWindow = Dimensions.get("window");
+    Object.defineProperty(Platform, "OS", { configurable: true, value: "ios" });
+    act(() => Dimensions.set({ window: { ...originalWindow, width: 669, height: 951 } }));
+
+    try {
+      const insets = { top: 82, right: 0, bottom: 34, left: 0 };
+      const { result } = renderHook(() => useCenteredSheetSafeArea(insets));
+      // Before first onLayout, topInset starts at 0 rather than jumping 82 -> 0
+      expect(result.current.topInset).toBe(0);
+
+      act(() => {
+        result.current.onLayout({
+          nativeEvent: { layout: { x: 0, y: 0, width: 540, height: 700 } },
+        } as never);
+      });
+      expect(result.current.isCenteredSheet).toBe(true);
+      expect(result.current.topInset).toBe(0);
+    } finally {
+      Object.defineProperty(Platform, "OS", { configurable: true, value: originalPlatform });
+      act(() => Dimensions.set({ window: originalWindow }));
+    }
+  });
+
   it("caps kanji quiz canvas size cleanly on compact landscape and wide tablet screens", () => {
     expect(
       getKanjiQuizCanvasSize(678, 466, { top: 0, right: 84, bottom: 21, left: 0 }),
@@ -605,5 +683,188 @@ describe("shared safe-area hooks and canvas sizing", () => {
     expect(
       getKanjiQuizCanvasSize(1024, 1366, { top: 24, right: 0, bottom: 20, left: 0 }),
     ).toBe(400);
+  });
+
+  it("expands review overlay headerBottom when appTextSizeScale > 1 so progress bar clears floating tools", () => {
+    Object.defineProperty(Platform, "OS", { configurable: true, value: "ios" });
+    const base = resolveReviewOverlayTopAnchor(
+      { top: 0, right: 84, bottom: 18, left: 0 },
+      466,
+      678,
+      0,
+      1,
+    );
+    const scaled = resolveReviewOverlayTopAnchor(
+      { top: 0, right: 84, bottom: 18, left: 0 },
+      466,
+      678,
+      0,
+      1.25,
+    );
+    expect(scaled.headerBottom).toBeGreaterThanOrEqual(base.headerBottom + 8);
+  });
+});
+
+describe("DisplaySyncedSafeAreaProvider", () => {
+  afterEach(() => {
+    setSystemOcclusionOverrideForTesting(null);
+    resetObservedIosSafeAreaInsetsCacheForTesting();
+  });
+
+  it("resolves Frame-0 Cover Portrait and Unfolded Landscape insets immediately when RNCSafeAreaProvider lags behind useWindowDimensions", () => {
+    const cache = new Map([
+      ["466x678", { top: 0, right: 84, bottom: 34, left: 0 }],
+      ["951x669", { top: 0, right: 84, bottom: 34, left: 0 }],
+    ]);
+
+    // Real out-of-order iOS Duo sequence: Unfolded Portrait (669x951, top:82)
+    // folds to Cover Portrait (466x678), while SafeAreaProvider still reports 669x951.
+    const foldResult = resolveDisplaySyncedSafeAreaMetrics({
+      rawInsets: { top: 82, right: 0, bottom: 34, left: 0 },
+      rawFrame: { x: 0, y: 0, width: 669, height: 951 },
+      windowWidth: 466,
+      windowHeight: 678,
+      cachedInsetsBySize: cache,
+      platformOS: "ios",
+    });
+    expect(foldResult.isMatched).toBe(false);
+    expect(foldResult.insets).toEqual({ top: 0, right: 84, bottom: 34, left: 0 });
+    expect(foldResult.frame).toEqual({ x: 0, y: 0, width: 466, height: 678 });
+
+    // Unfolded Portrait (669x951) rotates to Unfolded Landscape (951x669)
+    // while SafeAreaProvider still reports 669x951.
+    const rotateResult = resolveDisplaySyncedSafeAreaMetrics({
+      rawInsets: { top: 82, right: 0, bottom: 34, left: 0 },
+      rawFrame: { x: 0, y: 0, width: 669, height: 951 },
+      windowWidth: 951,
+      windowHeight: 669,
+      cachedInsetsBySize: cache,
+      platformOS: "ios",
+    });
+    expect(rotateResult.insets).toEqual({ top: 0, right: 84, bottom: 34, left: 0 });
+    expect(rotateResult.frame).toEqual({ x: 0, y: 0, width: 951, height: 669 });
+  });
+
+  it("derives first-visit Unfolded Portrait and Cover Landscape-Left/Right insets from matching occlusion without confusing 180-degree flips", () => {
+    const unfoldedPortrait = deriveSafeAreaInsetsFromOcclusionSnapshot(
+      {
+        boundsWidth: 669,
+        boundsHeight: 951,
+        verticalBarEdge: "unspecified",
+        regions: [{ x: 525, y: 0, width: 144, height: 82 }],
+        supported: true,
+      },
+      669,
+      951,
+      34,
+    );
+    expect(unfoldedPortrait).toEqual({ top: 82, right: 0, bottom: 34, left: 0 });
+
+    // Cover Landscape-Left was cached, then user rotates to Cover Landscape-Right
+    // with matching occlusion: must use occlusion's trailing rail, never stale left:84.
+    const cache = new Map([
+      ["678x466", { top: 0, right: 0, bottom: 21, left: 84 }],
+    ]);
+    const withoutOcclusion = resolveDisplaySyncedSafeAreaMetrics({
+      rawInsets: { top: 0, right: 84, bottom: 34, left: 0 },
+      rawFrame: { x: 0, y: 0, width: 466, height: 678 },
+      windowWidth: 678,
+      windowHeight: 466,
+      cachedInsetsBySize: cache,
+      platformOS: "ios",
+    });
+    expect(withoutOcclusion.insets).toEqual({ top: 0, right: 84, bottom: 34, left: 0 });
+
+    const withRightOcclusion = resolveDisplaySyncedSafeAreaMetrics({
+      rawInsets: { top: 0, right: 84, bottom: 34, left: 0 },
+      rawFrame: { x: 0, y: 0, width: 466, height: 678 },
+      windowWidth: 678,
+      windowHeight: 466,
+      occlusionSnapshot: {
+        boundsWidth: 678,
+        boundsHeight: 466,
+        verticalBarEdge: "trailing",
+        regions: [{ x: 594, y: 294, width: 84, height: 172 }],
+        supported: true,
+      },
+      cachedInsetsBySize: cache,
+      platformOS: "ios",
+    });
+    expect(withRightOcclusion.insets).toEqual({ top: 0, right: 84, bottom: 21, left: 0 });
+  });
+
+  it("preserves exact object identity when native SafeAreaProvider catches up and stays pass-through on Android", () => {
+    const originalPlatform = Platform.OS;
+    const originalWindow = Dimensions.get("window");
+    Object.defineProperty(Platform, "OS", { configurable: true, value: "ios" });
+    act(() => Dimensions.set({ window: { ...originalWindow, width: 466, height: 678 } }));
+
+    try {
+      let providerInsets = { top: 0, right: 84, bottom: 34, left: 0 };
+      let providerFrame = { x: 0, y: 0, width: 466, height: 678 };
+
+      const wrapper = ({ children }: React.PropsWithChildren) => (
+        <SafeAreaFrameContext.Provider value={providerFrame}>
+          <SafeAreaInsetsContext.Provider value={providerInsets}>
+            <DisplaySyncedSafeAreaProvider>{children}</DisplaySyncedSafeAreaProvider>
+          </SafeAreaInsetsContext.Provider>
+        </SafeAreaFrameContext.Provider>
+      );
+
+      const { result, rerender } = renderHook(
+        () => ({ insets: useSafeAreaInsets(), frame: useSafeAreaFrame() }),
+        { wrapper },
+      );
+      expect(result.current.insets).toEqual({ top: 0, right: 84, bottom: 34, left: 0 });
+
+      // Transition to Unfolded Portrait (settled)
+      providerInsets = { top: 82, right: 0, bottom: 34, left: 0 };
+      providerFrame = { x: 0, y: 0, width: 669, height: 951 };
+      act(() => Dimensions.set({ window: { ...originalWindow, width: 669, height: 951 } }));
+      rerender({});
+      expect(result.current.insets).toEqual({ top: 82, right: 0, bottom: 34, left: 0 });
+
+      // Fold back to Cover Portrait: Dimensions flips FIRST, provider still stale at 669x951
+      act(() => Dimensions.set({ window: { ...originalWindow, width: 466, height: 678 } }));
+      const frameZeroInsets = result.current.insets;
+      const frameZeroFrame = result.current.frame;
+      expect(frameZeroInsets).toEqual({ top: 0, right: 84, bottom: 34, left: 0 });
+      expect(frameZeroFrame).toEqual({ x: 0, y: 0, width: 466, height: 678 });
+
+      // 520ms later SafeAreaProvider catches up with identical values -> same references
+      providerInsets = { top: 0, right: 84, bottom: 34, left: 0 };
+      providerFrame = { x: 0, y: 0, width: 466, height: 678 };
+      rerender({});
+      expect(result.current.insets).toBe(frameZeroInsets);
+      expect(result.current.frame).toBe(frameZeroFrame);
+
+      // Android remains a pure pass-through even when window vs frame height differs
+      const androidPassThrough = resolveDisplaySyncedSafeAreaMetrics({
+        rawInsets: { top: 44, right: 0, bottom: 24, left: 0 },
+        rawFrame: { x: 0, y: 0, width: 412, height: 860 },
+        windowWidth: 412,
+        windowHeight: 915,
+        cachedInsetsBySize: new Map([["412x915", { top: 0, right: 0, bottom: 0, left: 0 }]]),
+        platformOS: "android",
+      });
+      expect(androidPassThrough.insets).toEqual({ top: 44, right: 0, bottom: 24, left: 0 });
+    } finally {
+      Object.defineProperty(Platform, "OS", { configurable: true, value: originalPlatform });
+      act(() => Dimensions.set({ window: originalWindow }));
+    }
+  });
+
+  it("does not replay size-only cached right-rail insets onto a same-sized Duo Split View left pane", () => {
+    const cache = new Map([["470x669", { top: 0, right: 84, bottom: 20, left: 0 }]]);
+    const splitViewLeftPane = resolveDisplaySyncedSafeAreaMetrics({
+      rawInsets: { top: 0, right: 0, bottom: 20, left: 0 },
+      rawFrame: { x: 0, y: 0, width: 951, height: 669 },
+      windowWidth: 470,
+      windowHeight: 669,
+      cachedInsetsBySize: cache,
+      platformOS: "ios",
+      isNonFullScreenWindow: true,
+    });
+    expect(splitViewLeftPane.insets).toEqual({ top: 0, right: 0, bottom: 20, left: 0 });
   });
 });

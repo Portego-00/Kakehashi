@@ -182,7 +182,12 @@ const KanjiBlock = ({
         onPress={onPress}
       >
         {item.characters && !isEnglishCharacters ? (
-          <Text style={[styles.itemText, { fontSize: sizing.textSize }]}>
+          <Text
+            style={[styles.itemText, { fontSize: sizing.textSize, paddingHorizontal: 2 }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.55}
+          >
             {item.characters}
           </Text>
         ) : svgXml ? (
@@ -204,7 +209,12 @@ const KanjiBlock = ({
             resizeMode="contain"
           />
         ) : (
-          <Text style={[styles.itemText, { fontSize: sizing.textSize }]}>
+          <Text
+            style={[styles.itemText, { fontSize: sizing.textSize, paddingHorizontal: 2 }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.55}
+          >
             {item.meanings[0]}
           </Text>
         )}

@@ -285,7 +285,7 @@ it('does not treat symmetric standard iPhone Landscape as a side rail, never bro
       frame: { x: 0, y: 0, width: 874, height: 402 },
     });
   });
-  expect(screen.getByTestId('metrics-home').props.children).toBe('59,62,83,62|874x402');
+  expect(screen.getByTestId('metrics-home').props.children).toBe('59,62,70,62|874x402');
   expect(screen.getByTestId('metrics-search').props.children).toBe('96,62,70,62|874x402');
 
   screen.rerender(
@@ -296,7 +296,25 @@ it('does not treat symmetric standard iPhone Landscape as a side rail, never bro
       { x: 0, y: 0, width: 874, height: 402 },
     ),
   );
-  expect(screen.getByTestId('metrics-home').props.children).toBe('0,62,83,62|874x402');
+  expect(screen.getByTestId('metrics-home').props.children).toBe('0,62,70,62|874x402');
+
+  // If a focused Landscape tab directly reports a compact 53pt bottom inset,
+  // a subsequent parentInsets update for the same frame must never clobber it.
+  screen.rerender(
+    renderNativeTabsTree(
+      specs,
+      0,
+      { top: 0, right: 62, bottom: 21, left: 62 },
+      { x: 0, y: 0, width: 874, height: 402 },
+    ),
+  );
+  act(() => {
+    emitTabMetrics('Home', {
+      insets: { top: 0, right: 62, bottom: 53, left: 62 },
+      frame: { x: 0, y: 0, width: 874, height: 402 },
+    });
+  });
+  expect(screen.getByTestId('metrics-home').props.children).toBe('0,62,53,62|874x402');
 
   const duoLandscapeFrame = { x: 0, y: 0, width: 951, height: 669 };
   screen.rerender(
@@ -307,4 +325,48 @@ it('does not treat symmetric standard iPhone Landscape as a side rail, never bro
     renderNativeTabsTree(specs, 0, { top: 0, right: 84, bottom: 21, left: 0 }, duoLandscapeFrame),
   );
   expect(screen.getByTestId('metrics-home').props.children).toBe('0,84,21,0|951x669');
+});
+
+it('preserves iPadOS 26/27 floating top tab-bar inset across rotation, Split View resize, Search tab switch, and /settings-covered resize', () => {
+  const specs: TabSpec[] = [
+    { name: 'index', title: 'Home', probe: 'home' },
+    { name: 'progress', title: 'Progress', probe: 'progress' },
+    { name: 'search', title: 'Search', probe: 'search', role: 'search' },
+  ];
+  const portraitParentInsets = { top: 24, right: 0, bottom: 20, left: 0 };
+  const portraitFrame = { x: 0, y: 0, width: 744, height: 1133 };
+  const screen = render(renderNativeTabsTree(specs, 0, portraitParentInsets, portraitFrame));
+
+  // Direct tab reports iPadOS 26/27 top tab bar (24 status bar + 58 top tab bar = 82)
+  act(() => {
+    emitTabMetrics('Home', {
+      insets: { top: 82, right: 0, bottom: 20, left: 0 },
+      frame: portraitFrame,
+    });
+  });
+  expect(screen.getByTestId('metrics-home').props.children).toBe('82,0,20,0|744x1133');
+  expect(screen.getByTestId('metrics-progress').props.children).toBe('82,0,20,0|744x1133');
+
+  // Rotate Portrait -> Landscape while covered by /settings (parent updates first)
+  const landscapeFrame = { x: 0, y: 0, width: 1133, height: 744 };
+  screen.rerender(renderNativeTabsTree(specs, 0, portraitParentInsets, landscapeFrame));
+  expect(screen.getByTestId('metrics-home').props.children).toBe('82,0,20,0|1133x744');
+  expect(screen.getByTestId('metrics-progress').props.children).toBe('82,0,20,0|1133x744');
+
+  // Switch to Search tab and enter Split View (500x744); Search has taller nav bar (top: 130)
+  // but sibling tabs must keep 82 (neither wiped to 24 nor inflated to 130).
+  screen.rerender(renderNativeTabsTree(specs, 2, portraitParentInsets, landscapeFrame));
+  act(() => {
+    emitTabMetrics('Search', {
+      insets: { top: 130, right: 0, bottom: 20, left: 0 },
+      frame: { x: 0, y: 0, width: 500, height: 744 },
+    });
+  });
+  expect(screen.getByTestId('metrics-home').props.children).toBe('82,0,20,0|500x744');
+  expect(screen.getByTestId('metrics-search').props.children).toBe('130,0,20,0|500x744');
+
+  // Shrinking further into compact Slide Over (375x744 < 460) while covered must drop stale topDelta
+  const slideOverFrame = { x: 0, y: 0, width: 375, height: 744 };
+  screen.rerender(renderNativeTabsTree(specs, 0, portraitParentInsets, slideOverFrame));
+  expect(screen.getByTestId('metrics-home').props.children).toBe('24,0,20,0|375x744');
 });

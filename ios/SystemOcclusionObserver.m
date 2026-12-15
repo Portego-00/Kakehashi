@@ -53,6 +53,13 @@ static NSString *const kSystemOcclusionDidChangeEvent = @"SystemOcclusionDidChan
 
 - (void)layoutSubviews {
   [super layoutSubviews];
+#if defined(__IPHONE_27_1) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_27_1
+  if (@available(iOS 27.1, *)) {
+    // Query reserved occlusion regions synchronously inside layoutSubviews so
+    // UIKit automatically invalidates layout on foreground Live Activity updates.
+    (void)[self reservedRegionsOfKind:[UIViewReservedRegionKind occlusionRegionKind]];
+  }
+#endif
   if (self.onLayoutCallback) {
     self.onLayoutCallback();
   }
@@ -80,6 +87,8 @@ static NSString *const kSystemOcclusionDidChangeEvent = @"SystemOcclusionDidChan
 @property (nonatomic, weak) UIView *observedHostView;
 @property (nonatomic, strong) KKSystemOcclusionProbeView *probeView;
 @property (nonatomic, strong) NSDictionary *lastEmittedSnapshot;
+@property (nonatomic, copy, nullable) dispatch_block_t pendingCoalescedEmit;
+@property (nonatomic, copy, nullable) dispatch_block_t pendingPostActivationEmit;
 @end
 
 @implementation SystemOcclusionObserver
@@ -113,6 +122,9 @@ RCT_EXPORT_MODULE();
 - (void)stopObserving {
   self.hasListeners = NO;
   dispatch_async(dispatch_get_main_queue(), ^{
+    if (self.hasListeners) {
+      return;
+    }
     [self teardownObservers];
   });
 }
@@ -126,6 +138,14 @@ RCT_EXPORT_MODULE();
 }
 
 - (void)dealloc {
+  if (_pendingCoalescedEmit) {
+    dispatch_block_cancel(_pendingCoalescedEmit);
+    _pendingCoalescedEmit = nil;
+  }
+  if (_pendingPostActivationEmit) {
+    dispatch_block_cancel(_pendingPostActivationEmit);
+    _pendingPostActivationEmit = nil;
+  }
   [[NSNotificationCenter defaultCenter] removeObserver:self];
 }
 
@@ -163,12 +183,46 @@ RCT_EXPORT_METHOD(getCurrentSnapshot:(RCTPromiseResolveBlock)resolve
 }
 
 - (void)teardownObservers {
+  if (self.pendingCoalescedEmit) {
+    dispatch_block_cancel(self.pendingCoalescedEmit);
+    self.pendingCoalescedEmit = nil;
+  }
+  if (self.pendingPostActivationEmit) {
+    dispatch_block_cancel(self.pendingPostActivationEmit);
+    self.pendingPostActivationEmit = nil;
+  }
   [[NSNotificationCenter defaultCenter] removeObserver:self];
   [self.probeView removeFromSuperview];
   self.probeView = nil;
   self.observedHostView = nil;
   self.observedWindow = nil;
   self.lastEmittedSnapshot = nil;
+}
+
+- (void)scheduleCoalescedEmit {
+  if (!self.hasListeners) {
+    return;
+  }
+  if (self.pendingCoalescedEmit) {
+    dispatch_block_cancel(self.pendingCoalescedEmit);
+    self.pendingCoalescedEmit = nil;
+  }
+  __weak typeof(self) weakSelf = self;
+  dispatch_block_t block = dispatch_block_create(0, ^{
+    if (!weakSelf || !weakSelf.hasListeners) {
+      return;
+    }
+    weakSelf.pendingCoalescedEmit = nil;
+    [weakSelf emitSnapshotIfChanged:NO];
+  });
+  self.pendingCoalescedEmit = block;
+  // Coalesce bursty layoutSubviews / safeAreaInsetsDidChange / trait callbacks
+  // emitted across intermediate frames of fold, unfold, and rotation animations.
+  dispatch_after(
+    dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.025 * NSEC_PER_SEC)),
+    dispatch_get_main_queue(),
+    block
+  );
 }
 
 - (void)handleWindowOrSceneChange:(NSNotification *)notification {
@@ -178,16 +232,27 @@ RCT_EXPORT_METHOD(getCurrentSnapshot:(RCTPromiseResolveBlock)resolve
       return;
     }
     [weakSelf attachProbeToActiveWindow];
-    [weakSelf emitSnapshotIfChanged:NO];
+    [weakSelf scheduleCoalescedEmit];
     // iOS 27.1+ Dynamic Island / Live Activity entrance animates occlusion height
-    // over ~350ms after scene activation; re-sample once after the animation settles.
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.55 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    // over ~350ms after scene activation; coalesce and re-sample once after settle.
+    if (weakSelf.pendingPostActivationEmit) {
+      dispatch_block_cancel(weakSelf.pendingPostActivationEmit);
+      weakSelf.pendingPostActivationEmit = nil;
+    }
+    dispatch_block_t postBlock = dispatch_block_create(0, ^{
       if (!weakSelf || !weakSelf.hasListeners) {
         return;
       }
+      weakSelf.pendingPostActivationEmit = nil;
       [weakSelf attachProbeToActiveWindow];
       [weakSelf emitSnapshotIfChanged:NO];
     });
+    weakSelf.pendingPostActivationEmit = postBlock;
+    dispatch_after(
+      dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.55 * NSEC_PER_SEC)),
+      dispatch_get_main_queue(),
+      postBlock
+    );
   });
 }
 
@@ -231,7 +296,7 @@ RCT_EXPORT_METHOD(getCurrentSnapshot:(RCTPromiseResolveBlock)resolve
   KKSystemOcclusionProbeView *probe = [[KKSystemOcclusionProbeView alloc] initWithFrame:hostView.bounds];
   __weak typeof(self) weakSelf = self;
   probe.onLayoutCallback = ^{
-    [weakSelf emitSnapshotIfChanged:NO];
+    [weakSelf scheduleCoalescedEmit];
   };
   [hostView insertSubview:probe atIndex:0];
   self.probeView = probe;

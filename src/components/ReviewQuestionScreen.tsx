@@ -1174,13 +1174,13 @@ export default function ReviewQuestionScreen({
     headerTopPadding: reviewHeaderTopPadding,
     headerBottom: reviewHeaderBottom,
     isDuoCoverPortraitSideRail,
-    isDuoUnfoldedPortraitInlineHeader,
     inlineHeaderPadding: duoUnfoldedInlineHeaderPadding,
   } = resolveReviewOverlayTopAnchor(
     noteModalInsets,
     windowWidth,
     windowHeight,
     systemOcclusion.topRightHeaderOcclusionWidth,
+    normalizedAppTextScale,
   );
   const duoCoverProgressBarTopOffset = isDuoCoverPortraitSideRail ? 8 : 0;
   const reviewPromptCharacterSize = useMemo(
@@ -1902,7 +1902,7 @@ export default function ReviewQuestionScreen({
       (!isContextHintVisible ||
         (adaptiveDuoReviewLayout &&
           !effectiveAnkiCardMode &&
-          isLandscape &&
+          windowWidth > windowHeight &&
           safeContentWidth >= 700)));
   const shouldShowAnkiReviewItemMetadata =
     effectiveAnkiCardMode &&
@@ -5084,7 +5084,7 @@ export default function ReviewQuestionScreen({
   };
 
   const useCompactFloatingOffsets =
-    noteModalInsets.top <= 0 || windowHeight <= 520;
+    noteModalInsets.top <= 24 || windowHeight <= 720;
   const isPausedSubjectDetailsActive =
     effectiveShowAnswerStopSubjectDetails &&
     (isPausedOnWrong || isPausedOnCloseAnswer || isPausedOnCorrect) &&
@@ -5123,7 +5123,11 @@ export default function ReviewQuestionScreen({
   // expanding the rail), no open Context Hint or Paused Details sheet, and the docked
   // stack clears the unified lower answer chrome (including tall Japanese keyboards) by >=8pt.
   // Otherwise automatically dock them cleanly left of the 84pt Dynamic Island rail.
-  const questionContainerTopPadding = 16;
+  const isCompactShortPortraitReview =
+    adaptiveDuoReviewLayout &&
+    (isDuoCoverPortraitSideRail ||
+      (windowHeight > windowWidth && windowHeight <= 720));
+  const questionContainerTopPadding = isCompactShortPortraitReview ? 8 : 16;
   const questionContainerBaseBottomPadding = Platform.OS === "ios" ? 0 : 16;
   const isPausedForDock =
     isPausedOnWrong || isPausedOnCloseAnswer || isPausedOnCorrect;
@@ -5132,6 +5136,8 @@ export default function ReviewQuestionScreen({
     underWifiToolsBottom,
     sessionIsDuoCoverUnderWifiTools,
     isDuoCoverUnderWifiTools,
+    useCompactCoverFloatingTools,
+    useSingleRowCompactCoverTools,
     floatingWrapUpTop,
     floatingTopPopupOffset,
     floatingOverlayRight,
@@ -5885,15 +5891,21 @@ export default function ReviewQuestionScreen({
     : 0;
   // Reserve the 44pt voice-status slot steadily from Frame 0 whenever iOS voice
   // reviews are enabled so toggling the microphone or interim transcripts never
-  // resizes or shifts the prompt mid-question.
-  const estimatedExtraAnswerHeight = isVoiceReviewEnabled
-    ? Platform.OS === "ios" ||
-      voiceSessionEnabled ||
-      voiceError ||
-      voiceInterimTranscript
-      ? 44
-      : 0
-    : 0;
+  // resizes or shifts the prompt mid-question. Include typed Undo row height
+  // whenever onUndoLastAnswer renders above the answer card.
+  const estimatedTypedUndoHeight =
+    !effectiveAnkiCardMode && Boolean(onUndoLastAnswer)
+      ? Math.round(42 * textScaleReserveFactor)
+      : 0;
+  const estimatedExtraAnswerHeight =
+    (isVoiceReviewEnabled
+      ? Platform.OS === "ios" ||
+        voiceSessionEnabled ||
+        voiceError ||
+        voiceInterimTranscript
+        ? 44
+        : 0
+      : 0) + estimatedTypedUndoHeight;
   const estimatedChoiceCount = Math.max(2, answerChoices.length || 4);
   const estimatedMultipleChoiceChoicesHeight = Math.round(
     (estimatedChoiceCount * (isCompactVerticalReviewLayout ? 44 : 52) +
@@ -5922,7 +5934,8 @@ export default function ReviewQuestionScreen({
   const pausedStandaloneLowerChromeHeight =
     (windowHeight <= 720 ? 323 : 384) +
     pausedScaleExtraHeight +
-    estimatedMetadataHeight;
+    estimatedMetadataHeight +
+    estimatedTypedUndoHeight;
   const mcLowerChromeHeight =
     estimatedMultipleChoiceCardHeight +
     estimatedMetadataHeight +
@@ -5945,7 +5958,8 @@ export default function ReviewQuestionScreen({
     ) + (hasPausedDetailsExtraActionRow ? Math.round(52 * textScaleReserveFactor) : 0);
   const detailsSheetChromeHeight =
     (isShortLandscapeReview ? 178 : windowHeight <= 720 ? 204 : 244) +
-    pausedDetailsExtraChromeHeight;
+    pausedDetailsExtraChromeHeight +
+    estimatedTypedUndoHeight;
   // On short landscape (height <= 500, e.g., Duo Cover Landscape 678x466 and
   // iPhone 18 Pro Landscape 874x402), Typed & Paused Standalone use the horizontal
   // side-by-side compactTypedLayout, so vertically stacked Multiple Choice and
@@ -5994,11 +6008,9 @@ export default function ReviewQuestionScreen({
         : hideTypedAnswerInput && !isPausedOnAnswer
           ? shortLandscapeMcLowerChromeHeight
           : Math.max(typedLowerChromeHeight, pausedStandaloneLowerChromeHeight)
-      : Math.max(
-          typedLowerChromeHeight,
-          pausedStandaloneLowerChromeHeight,
-          mcLowerChromeHeight,
-        );
+      : hideTypedAnswerInput
+        ? Math.max(mcLowerChromeHeight, pausedStandaloneLowerChromeHeight)
+        : Math.max(typedLowerChromeHeight, pausedStandaloneLowerChromeHeight);
   const unifiedPromptBandAvailablePaneHeight =
     isShortLandscapeReview && shouldShowPausedSubjectDetails
       ? shortLandscapePausedFullPaneHeight
@@ -6040,12 +6052,17 @@ export default function ReviewQuestionScreen({
   const shouldShowSrsProgressionCard =
     !!srsProgression && srsProgressionCardDisplayMode !== "hidden";
   // Actual VocabularyFrequencyBadge height is 24pt (8pt marginTop + 16pt line height),
+  // or 18pt in compact mode (2pt marginTop + 16pt line height) on <=720pt viewports,
   // mode-invariant so "#---" never triggers a resize between Typed and Paused screens.
+  const isCompactVocabularyFrequencyBadge =
+    isCompactVerticalReviewLayout || windowHeight <= 720;
   const vocabularyFrequencyBadgeReserve =
     adaptiveDuoReviewLayout &&
     isVocabularyFrequencyBadgeVisible &&
     !isContextHintVisible
-      ? Math.round(24 * textScaleReserveFactor)
+      ? Math.round(
+          (isCompactVocabularyFrequencyBadge ? 18 : 24) * textScaleReserveFactor,
+        )
       : 0;
   // Precompute Anki overlay & card budgets before top-clearance/prompt sizing so
   // Anki front <-> revealed never shrinks or remounts the kanji mid-animation.
@@ -6059,6 +6076,7 @@ export default function ReviewQuestionScreen({
     isCurrentQuestionAnkiRevealed &&
     !effectiveAnkiButtonlessMode;
   const hasCardActions = Boolean(showAnkiSkipChip || onUndoLastAnswer);
+
   function renderCardAction(
     label: string,
     accessibilityLabel: string,
@@ -6068,7 +6086,10 @@ export default function ReviewQuestionScreen({
     const color = theme.isDark ? "#D1D5DB" : "#334155";
     return (
       <TouchableOpacity
-        style={[styles.ankiCardAction, theme.isDark ? styles.ankiCardActionDark : styles.ankiCardActionLight]}
+        style={[
+          styles.ankiCardAction,
+          theme.isDark ? styles.ankiCardActionDark : styles.ankiCardActionLight,
+        ]}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         hitSlop={4}
@@ -6080,8 +6101,21 @@ export default function ReviewQuestionScreen({
       </TouchableOpacity>
     );
   }
-  const undoAction = onUndoLastAnswer && renderCardAction("Undo", "Undo last answer", "arrow-undo-outline", onUndoLastAnswer);
-
+  const undoAction =
+    onUndoLastAnswer &&
+    renderCardAction("Undo", "Undo last answer", "arrow-undo-outline", onUndoLastAnswer);
+  const willShowAnkiReadingAbovePrompt = Boolean(
+    ankiReadingAbovePrompt &&
+      effectiveAnkiCardMode &&
+      effectiveAnkiGroupQuestions &&
+      !audioPrompt &&
+      !overridePromptText &&
+      (subject.object === "kanji" || subject.object === "vocabulary") &&
+      primaryReadingAnswer,
+  );
+  const ankiReadingAbovePromptReserve = willShowAnkiReadingAbovePrompt
+    ? Math.ceil(Math.min(windowWidth * 0.065, 28) * 1.25 * textScaleReserveFactor) + 4
+    : 0;
   const willShowAnkiKanjiComposition = Boolean(
     effectiveAnkiCardMode &&
       ankiShowKanjiComposition &&
@@ -6098,16 +6132,18 @@ export default function ReviewQuestionScreen({
   const ankiSrsTier: "micro" | "compact" | "standard" =
     windowHeight <= 560 ||
     (shouldShowAnkiReviewItemMetadata &&
-      Boolean(allowSkippingReviews && onSkip) &&
+      (Boolean(allowSkippingReviews && onSkip) || Boolean(ankiUndoEnabled || onUndoLastAnswer)) &&
       windowHeight <= 720)
       ? "micro"
       : windowHeight <= 760
         ? "compact"
         : "standard";
   const hasAnkiPreCardRowItems =
-    shouldShowAnkiReviewItemMetadata || showAnkiSkipChip;
+    shouldShowAnkiReviewItemMetadata || hasCardActions;
   const hasAnkiPreCardRowItemsForSizing =
-    shouldShowAnkiReviewItemMetadata || Boolean(allowSkippingReviews && onSkip);
+    shouldShowAnkiReviewItemMetadata ||
+    Boolean(allowSkippingReviews && onSkip) ||
+    Boolean(ankiUndoEnabled || onUndoLastAnswer);
   const isAnkiCompactPromptSizing =
     effectiveAnkiCardMode && !isContextHintVisible && !audioPrompt;
   const shouldClampAnkiPromptHeight =
@@ -6133,7 +6169,7 @@ export default function ReviewQuestionScreen({
   const ankiBannerHeight = isCompactAnkiViewport ? 36 : 44;
   const ankiPrimaryAnswerContentHeight =
     (isCompactAnkiViewport ? 18 : 44) +
-    (effectiveAnkiGroupQuestions ? 54 : 26);
+    (effectiveAnkiGroupQuestions && !willShowAnkiReadingAbovePrompt ? 54 : 26);
   const ankiSupplementaryContentHeight =
     ankiSupplementaryAnswerRows.length > 0
       ? (isCompactAnkiViewport ? 6 : 10) +
@@ -6177,16 +6213,19 @@ export default function ReviewQuestionScreen({
   // two rows on narrow/cover widths (~78pt), so reserve that height upfront.
   const ankiPreCardWrapsTwoRows =
     shouldShowAnkiReviewItemMetadata &&
-    showJLPTLevel &&
-    normalizedAppTextScale >= 1.2 &&
-    safeContentWidth <= 420;
+    ((showJLPTLevel && normalizedAppTextScale >= 1.2 && safeContentWidth <= 420) ||
+      (Boolean(allowSkippingReviews && onSkip) &&
+        Boolean(ankiUndoEnabled || onUndoLastAnswer) &&
+        safeContentWidth <= 466));
   const ankiPreCardRowHeightForSizing = hasAnkiPreCardRowItemsForSizing
     ? Math.round(
         (ankiPreCardWrapsTwoRows
           ? 88
           : normalizedAppTextScale > 1
             ? 52
-            : shouldShowAnkiReviewItemMetadata && Boolean(allowSkippingReviews && onSkip)
+            : shouldShowAnkiReviewItemMetadata &&
+                (Boolean(allowSkippingReviews && onSkip) ||
+                  Boolean(ankiUndoEnabled || onUndoLastAnswer))
               ? 44
               : 38) * textScaleReserveFactor,
       )
@@ -6234,6 +6273,7 @@ export default function ReviewQuestionScreen({
           noteModalInsets.bottom -
           estimatedRevealedAnkiCardHeight -
           prelimAnkiOverlayReserve -
+          ankiReadingAbovePromptReserve -
           (questionContainerTopPadding + questionContainerBaseBottomPadding),
       )
     : Math.max(
@@ -6257,26 +6297,30 @@ export default function ReviewQuestionScreen({
     Math.max(120, safeContentWidth - 24),
     promptCharacterCount * prelimRenderedCharSize,
   );
-  const useCompactCoverFloatingTools =
-    adaptiveDuoReviewLayout && duoPosture.isCoverPortraitSideRail;
   const floatingWrapUpEstimatedWidth = useCompactCoverFloatingTools
     ? Math.ceil((isWrapUpMode ? 92 : 86) * normalizedAppTextScale)
     : isWrapUpMode
       ? Math.ceil(186 * normalizedAppTextScale)
       : Math.ceil(114 * normalizedAppTextScale);
-  // On Duo Cover Portrait, evaluate prompt clearance against the deterministic
-  // left-of-rail tool envelope even while tools are parked under Wi-Fi (0-LA) so
-  // mid-question Dynamic Island expansions (such as the iOS orange microphone
-  // privacy indicator during Dictation or an incoming Live Activity) never flip
-  // coverWrapUpPromptTopPadding or resize/move the prompt.
+  // On Duo Cover Portrait and compact short portrait screens (<=720pt), evaluate
+  // prompt clearance against the deterministic single-row top tool envelope
+  // ([Wrap Up] [Aa] [Search] at reviewHeaderBottom + 6..40) even while Duo Cover
+  // tools are parked under Wi-Fi (0-LA) so mid-question Dynamic Island expansions
+  // (Dictation mic or incoming Live Activity) never move or resize the prompt,
+  // while keeping top clearance to ~36pt instead of stealing ~72-130pt.
   const coverEnvelopeOverlayRight =
+    isDuoCoverPortraitSideRail &&
     noteModalInsets.right >= IPHONE_DUO_METRICS.sideRailInsetThreshold
       ? noteModalInsets.right + 12
       : 16 + noteModalInsets.right;
-  const coverEnvelopeWrapUpTop = useCompactFloatingOffsets
-    ? reviewHeaderBottom + 10
-    : Math.max(82, reviewHeaderBottom + 10);
+  const coverEnvelopeWrapUpTop = reviewHeaderBottom + 8;
+  const coverEnvelopeToolButtonsTop = reviewHeaderBottom + 6;
   const coverEnvelopeToolButtonSize = 34;
+  const coverEnvelopeToolSlotWidth =
+    (sessionShowReviewSearchButton ? coverEnvelopeToolButtonSize + 6 : 0) +
+    (sessionCanToggleJitaiFont ? coverEnvelopeToolButtonSize + 6 : 0);
+  const coverEnvelopeWrapUpRight =
+    coverEnvelopeOverlayRight + coverEnvelopeToolSlotWidth;
   const coverEnvelopeToolRowRight =
     coverEnvelopeOverlayRight +
     (sessionCanToggleJitaiFont && sessionShowReviewSearchButton
@@ -6284,7 +6328,7 @@ export default function ReviewQuestionScreen({
       : 0);
   const floatingWrapUpLeftX = sessionHasFloatingWrapUpPill
     ? useCompactCoverFloatingTools
-      ? windowWidth - coverEnvelopeOverlayRight - floatingWrapUpEstimatedWidth
+      ? windowWidth - coverEnvelopeWrapUpRight - floatingWrapUpEstimatedWidth
       : !sessionIsDuoCoverUnderWifiTools
         ? windowWidth - floatingOverlayRight - floatingWrapUpEstimatedWidth
         : windowWidth
@@ -6300,28 +6344,41 @@ export default function ReviewQuestionScreen({
           floatingToolButtonSize
         : windowWidth
     : windowWidth;
+  const coverEnvelopeSingleRowBottomY = Math.max(
+    sessionHasFloatingToolButtonsRow
+      ? coverEnvelopeToolButtonsTop + coverEnvelopeToolButtonSize
+      : 0,
+    sessionHasFloatingWrapUpPill
+      ? coverEnvelopeWrapUpTop + Math.ceil(30 + extraWrapUpTextHeight)
+      : 0,
+  );
   const floatingRow1BottomY = useCompactCoverFloatingTools
-    ? coverEnvelopeWrapUpTop + Math.ceil(30 + extraWrapUpTextHeight)
+    ? coverEnvelopeSingleRowBottomY
     : sessionIsDuoCoverUnderWifiTools
       ? floatingTopPopupOffset + 46
       : floatingWrapUpTop + Math.ceil(36 + extraWrapUpTextHeight);
   const floatingRow2BottomY = useCompactCoverFloatingTools
-    ? (sessionHasFloatingWrapUpPill
-        ? coverEnvelopeWrapUpTop + 38 + extraWrapUpTextHeight
-        : coverEnvelopeWrapUpTop) + coverEnvelopeToolButtonSize
+    ? coverEnvelopeSingleRowBottomY
     : floatingToolButtonsTop + floatingToolButtonSize;
+  const answeredItemTopMargin =
+    useCompactFloatingOffsets
+      ? reviewHeaderBottom +
+        (isDuoCoverPortraitSideRail ? 9 : noteModalInsets.top > 0 ? 12 : 7)
+      : Math.max(130, reviewHeaderBottom + 4); // Keep the scaled preview clear of header and question text
   const promptHalfWidth = estimatedPromptRenderedWidth / 2;
   const promptHorizontallyReachesRow2 =
     sessionHasFloatingToolButtonsRow &&
     (useCompactCoverFloatingTools || !sessionIsDuoCoverUnderWifiTools) &&
     promptHalfWidth > Math.max(0, floatingToolRowLeftX - promptCenterX - 8);
+  const promptHorizontallyReachesPreviousBox =
+    hasVisiblePreviousAnswerBox &&
+    promptHalfWidth >
+      Math.max(0, promptCenterX - (noteModalInsets.left + 84) - 8);
   const promptHorizontallyReachesRow1Base =
     (sessionHasFloatingWrapUpPill &&
       (useCompactCoverFloatingTools || !sessionIsDuoCoverUnderWifiTools) &&
       promptHalfWidth > Math.max(0, floatingWrapUpLeftX - promptCenterX - 8)) ||
-    (hasVisiblePreviousAnswerBox &&
-      promptHalfWidth >
-        Math.max(0, promptCenterX - (noteModalInsets.left + 84) - 8));
+    promptHorizontallyReachesPreviousBox;
   const shouldReserveTopCompactSrsSlotBase =
     !isLessonFlow &&
     !effectiveAnkiCardMode &&
@@ -6339,23 +6396,29 @@ export default function ReviewQuestionScreen({
     ) {
       return 0;
     }
+    // Single-row compact tools end ~40pt below the header, while the scaled
+    // previous-answer box extends ~58pt below answeredItemTopMargin; reserve the
+    // deeper edge when wide 5+ character prompts reach the left column.
+    let clearanceBottomY =
+      useSingleRowCompactCoverTools && promptHorizontallyReachesPreviousBox
+        ? answeredItemTopMargin + 62
+        : 0;
     if (promptHorizontallyReachesRow2) {
-      return Math.max(0, floatingRow2BottomY + 6 - promptViewportTopY);
-    }
-    if (promptHorizontallyReachesRow1Base || reserveTopCompactSrs) {
-      return Math.max(
-        0,
+      clearanceBottomY = Math.max(clearanceBottomY, floatingRow2BottomY + 6);
+    } else if (promptHorizontallyReachesRow1Base || reserveTopCompactSrs) {
+      clearanceBottomY = Math.max(
+        clearanceBottomY,
         (reserveTopCompactSrs
           ? Math.max(
               floatingRow1BottomY,
               floatingTopPopupOffset + Math.ceil(38 * normalizedAppTextScale),
             )
-          : floatingRow1BottomY) +
-          4 -
-          promptViewportTopY,
+          : floatingRow1BottomY) + 4,
       );
     }
-    return 0;
+    return clearanceBottomY > 0
+      ? Math.max(0, clearanceBottomY - promptViewportTopY)
+      : 0;
   };
   const baseCoverWrapUpPromptTopPadding = computeCoverWrapUpPromptTopPadding(
     shouldReserveTopCompactSrsSlotBase,
@@ -6370,19 +6433,21 @@ export default function ReviewQuestionScreen({
     0,
     unifiedPromptBandHeight - vocabularyFrequencyBadgeReserve,
   );
-  // On tight Duo Cover screens where both top floating tools (Row 1 + Row 2) and
-  // large text (>=1.2x) / 2-row metadata leave <105pt after top tool clearance,
-  // route the SRS toast cleanly into the top compact corridor (mode-invariant!).
+  // On tight Duo Cover / short portrait screens (<=720pt) where top tools +
+  // metadata leave <138pt (or <105pt at >=1.2x text scale), route the brief
+  // SRS progression toast cleanly into the top corridor (mode-invariant!) so
+  // reserving a below-word toast slot never crushes vocabulary prompts.
   const shouldRouteTightSrsToTopCorridor =
     adaptiveDuoReviewLayout &&
     !effectiveAnkiCardMode &&
     !isContextHintVisible &&
     !useCompactTypedLayout &&
     (useCompactCoverFloatingTools || !sessionIsDuoCoverUnderWifiTools) &&
-    sessionHasFloatingWrapUpPill &&
-    sessionHasFloatingToolButtonsRow &&
-    normalizedAppTextScale >= 1.2 &&
-    rawBelowWordAfterTopPad < 105;
+    ((useCompactCoverFloatingTools &&
+      unifiedPromptBandHeight - baseCoverWrapUpPromptTopPadding < 138) ||
+      ((sessionHasFloatingWrapUpPill || sessionHasFloatingToolButtonsRow) &&
+        normalizedAppTextScale >= 1.2 &&
+        rawBelowWordAfterTopPad < 105));
   const shouldReserveTopCompactSrsSlot =
     shouldReserveTopCompactSrsSlotBase ||
     (!isLessonFlow &&
@@ -6470,9 +6535,9 @@ export default function ReviewQuestionScreen({
     ? ankiPreCardRowHeightForSizing + ankiInlineSrsReserveHeight
     : 0;
   const ankiPreCardOverlayJustification =
-    shouldShowAnkiReviewItemMetadata && showAnkiSkipChip
+    shouldShowAnkiReviewItemMetadata && hasCardActions
       ? "space-between"
-      : showAnkiSkipChip
+      : hasCardActions
         ? "flex-end"
         : "flex-start";
   // On wide foldable landscape screens (e.g., Duo Unfolded Landscape 951x669),
@@ -6534,6 +6599,7 @@ export default function ReviewQuestionScreen({
             (isContextHintVisible
               ? ankiContextScrollBottomInset + 14
               : ankiPreCardOverlayInsetForSizing) -
+            ankiReadingAbovePromptReserve -
             Math.max(coverWrapUpPromptTopPadding, openContextHintTopPadding) -
             (questionContainerTopPadding + questionContainerBaseBottomPadding),
         )
@@ -6594,15 +6660,37 @@ export default function ReviewQuestionScreen({
   // appTextSizeScale preprocessor, keeping glyphs cleanly inside the locked box.
   // Image-only SVG radicals render via <SvgXml width={size} height={size}> which is
   // NOT scaled by the Text fontSize preprocessor, so keep promptTextScaleMultiplier = 1.
+  const isLargeTextSingleCharacter =
+    promptCharacterCount === 1 && promptTextScaleMultiplier > 1;
   const heightConstrainedPromptSize = Number.isFinite(availablePromptHeight)
     ? Math.max(
         Math.round(32 / promptTextScaleMultiplier),
         Math.floor(
-          (availablePromptHeight * (promptTextScaleMultiplier > 1 ? 0.88 : 0.92)) /
-            ((isImageRadicalPrompt ? 1.15 : 1.45) * promptTextScaleMultiplier),
+          (availablePromptHeight * (isLargeTextSingleCharacter ? 0.98 : 0.95)) /
+            ((isImageRadicalPrompt
+              ? 1.15
+              : isShortLandscapeReview && shouldShowPausedSubjectDetails
+                ? 1.45
+                : isLargeTextSingleCharacter
+                  ? 1.04
+                  : 1.28) *
+              promptTextScaleMultiplier),
         ),
       )
     : contextHintPromptSize;
+  // In side-by-side Short Landscape (flex 1 prompt + flex 2 answer), cap multi-char
+  // prompts against the actual left-column width so 5-8 char words never overflow
+  // behind the previous-answer chip or into the answer pane.
+  const compactTypedLeftColumnWidthCap =
+    useCompactTypedLayout && promptCharacterCount >= 4
+      ? Math.max(
+          20,
+          Math.floor(
+            Math.max(120, (safeContentWidth - 48) / 3) /
+              (promptCharacterCount * promptTextScaleMultiplier),
+          ),
+        )
+      : Number.POSITIVE_INFINITY;
   const baselinePromptCharacterSize = useCompactTypedLayout
     ? Math.min(contextHintPromptSize, 64)
     : contextHintPromptSize;
@@ -6650,7 +6738,12 @@ export default function ReviewQuestionScreen({
     const rawSize = !adaptiveDuoReviewLayout
       ? baselinePromptCharacterSize
       : useCompactTypedLayout
-        ? Math.min(contextHintPromptSize, 64, heightConstrainedPromptSize)
+        ? Math.min(
+            contextHintPromptSize,
+            64,
+            heightConstrainedPromptSize,
+            compactTypedLeftColumnWidthCap,
+          )
         : (!effectiveAnkiCardMode || shouldClampAnkiPromptHeight) && needsCompactHeightClamp
           ? Math.min(contextHintPromptSize, heightConstrainedPromptSize)
           : contextHintPromptSize;
@@ -6660,7 +6753,11 @@ export default function ReviewQuestionScreen({
       (willShowAnkiKanjiComposition || currentAnkiKanjiComposition.length > 0)
         ? Math.round(52 / normalizedAppTextScale)
         : Number.POSITIVE_INFINITY;
-    return Math.min(rawSize, contextHintKeyboardCap, compactAnkiDetailCap);
+    return Math.min(
+      rawSize,
+      contextHintKeyboardCap,
+      compactAnkiDetailCap,
+    );
   })();
   const renderedPromptGlyphHeight = Math.ceil(
     effectivePromptCharacterSize *
@@ -6678,10 +6775,6 @@ export default function ReviewQuestionScreen({
         renderedPromptGlyphHeight) /
         2,
     );
-  const answeredItemTopMargin =
-    noteModalInsets.top <= 0 || windowHeight <= 520
-      ? reviewHeaderBottom + (isDuoCoverPortraitSideRail ? 9 : 7)
-      : Math.max(130, reviewHeaderBottom + 4); // Keep the scaled preview clear of header and question text
   const answeredItemLeft = noteModalInsets.left;
   const answeredItemEstimatedHalfWidth = (() => {
     if (mixedPrevious) {
@@ -6748,6 +6841,23 @@ export default function ReviewQuestionScreen({
     !useCompactTypedLayout &&
     !shouldRenderBelowWordSrsProgressionCard &&
     estimatedPromptTopY < floatingTopPopupOffset + 42;
+  // When single-row top tools occupy the top corridor (Duo Cover 1-LA / Dictation
+  // or short <=720pt portrait phones), yield that row briefly while a top SRS or
+  // skip toast is visible so the toast never overlaps Wrap Up / [Aa] / [Search].
+  const hideFloatingToolsForTopToast =
+    useSingleRowCompactCoverTools &&
+    ((shouldUseCompactSrsProgressionCard && Boolean(srsProgression)) ||
+      (Boolean(skipCueText) && !shouldPlaceSkipCueBelowWord));
+  // On short landscape screens (<=500pt height, e.g., standard iPhone Landscape
+  // 874x402 and Duo Cover Landscape 678x466), hiding floating tools while the
+  // keyboard is open prevents Wrap Up / [Aa] / [Search] from overlapping the
+  // right-column answer banner/input in the narrow band above the keyboard.
+  const hideFloatingToolsForShortLandscapeKeyboard =
+    useCompactTypedLayout && activeKeyboardHeight > 0;
+  const shouldRenderFloatingReviewTools =
+    showFloatingReviewTools &&
+    !hideFloatingToolsForTopToast &&
+    !hideFloatingToolsForShortLandscapeKeyboard;
   const promptOverflowsUnifiedBand =
     useUnifiedPromptBand &&
     availablePromptHeight < renderedPromptGlyphHeight;
@@ -6760,13 +6870,14 @@ export default function ReviewQuestionScreen({
       : 0);
   // When the keyboard is dismissed on typed reviews, let the context hint card
   // expand into the open vertical space above the answer bar while keeping the
-  // kanji size and vertical anchor invariant.
+  // kanji size and vertical anchor invariant. In side-by-side compactTypedLayout
+  // the answer bar sits beside the prompt, so don't subtract answerBarHeight.
   const keyboardDownPaneForContextHint = Math.max(
     0,
     paneHeightKeyboardClosed -
-      answerBarHeight -
-      estimatedMetadataHeight -
-      estimatedExtraAnswerHeight,
+      (useCompactTypedLayout ? 0 : answerBarHeight) -
+      (useCompactTypedLayout ? 0 : estimatedMetadataHeight) -
+      (useCompactTypedLayout ? 0 : estimatedExtraAnswerHeight),
   );
   const effectiveContextHintPaneHeight = isContextHintKeyboardDownExpanded
     ? keyboardDownPaneForContextHint
@@ -6786,8 +6897,8 @@ export default function ReviewQuestionScreen({
           isContextHintKeyboardDownExpanded
             ? 320
             : displayedContextSentencesHint.length > 1
-              ? 84
-              : 96,
+              ? 128
+              : 136,
           Math.floor(
             effectiveContextHintPaneHeight -
               openContextHintTopPadding -
@@ -6831,9 +6942,11 @@ export default function ReviewQuestionScreen({
     reclaimAnswerRightSafeArea,
     rightRailObstacleBottom,
     reviewMetadataNeedsRightRailClearance,
+    typedUndoNeedsRightRailClearance,
     srsBelowWordNeedsRightRailClearance,
     reclaimAnkiCardRightSafeArea,
     ankiMetadataNeedsRightRailClearance,
+    ankiCardActionsNeedsRightRailClearance,
     srsAnkiNeedsRightRailClearance,
     reclaimPromptRightSafeArea,
     duoCoverPromptHorizontalPadding,
@@ -6857,6 +6970,7 @@ export default function ReviewQuestionScreen({
     questionContainerBaseBottomPadding,
     estimatedMultipleChoiceCardHeight,
     estimatedExtraAnswerHeight,
+    estimatedTypedUndoHeight,
     stableKeyboardInset,
     answerBarHeight,
     estimatedMetadataHeight,
@@ -6870,6 +6984,7 @@ export default function ReviewQuestionScreen({
     isContextHintVisible,
     sessionHasFloatingWrapUpPill,
     hasVisiblePreviousAnswerBox,
+    hideFloatingToolsForTopToast,
     normalizedAppTextScale,
   });
   const activeRetryFeedbackMessage =
@@ -6882,12 +6997,7 @@ export default function ReviewQuestionScreen({
       : null;
   const {
     isCompactRetryFeedback,
-    retryFeedbackFontSize,
-    retryFeedbackLineHeight,
-    retryFeedbackPaddingVertical,
-    retryFeedbackPaddingHorizontal,
     retryFeedbackMarginBottom,
-    retryFeedbackNeedsRightRailClearance,
     retryFeedbackPillMaxWidth,
     shouldShowRetryFeedbackBelowWord,
     shouldShowRetryFeedbackBannerOverlay,
@@ -7293,6 +7403,25 @@ export default function ReviewQuestionScreen({
       </View>
     ) : null;
 
+    const readingAbovePromptElement = readingAbovePrompt ? (
+      <Text
+        testID="anki-reading-above"
+        style={[
+          fontStyles.japaneseText,
+          {
+            color: showBackgroundColor ? "white" : theme.textColor,
+            textAlign: "center",
+            fontSize: Math.min(windowWidth * 0.065, 28),
+            marginBottom: 4,
+          },
+        ]}
+        adjustsFontSizeToFit
+        numberOfLines={1}
+      >
+        {readingAbovePrompt}
+      </Text>
+    ) : null;
+
     if (isWideFoldableSideContextHint && hasContextHint) {
       return (
         <View
@@ -7300,6 +7429,7 @@ export default function ReviewQuestionScreen({
           style={styles.wideFoldableContextRow}
         >
           <View style={styles.wideFoldableContextPromptCol}>
+            {readingAbovePromptElement}
             <View style={styles.characterContainer}>{prompt}</View>
             {!audioPrompt &&
               !isLessonFlow &&
@@ -7320,21 +7450,7 @@ export default function ReviewQuestionScreen({
 
     return (
       <>
-        {readingAbovePrompt ? (
-          <Text
-            testID="anki-reading-above"
-            style={[fontStyles.japaneseText, {
-              color: showBackgroundColor ? "white" : theme.textColor,
-              textAlign: "center",
-              fontSize: Math.min(windowWidth * 0.065, 28),
-              marginBottom: 4,
-            }]}
-            adjustsFontSizeToFit
-            numberOfLines={1}
-          >
-            {readingAbovePrompt}
-          </Text>
-        ) : null}
+        {readingAbovePromptElement}
         <View
           style={[
             styles.characterContainer,
@@ -7351,7 +7467,10 @@ export default function ReviewQuestionScreen({
           !isLessonFlow &&
           (subject.object === "vocabulary" ||
             subject.object === "kana_vocabulary") && (
-            <VocabularyFrequencyBadge subject={subject} />
+            <VocabularyFrequencyBadge
+              subject={subject}
+              compact={isCompactVocabularyFrequencyBadge}
+            />
           )}
 
         {/* Context Hint - review mode can show Japanese text immediately. */}
@@ -7396,6 +7515,15 @@ export default function ReviewQuestionScreen({
 
   const safeAreaReclaimsRightRail =
     reclaimPortraitRightSafeArea && noteModalInsets.right > 0;
+  const promptHostReclaimsRightSafeArea =
+    safeAreaReclaimsRightRail &&
+    (reclaimPromptRightSafeArea ||
+      (effectiveAnkiCardMode && reclaimAnkiCardRightSafeArea));
+  const ankiPreCardRowNeedsRightRailInset =
+    promptHostReclaimsRightSafeArea &&
+    (!reclaimAnkiCardRightSafeArea ||
+      ankiMetadataNeedsRightRailClearance ||
+      ankiCardActionsNeedsRightRailClearance);
 
   // On iOS Fabric, claiming JS responder on an ancestor of PromptScrollView
   // sets ancestor.isJSResponder = YES, causing RCTScrollViewComponentView
@@ -7424,7 +7552,7 @@ export default function ReviewQuestionScreen({
             : ["left", "right", "bottom"]
       }
     >
-      <StatusBar style={theme.statusBarStyle} />
+      <StatusBar style={showBackgroundColor ? "light" : theme.statusBarStyle} />
       {/* Stats Header */}
       <View
         style={[
@@ -7484,11 +7612,13 @@ export default function ReviewQuestionScreen({
           isDuoCoverPortraitSideRail && {
             marginTop: duoCoverProgressBarTopOffset,
           },
-          safeAreaReclaimsRightRail && {
-            width: undefined,
-            alignSelf: "stretch",
-            marginRight: noteModalInsets.right,
-          },
+          safeAreaReclaimsRightRail
+            ? {
+                width: "auto",
+                alignSelf: "stretch",
+                marginRight: noteModalInsets.right,
+              }
+            : { width: "100%" },
         ]}
       >
         <Animated.View style={[styles.progressBar, progressBarStyle]} />
@@ -7541,12 +7671,13 @@ export default function ReviewQuestionScreen({
       )}
 
       {/* Floating Wrap Up Button - positioned below header */}
-      {showWrapUpButton && showFloatingReviewTools && (
+      {showWrapUpButton && shouldRenderFloatingReviewTools && (
         <TouchableOpacity
           style={[
             styles.floatingWrapUpButton,
             (isDuoCoverUnderWifiTools || useCompactCoverFloatingTools) &&
               styles.floatingWrapUpButtonCover,
+            isDuoCoverUnderWifiTools && { maxWidth: 86 },
             { top: floatingWrapUpTop, right: floatingOverlayRight },
           ]}
           onPress={onWrapUp}
@@ -7570,7 +7701,7 @@ export default function ReviewQuestionScreen({
         </TouchableOpacity>
       )}
 
-      {showReviewSearchButton && showFloatingReviewTools && (
+      {showReviewSearchButton && shouldRenderFloatingReviewTools && (
         <TouchableOpacity
           style={[
             styles.floatingReviewToolButton,
@@ -7597,12 +7728,13 @@ export default function ReviewQuestionScreen({
       )}
 
       {/* Floating Wrap Up Mode Toggle */}
-      {showWrapUpIndicator && showFloatingReviewTools && (
+      {showWrapUpIndicator && shouldRenderFloatingReviewTools && (
         <TouchableOpacity
           style={[
             styles.floatingWrapUpIndicator,
             (isDuoCoverUnderWifiTools || useCompactCoverFloatingTools) &&
               styles.floatingWrapUpButtonCover,
+            isDuoCoverUnderWifiTools && { maxWidth: 86 },
             { top: floatingWrapUpTop, right: floatingOverlayRight },
           ]}
           onPress={onWrapUp}
@@ -7697,7 +7829,7 @@ export default function ReviewQuestionScreen({
         </Animated.View>
       )}
 
-      {canToggleJitaiFont && showFloatingReviewTools && (
+      {canToggleJitaiFont && shouldRenderFloatingReviewTools && (
         <TouchableOpacity
           style={[
             styles.floatingReviewToolButton,
@@ -7865,7 +7997,10 @@ export default function ReviewQuestionScreen({
       <ReviewKeyboardAvoidingView
         style={[
           styles.questionContainer,
-          { paddingHorizontal: 0 },
+          {
+            paddingHorizontal: 0,
+            paddingTop: questionContainerTopPadding,
+          },
           (Platform.OS === "ios" || shouldShowPausedSubjectDetails) && {
             paddingBottom: 0,
           },
@@ -7956,7 +8091,7 @@ export default function ReviewQuestionScreen({
               marginRight: useCompactTypedLayout
                 ? 0
                 : 16 +
-                  (safeAreaReclaimsRightRail && !reclaimPromptRightSafeArea
+                  (safeAreaReclaimsRightRail && !promptHostReclaimsRightSafeArea
                     ? noteModalInsets.right
                     : 0),
             },
@@ -7979,6 +8114,10 @@ export default function ReviewQuestionScreen({
           layout={effectiveAnkiCardMode ? ankiLayoutTransition : undefined}
           style={[
             styles.characterScrollView,
+            promptHostReclaimsRightSafeArea &&
+              !reclaimPromptRightSafeArea && {
+                marginRight: noteModalInsets.right,
+              },
             useCompactTypedLayout && styles.compactTypedPrompt,
             ankiWrongOptionsVisible && { display: "none" },
             useContentSizedAnkiCard && styles.ankiContentSizedPrompt,
@@ -8012,6 +8151,11 @@ export default function ReviewQuestionScreen({
                 flexGrow: 0,
                 minHeight: verticalSpaceAboveDockedKeyboard,
               },
+            useCompactTypedLayout &&
+              hasVisiblePreviousAnswerBox &&
+              !isContextHintVisible && {
+                paddingTop: 52,
+              },
             !isContextHintVisible &&
               duoCoverPromptHorizontalPadding > 0 && {
                 paddingHorizontal: duoCoverPromptHorizontalPadding,
@@ -8036,7 +8180,7 @@ export default function ReviewQuestionScreen({
               : isVocabularyFrequencyBadgeVisible &&
                   !isContextHintVisible &&
                   ankiPreCardOverlayInset === 0 && {
-                    paddingBottom: 10,
+                    paddingBottom: isCompactShortPortraitReview ? 4 : 10,
                   },
             ankiPreCardOverlayInset > 0 &&
               !isContextHintVisible && {
@@ -8052,8 +8196,8 @@ export default function ReviewQuestionScreen({
           scrollEnabled={
             isContextHintVisible ||
             useCompactTypedLayout ||
-            Boolean(readingAbovePrompt) ||
             promptOverflowsUnifiedBand ||
+            Boolean(readingAbovePrompt) ||
             (!useUnifiedPromptBand && (isCompactVerticalReviewLayout || isPausedOnAnswer))
           }
           showsVerticalScrollIndicator={isContextHintVisible}
@@ -8101,8 +8245,7 @@ export default function ReviewQuestionScreen({
               style={[
                 styles.srsBelowWordOverlay,
                 styles.srsBelowWordOverlayCentered,
-                safeAreaReclaimsRightRail &&
-                  reclaimPromptRightSafeArea &&
+                promptHostReclaimsRightSafeArea &&
                   !reclaimAnswerRightSafeArea && {
                     right: noteModalInsets.right,
                   },
@@ -8158,8 +8301,7 @@ export default function ReviewQuestionScreen({
                 shouldOffsetSrsCardToSide
                   ? styles.srsBelowWordOverlaySide
                   : styles.srsBelowWordOverlayCentered,
-                safeAreaReclaimsRightRail &&
-                  reclaimPromptRightSafeArea &&
+                promptHostReclaimsRightSafeArea &&
                   !reclaimAnswerRightSafeArea && {
                     right: noteModalInsets.right,
                   },
@@ -8183,8 +8325,7 @@ export default function ReviewQuestionScreen({
               style={[
                 styles.srsBelowWordOverlay,
                 styles.srsBelowWordOverlayCentered,
-                safeAreaReclaimsRightRail &&
-                  reclaimPromptRightSafeArea &&
+                promptHostReclaimsRightSafeArea &&
                   !reclaimAnswerRightSafeArea && {
                     right: noteModalInsets.right,
                   },
@@ -8232,8 +8373,7 @@ export default function ReviewQuestionScreen({
                 shouldOffsetSrsCardToSide
                   ? styles.ankiSrsProgressionOverlaySide
                   : styles.ankiSrsProgressionOverlayCentered,
-                safeAreaReclaimsRightRail &&
-                  reclaimPromptRightSafeArea &&
+                promptHostReclaimsRightSafeArea &&
                   !reclaimAnkiCardRightSafeArea && {
                     right: noteModalInsets.right,
                   },
@@ -8254,7 +8394,7 @@ export default function ReviewQuestionScreen({
         {effectiveAnkiCardMode &&
           !ankiWrongOptionsVisible &&
           ((shouldShowSrsProgressionCard && !shouldUseCompactSrsProgressionCard) ||
-            showAnkiSkipChip ||
+            hasCardActions ||
             shouldShowAnkiReviewItemMetadata) && (
             <View
               testID="anki-pre-card-overlay-row"
@@ -8270,43 +8410,24 @@ export default function ReviewQuestionScreen({
               style={[
                 styles.ankiPreCardOverlayRow,
                 isCompactAnkiViewport && { marginBottom: 6 },
-                safeAreaReclaimsRightRail &&
-                  reclaimPromptRightSafeArea &&
-                  !reclaimAnkiCardRightSafeArea && {
-                    right: noteModalInsets.right,
-                  },
+                ankiPreCardRowNeedsRightRailInset && {
+                  right: noteModalInsets.right,
+                },
                 { justifyContent: ankiPreCardOverlayJustification },
               ]}
             >
-              {shouldShowAnkiReviewItemMetadata &&
-                renderReviewMetadata(true, ankiMetadataNeedsRightRailClearance)}
-              {showAnkiSkipChip && (
-                <TouchableOpacity
-                  style={[
-                    styles.ankiPreRevealSkipChip,
-                    theme.isDark
-                      ? styles.ankiPreRevealSkipChipDark
-                      : styles.ankiPreRevealSkipChipLight,
-                  ]}
-                  onPress={handleAnkiSkipButton}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                  accessibilityLabel="Skip this card"
-                >
-                  <Ionicons
-                    name="play-skip-forward"
-                    size={16}
-                    color={theme.isDark ? "#D1D5DB" : "#334155"}
-                  />
-                  <Text
-                    style={[
-                      styles.ankiPreRevealSkipChipText,
-                      { color: theme.isDark ? "#D1D5DB" : "#334155" },
-                    ]}
-                  >
-                    Skip
-                  </Text>
-                </TouchableOpacity>
+              {shouldShowAnkiReviewItemMetadata && renderReviewMetadata(true, false)}
+              {hasCardActions && (
+                <View style={styles.ankiCardActions}>
+                  {undoAction}
+                  {showAnkiSkipChip &&
+                    renderCardAction(
+                      "Skip",
+                      "Skip this card",
+                      "play-skip-forward",
+                      handleAnkiSkipButton,
+                    )}
+                </View>
               )}
             </View>
           )}
@@ -8891,6 +9012,22 @@ export default function ReviewQuestionScreen({
             style={[
               styles.answerContainer,
               useCompactTypedLayout && styles.compactTypedAnswer,
+              useCompactTypedLayout &&
+                shouldRenderFloatingReviewTools &&
+                activeKeyboardHeight === 0 &&
+                (showWrapUpButton ||
+                  showWrapUpIndicator ||
+                  showReviewSearchButton ||
+                  canToggleJitaiFont) && {
+                  paddingTop: Math.max(
+                    0,
+                    (hasFloatingToolButtonsRow
+                      ? floatingRow2BottomY
+                      : floatingRow1BottomY) +
+                      8 -
+                      promptViewportTopY,
+                  ),
+                },
               hideTypedAnswerInput && !isPausedOnAnswer && { flexShrink: 1 },
               // SafeAreaView already spans the full width when Duo has a
               // reclaimable right rail; apply a positive right margin only when
@@ -8902,7 +9039,18 @@ export default function ReviewQuestionScreen({
                 },
             ]}
           >
-            {undoAction && <View style={styles.typedUndoRow}>{undoAction}</View>}
+            {undoAction && (
+              <View
+                style={[
+                  styles.typedUndoRow,
+                  typedUndoNeedsRightRailClearance && {
+                    marginRight: 14 + noteModalInsets.right,
+                  },
+                ]}
+              >
+                {undoAction}
+              </View>
+            )}
             <View
               testID={
                 shouldShowPausedSubjectDetails
@@ -9674,7 +9822,7 @@ const styles = StyleSheet.create({
   progressBarContainer: {
     height: 4,
     backgroundColor: "rgba(255, 255, 255, 0.3)",
-    width: "100%",
+    alignSelf: "stretch",
   },
   progressBar: {
     height: "100%",
@@ -10577,16 +10725,17 @@ const styles = StyleSheet.create({
       },
     }),
   },
-  ankiPreCardRow: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    marginBottom: 10,
-  },
   ankiPreCardOverlayRow: {
     position: "absolute",
     bottom: 0,
     left: 0,
     right: 0,
+    backgroundColor: "transparent",
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 8,
+    marginBottom: 10,
+    zIndex: 10,
   },
   ankiCardActions: {
     flexDirection: "row",
@@ -10594,22 +10743,15 @@ const styles = StyleSheet.create({
     gap: 8,
     marginLeft: "auto",
     marginRight: 14,
+    flexShrink: 0,
   },
   typedUndoRow: {
     alignSelf: "flex-end",
     marginRight: 14,
     marginBottom: 10,
   },
-  ankiPreRevealSkipChip: {
-    flexShrink: 0,
-    alignSelf: "flex-end",
-    marginRight: 14,
-    marginBottom: 10,
-  },
-  srsAboveCardActions: {
-    bottom: "100%",
-  },
   ankiCardAction: {
+    flexShrink: 0,
     zIndex: 10,
     flexDirection: "row",
     alignItems: "center",
@@ -11019,7 +11161,6 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 16,
     minWidth: 76,
-    maxWidth: 86,
     justifyContent: "center",
   },
   floatingWrapUpButtonTextCover: {

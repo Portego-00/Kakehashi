@@ -1970,6 +1970,7 @@ export default function CrosswordSessionScreen() {
 
       <KeyboardAvoidingView
         style={styles.keyboardArea}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
       <ScrollView
         ref={mainScrollRef}

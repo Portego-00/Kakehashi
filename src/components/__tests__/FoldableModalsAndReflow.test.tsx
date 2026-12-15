@@ -125,6 +125,15 @@ describe("iPhone Duo modal and keyboard avoidance regressions", () => {
       (node) => typeof node.props.onLayout === "function" && node.props.style,
     )[0];
 
+    // Before first onLayout, avoid a 1-frame 82 -> 10 jump on centered/top-offset pageSheets.
+    expect(StyleSheet.flatten(rootContainer.props.style).paddingTop).toBe(10);
+
+    // Full-screen Duo Unfolded Portrait presentation clears the 82pt top cutout.
+    act(() => {
+      rootContainer.props.onLayout({
+        nativeEvent: { layout: { x: 0, y: 0, width: 669, height: 951 } },
+      });
+    });
     expect(StyleSheet.flatten(rootContainer.props.style).paddingTop).toBe(82);
 
     mockInsets.left = 84;

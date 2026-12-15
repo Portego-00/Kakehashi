@@ -1,6 +1,6 @@
 import type { ScrollViewInstance } from "react-native";
 import React, { useEffect, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import {
   resolveBottomActionPadding,
   useCenteredSheetSafeArea,

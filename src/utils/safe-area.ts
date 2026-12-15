@@ -1,25 +1,39 @@
-import { createContext, useCallback, useContext, useMemo, useState } from "react";
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   type LayoutChangeEvent,
   Platform,
   useWindowDimensions,
 } from "react-native";
 import * as SafeAreaContext from "react-native-safe-area-context";
-import type { EdgeInsets } from "react-native-safe-area-context";
+import type { EdgeInsets, Rect } from "react-native-safe-area-context";
 import {
   getIosDuoPosture,
   IPHONE_DUO_METRICS,
+  isIosNonFullScreenWindow,
 } from "./foldable-posture";
 import {
   type SystemOcclusionMetrics,
+  type SystemOcclusionSnapshot,
   useSystemOcclusion,
+  useSystemOcclusionSnapshot,
 } from "./system-occlusion";
 
 const ZERO_INSETS: EdgeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 const FALLBACK_INSETS_CONTEXT = createContext<EdgeInsets | null>(null);
+const FALLBACK_FRAME_CONTEXT = createContext<Rect | null>(null);
 const insetsContext =
   SafeAreaContext.SafeAreaInsetsContext ?? FALLBACK_INSETS_CONTEXT;
+const frameContext =
+  SafeAreaContext.SafeAreaFrameContext ?? FALLBACK_FRAME_CONTEXT;
 const hasNativeContext = Boolean(SafeAreaContext.SafeAreaInsetsContext);
+const hasNativeFrameContext = Boolean(SafeAreaContext.SafeAreaFrameContext);
 
 function useStableInsets(
   insets: Partial<EdgeInsets> | null | undefined,
@@ -190,9 +204,7 @@ export function useCenteredSheetSafeArea(insets: EdgeInsets): {
         ? 0
         : containerSize.height > 0
           ? insets.top
-          : insets.top >= IPHONE_DUO_METRICS.unfoldedPortraitMinTopInset
-            ? insets.top
-            : 0;
+          : 0;
 
   return {
     isCenteredSheet,
@@ -242,8 +254,13 @@ export function resolveInlineTopRightStatusHeaderPadding(
   compactTopPadding = 16,
   baseHorizontalPadding = 16,
   topRightOcclusionWidth?: number,
+  windowHeight?: number,
 ): { paddingTop: number; paddingRight: number } {
-  const duoPosture = getIosDuoPosture(insets, windowWidth, windowWidth + 1);
+  const effectiveHeight =
+    typeof windowHeight === "number" && windowHeight > 0
+      ? windowHeight
+      : windowWidth + 1;
+  const duoPosture = getIosDuoPosture(insets, windowWidth, effectiveHeight);
   if (duoPosture.isUnfoldedPortraitInlineHeader) {
     const idleWidth = IPHONE_DUO_METRICS.unfoldedPortraitIdleHeaderOcclusionWidth;
     const clearWidth = Math.max(
@@ -290,10 +307,12 @@ export function useInlineTopRightStatusHeaderPadding(
         compactTopPadding,
         baseHorizontalPadding,
         occlusion.topRightHeaderOcclusionWidth,
+        windowHeight,
       ),
     [
       insets,
       windowWidth,
+      windowHeight,
       legacyTopPadding,
       compactTopPadding,
       baseHorizontalPadding,
@@ -648,6 +667,7 @@ export function resolveReviewOverlayTopAnchor(
   windowWidth: number,
   windowHeight: number,
   topRightHeaderOcclusionWidth?: number,
+  appTextScale = 1,
 ): {
   headerTopPadding: number;
   headerBottom: number;
@@ -667,6 +687,7 @@ export function resolveReviewOverlayTopAnchor(
         16,
         16,
         topRightHeaderOcclusionWidth,
+        windowHeight,
       )
     : null;
   const headerTopPadding =
@@ -680,9 +701,18 @@ export function resolveReviewOverlayTopAnchor(
             ? 10
             : 60;
   const isDuoCoverPortraitSideRail = duoPosture.isCoverPortraitSideRail;
+  // Scale header height reserve when appTextSizeScale > 1 so the progress bar
+  // stays cleanly above floating Wrap Up / Search / SRS pills at 1.25x text.
+  const scaledHeaderExtraHeight =
+    Number.isFinite(appTextScale) && appTextScale > 1
+      ? Math.ceil((appTextScale - 1) * 32)
+      : 0;
   const headerBottom = isDuoUnfoldedPortraitInlineHeader
-    ? Math.max(insets.top + 4, headerTopPadding + 54)
-    : headerTopPadding + 54 + (isDuoCoverPortraitSideRail ? 8 : 0);
+    ? Math.max(insets.top + 4, headerTopPadding + 54 + scaledHeaderExtraHeight)
+    : headerTopPadding +
+      54 +
+      scaledHeaderExtraHeight +
+      (isDuoCoverPortraitSideRail ? 8 : 0);
   const floatingTop = isDuoUnfoldedPortraitInlineHeader
     ? headerBottom + 10
     : insets.top <= 0 || windowHeight <= 520
@@ -696,4 +726,323 @@ export function resolveReviewOverlayTopAnchor(
     isDuoUnfoldedPortraitInlineHeader,
     inlineHeaderPadding,
   };
+}
+
+function formatSafeAreaSizeKey(width: number, height: number): string {
+  return `${Math.round(width)}x${Math.round(height)}`;
+}
+
+function insetsEqual(a: EdgeInsets | null | undefined, b: EdgeInsets | null | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.top === b.top &&
+    a.right === b.right &&
+    a.bottom === b.bottom &&
+    a.left === b.left
+  );
+}
+
+/**
+ * Derives Frame-0 safe-area insets from a live iOS 27.1+
+ * `SystemOcclusionSnapshot` matching `(windowWidth, windowHeight)` when
+ * `RNCSafeAreaProvider` has not yet emitted `onInsetsChange` for the new
+ * foldable display or orientation.
+ */
+export function deriveSafeAreaInsetsFromOcclusionSnapshot(
+  snapshot: SystemOcclusionSnapshot | null | undefined,
+  windowWidth: number,
+  windowHeight: number,
+  fallbackBottom: number,
+): EdgeInsets | null {
+  if (
+    !snapshot ||
+    !snapshot.supported ||
+    windowWidth <= 0 ||
+    windowHeight <= 0 ||
+    Math.abs(snapshot.boundsWidth - windowWidth) > 4 ||
+    Math.abs(snapshot.boundsHeight - windowHeight) > 4
+  ) {
+    return null;
+  }
+
+  const bottom = Math.max(0, fallbackBottom);
+  if (snapshot.verticalBarEdge === "trailing") {
+    let trailingWidth = 0;
+    for (const r of snapshot.regions) {
+      if (r.x >= windowWidth / 2 && r.x + r.width >= windowWidth - 4) {
+        trailingWidth = Math.max(trailingWidth, windowWidth - r.x);
+      }
+    }
+    if (trailingWidth >= IPHONE_DUO_METRICS.sideRailInsetThreshold) {
+      return { top: 0, right: Math.round(trailingWidth), bottom, left: 0 };
+    }
+  } else if (snapshot.verticalBarEdge === "leading") {
+    let leadingWidth = 0;
+    for (const r of snapshot.regions) {
+      if (r.x <= 4 && r.x + r.width <= windowWidth / 2) {
+        leadingWidth = Math.max(leadingWidth, r.x + r.width);
+      }
+    }
+    if (leadingWidth >= IPHONE_DUO_METRICS.sideRailInsetThreshold) {
+      return { top: 0, right: 0, bottom, left: Math.round(leadingWidth) };
+    }
+  } else if (
+    windowWidth >= IPHONE_DUO_METRICS.unfoldedPortraitMinWidth &&
+    windowHeight > windowWidth
+  ) {
+    let topHeight = 0;
+    for (const r of snapshot.regions) {
+      if (
+        r.y <= 4 &&
+        r.x >= windowWidth * 0.35 &&
+        r.height >= IPHONE_DUO_METRICS.unfoldedPortraitMinTopInset
+      ) {
+        topHeight = Math.max(topHeight, r.y + r.height);
+      }
+    }
+    if (topHeight >= IPHONE_DUO_METRICS.unfoldedPortraitMinTopInset) {
+      return { top: Math.round(topHeight), right: 0, bottom, left: 0 };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Synchronizes iOS `SafeAreaInsetsContext` with live `useWindowDimensions()`
+ * across foldable display handoffs and 90° rotations.
+ *
+ * On iPhone Duo, `useWindowDimensions()` updates immediately when folding
+ * (`Unfolded Portrait -> Cover Portrait`) or rotating (`Unfolded Portrait <->
+ * Unfolded Landscape`), while `RNCSafeAreaProviderComponentView` can lag by
+ * 500ms–1,000ms+ before emitting `onInsetsChange`. Combining new window
+ * dimensions with stale pre-fold insets (`top: 82, right: 0` on a `466x678`
+ * Cover display) drops headers by 82pt, shrinks review prompts, squishes answer
+ * inputs against native right-rail padding, and snaps violently once native
+ * insets catch up. When `rawFrame` disagrees with `(windowWidth, windowHeight)`,
+ * resolve the target posture's insets immediately from live matching occlusion
+ * or the session's observed native insets cache for that exact geometry.
+ */
+export function resolveDisplaySyncedSafeAreaMetrics({
+  rawInsets,
+  rawFrame,
+  windowWidth,
+  windowHeight,
+  occlusionSnapshot,
+  cachedInsetsBySize,
+  platformOS = Platform.OS,
+  isNonFullScreenWindow = isIosNonFullScreenWindow(platformOS),
+}: {
+  rawInsets: EdgeInsets | null;
+  rawFrame: Rect | null;
+  windowWidth: number;
+  windowHeight: number;
+  occlusionSnapshot?: SystemOcclusionSnapshot | null;
+  cachedInsetsBySize: ReadonlyMap<string, EdgeInsets>;
+  platformOS?: string;
+  isNonFullScreenWindow?: boolean;
+}): {
+  insets: EdgeInsets | null;
+  frame: Rect | null;
+  isMatched: boolean;
+} {
+  if (
+    platformOS !== "ios" ||
+    !rawInsets ||
+    !rawFrame ||
+    windowWidth <= 0 ||
+    windowHeight <= 0 ||
+    rawFrame.width <= 0 ||
+    rawFrame.height <= 0 ||
+    Math.abs(rawFrame.x) > 2 ||
+    Math.abs(rawFrame.y) > 2
+  ) {
+    return { insets: rawInsets, frame: rawFrame, isMatched: true };
+  }
+
+  const isMatched =
+    Math.abs(rawFrame.width - windowWidth) <= 2 &&
+    Math.abs(rawFrame.height - windowHeight) <= 2;
+  if (isMatched) {
+    return { insets: rawInsets, frame: rawFrame, isMatched: true };
+  }
+
+  const nextFrame: Rect = {
+    x: 0,
+    y: 0,
+    width: windowWidth,
+    height: windowHeight,
+  };
+  const sizeKey = formatSafeAreaSizeKey(windowWidth, windowHeight);
+  // In Split View / Stage Manager (both iPad and unfolded iPhone Duo), identical
+  // window dimensions can sit on opposite screen edges with different safe-area
+  // insets (e.g. Duo Left pane right:0 vs Right pane right:84), so never replay
+  // a size-only cached inset entry while non-full-screen.
+  const cached = isNonFullScreenWindow
+    ? null
+    : (cachedInsetsBySize.get(sizeKey) ?? null);
+  const fromOcclusion = deriveSafeAreaInsetsFromOcclusionSnapshot(
+    occlusionSnapshot,
+    windowWidth,
+    windowHeight,
+    cached?.bottom ?? rawInsets.bottom,
+  );
+
+  // Duo Cover Landscape-Left (`left: 84`) and Cover Landscape-Right (`right: 84`)
+  // share identical `678x466` bounds, so require live occlusion agreement before
+  // replaying a cached single-sided rail on Cover Landscape dimensions.
+  const isAmbiguousCoverLandscape =
+    cached !== null &&
+    windowWidth > windowHeight &&
+    windowWidth < IPHONE_DUO_METRICS.coverLandscapeMaxWidth &&
+    (cached.left > 0) !== (cached.right > 0);
+
+  if (fromOcclusion) {
+    if (
+      cached &&
+      (cached.left > 0) === (fromOcclusion.left > 0) &&
+      (cached.right > 0) === (fromOcclusion.right > 0) &&
+      (cached.top > 0) === (fromOcclusion.top > 0)
+    ) {
+      return { insets: cached, frame: nextFrame, isMatched: false };
+    }
+    return { insets: fromOcclusion, frame: nextFrame, isMatched: false };
+  }
+
+  if (cached && !isAmbiguousCoverLandscape) {
+    return { insets: cached, frame: nextFrame, isMatched: false };
+  }
+
+  return { insets: rawInsets, frame: rawFrame, isMatched: false };
+}
+
+const MAX_OBSERVED_IOS_SAFE_AREA_CACHE_ENTRIES = 24;
+const observedIosSafeAreaInsetsBySize = new Map<string, EdgeInsets>();
+
+export function resetObservedIosSafeAreaInsetsCacheForTesting(): void {
+  observedIosSafeAreaInsetsBySize.clear();
+}
+
+/**
+ * Root provider mounted beneath ExpoRoot's `<SafeAreaProvider>` that eliminates
+ * cross-display stale safe-area inset lags on iOS fold/unfold/rotation while
+ * remaining a zero-overhead pass-through on Android, Web, and steady-state iOS.
+ */
+export function DisplaySyncedSafeAreaProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const rawInsets = useContext(insetsContext);
+  const rawFrame = useContext(frameContext);
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const occlusionSnapshot = useSystemOcclusionSnapshot();
+
+  const isNonFullScreen = isIosNonFullScreenWindow();
+  const isMatchedNativeRoot =
+    Platform.OS === "ios" &&
+    !isNonFullScreen &&
+    rawInsets !== null &&
+    rawFrame !== null &&
+    windowWidth > 0 &&
+    windowHeight > 0 &&
+    Math.abs(rawFrame.x) <= 2 &&
+    Math.abs(rawFrame.y) <= 2 &&
+    Math.abs(rawFrame.width - windowWidth) <= 2 &&
+    Math.abs(rawFrame.height - windowHeight) <= 2;
+
+  const matchedTop = isMatchedNativeRoot ? rawInsets.top : null;
+  const matchedRight = isMatchedNativeRoot ? rawInsets.right : null;
+  const matchedBottom = isMatchedNativeRoot ? rawInsets.bottom : null;
+  const matchedLeft = isMatchedNativeRoot ? rawInsets.left : null;
+  const matchedSizeKey = isMatchedNativeRoot
+    ? formatSafeAreaSizeKey(windowWidth, windowHeight)
+    : null;
+
+  useEffect(() => {
+    if (
+      matchedSizeKey === null ||
+      matchedTop === null ||
+      matchedRight === null ||
+      matchedBottom === null ||
+      matchedLeft === null
+    ) {
+      return;
+    }
+    const nextEntry: EdgeInsets = {
+      top: matchedTop,
+      right: matchedRight,
+      bottom: matchedBottom,
+      left: matchedLeft,
+    };
+    if (!insetsEqual(observedIosSafeAreaInsetsBySize.get(matchedSizeKey), nextEntry)) {
+      observedIosSafeAreaInsetsBySize.delete(matchedSizeKey);
+      observedIosSafeAreaInsetsBySize.set(matchedSizeKey, nextEntry);
+      while (
+        observedIosSafeAreaInsetsBySize.size >
+        MAX_OBSERVED_IOS_SAFE_AREA_CACHE_ENTRIES
+      ) {
+        const oldestKey = observedIosSafeAreaInsetsBySize.keys().next().value;
+        if (oldestKey === undefined) break;
+        observedIosSafeAreaInsetsBySize.delete(oldestKey);
+      }
+    }
+  }, [matchedSizeKey, matchedTop, matchedRight, matchedBottom, matchedLeft]);
+
+  const resolved = resolveDisplaySyncedSafeAreaMetrics({
+    rawInsets,
+    rawFrame,
+    windowWidth,
+    windowHeight,
+    occlusionSnapshot,
+    cachedInsetsBySize: observedIosSafeAreaInsetsBySize,
+    isNonFullScreenWindow: isNonFullScreen,
+  });
+
+  // Preserve object identity via primitive memo keys so when `RNCSafeAreaProvider`
+  // catches up with identical numeric values, downstream consumers skip re-rendering.
+  const iTop = resolved.insets?.top ?? null;
+  const iRight = resolved.insets?.right ?? null;
+  const iBottom = resolved.insets?.bottom ?? null;
+  const iLeft = resolved.insets?.left ?? null;
+  const stableInsets = useMemo<EdgeInsets | null>(
+    () =>
+      iTop !== null && iRight !== null && iBottom !== null && iLeft !== null
+        ? { top: iTop, right: iRight, bottom: iBottom, left: iLeft }
+        : null,
+    [iTop, iRight, iBottom, iLeft],
+  );
+
+  const fX = resolved.frame?.x ?? null;
+  const fY = resolved.frame?.y ?? null;
+  const fW = resolved.frame?.width ?? null;
+  const fH = resolved.frame?.height ?? null;
+  const stableFrame = useMemo<Rect | null>(
+    () =>
+      fX !== null && fY !== null && fW !== null && fH !== null
+        ? { x: fX, y: fY, width: fW, height: fH }
+        : null,
+    [fX, fY, fW, fH],
+  );
+
+  if (
+    Platform.OS !== "ios" ||
+    !hasNativeContext ||
+    !hasNativeFrameContext ||
+    !stableInsets ||
+    !stableFrame
+  ) {
+    return React.createElement(React.Fragment, null, children);
+  }
+
+  return React.createElement(
+    SafeAreaContext.SafeAreaFrameContext.Provider,
+    { value: stableFrame },
+    React.createElement(
+      SafeAreaContext.SafeAreaInsetsContext.Provider,
+      { value: stableInsets },
+      children,
+    ),
+  );
 }

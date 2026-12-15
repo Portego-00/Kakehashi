@@ -65,6 +65,7 @@ import { shouldUseNativeReviewNotificationSystem } from "../src/utils/reviewNoti
 import { useAuthStore, useSettingsStore } from "../src/utils/store";
 import { startupDiagnostics } from "../src/utils/startupDiagnostics";
 import { azureSpeechService } from "../src/utils/azureSpeech";
+import { DisplaySyncedSafeAreaProvider } from "../src/utils/safe-area";
 import { ThemeProvider, useTheme } from "../src/utils/theme";
 
 // Import debug utilities in DEV mode
@@ -1108,15 +1109,17 @@ function RootLayoutContentInner() {
 function RootLayoutContent() {
   const { theme } = useTheme();
   return (
-    <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.backgroundColor }}>
-      <ErrorBoundary>
-        <AppKeyboardProvider>
-          <BackgroundTasksProvider>
-            <RootLayoutContentInner />
-          </BackgroundTasksProvider>
-        </AppKeyboardProvider>
-      </ErrorBoundary>
-    </GestureHandlerRootView>
+    <DisplaySyncedSafeAreaProvider>
+      <GestureHandlerRootView style={{ flex: 1, backgroundColor: theme.backgroundColor }}>
+        <ErrorBoundary>
+          <AppKeyboardProvider>
+            <BackgroundTasksProvider>
+              <RootLayoutContentInner />
+            </BackgroundTasksProvider>
+          </AppKeyboardProvider>
+        </ErrorBoundary>
+      </GestureHandlerRootView>
+    </DisplaySyncedSafeAreaProvider>
   );
 }
 

@@ -4825,6 +4825,7 @@ export default function LessonDetailScreen({
     20,
     16,
     systemOcclusion.topRightHeaderOcclusionWidth,
+    layout.height,
   );
   const lessonHeaderTopPadding =
     Platform.OS === "ios"

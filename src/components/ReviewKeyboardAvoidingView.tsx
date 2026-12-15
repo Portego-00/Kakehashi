@@ -100,7 +100,11 @@ function IosReviewKeyboardAvoidingView({
     if (!previous || previous.x !== layout.x || previous.y !== layout.y ||
       previous.width !== layout.width || previous.height !== layout.height) {
       lastLayoutRef.current = layout;
-      bumpSharedValue(layoutVersion);
+      // Avoid redundant UI-thread measure() worklet runs on every intermediate
+      // fold/unfold/rotation animation frame when no keyboard is open.
+      if (!previous || (enabled && keyboard.height.value > 0)) {
+        bumpSharedValue(layoutVersion);
+      }
     }
     onLayout?.(event);
   };

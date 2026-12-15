@@ -12,6 +12,7 @@ import {
   FlatList,
   Keyboard,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -426,6 +427,7 @@ export default function NoteSubjectLinkPicker({
           onRequestClose={() => setShowVocabularyTypes(false)}
         >
           <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
             style={styles.filterKeyboardContainer}
           >
             <View

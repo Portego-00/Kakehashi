@@ -1,6 +1,6 @@
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
-import { FlatList, StyleSheet, View } from "react-native";
+import { FlatList, Platform, StyleSheet, View } from "react-native";
 
 import { withTiming } from "react-native-reanimated";
 import SubjectSearchScreen from "../SubjectSearchScreen";
@@ -10,6 +10,7 @@ const mockDashboardData = { assignments: [] };
 let mockDimensions = { width: 390, height: 844, scale: 3, fontScale: 1 };
 let mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
 let mockSupportsNativeTabs = false;
+let mockIsDark = false;
 
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
   __esModule: true, default: () => mockDimensions,
@@ -96,15 +97,41 @@ jest.mock("expo-blur", () => {
 jest.mock("@expo/vector-icons", () => {
   const React = jest.requireActual("react");
   const { Text } = jest.requireActual("react-native");
-  return { Ionicons: ({ name }: { name: string }) => React.createElement(Text, null, name) };
+  return {
+    Ionicons: ({ name, color }: { name: string; color?: string }) =>
+      React.createElement(Text, { style: color ? { color } : undefined }, name),
+  };
 });
 jest.mock("../../components/GlassButton", () => {
   const React = jest.requireActual("react");
-  const { TouchableOpacity } = jest.requireActual("react-native");
+  const { Text, TouchableOpacity } = jest.requireActual("react-native");
   return {
-    GlassButton: ({ children, onPress }: { children: React.ReactNode; onPress: () => void }) =>
-      React.createElement(TouchableOpacity, { onPress }, children),
-    getHeaderGlassIconColor: (theme: { headerText?: string }) => theme?.headerText ?? "#000000",
+    GlassButton: ({
+      children,
+      iconName,
+      iconColor,
+      onPress,
+    }: {
+      children?: React.ReactNode;
+      iconName?: string;
+      iconColor?: string;
+      onPress?: () => void;
+    }) =>
+      React.createElement(
+        TouchableOpacity,
+        {
+          onPress,
+          testID: iconName ? `glass-button-${iconName}` : undefined,
+        },
+        children ??
+          (iconName
+            ? React.createElement(
+                Text,
+                { style: iconColor ? { color: iconColor } : undefined },
+                iconName,
+              )
+            : null),
+      ),
   };
 });
 jest.mock("../../utils/subjectColors", () => ({
@@ -114,9 +141,16 @@ jest.mock("../../utils/subjectColors", () => ({
 jest.mock("../../utils/theme", () => ({
   useTheme: () => ({
     theme: {
-      isDark: false, primary: "#6d28d9", textColor: "#111111", textSecondary: "#666666",
-      textLight: "#888888", border: "#dddddd", cardBackground: "#ffffff",
-      backgroundColor: "#f5f5f5", error: "#dc2626",
+      isDark: mockIsDark,
+      primary: "#6d28d9",
+      textColor: mockIsDark ? "#f5f5f5" : "#111111",
+      textSecondary: mockIsDark ? "#b0b0b0" : "#666666",
+      textLight: "#888888",
+      border: mockIsDark ? "#333333" : "#dddddd",
+      cardBackground: mockIsDark ? "#1e1e1e" : "#ffffff",
+      backgroundColor: mockIsDark ? "#121212" : "#f5f5f5",
+      headerText: "#ffffff",
+      error: "#dc2626",
     },
   }),
 }));
@@ -126,6 +160,7 @@ beforeEach(() => {
   mockDimensions = { width: 390, height: 844, scale: 3, fontScale: 1 };
   mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
   mockSupportsNativeTabs = false;
+  mockIsDark = false;
 });
 afterEach(() => jest.useRealTimers());
 
@@ -204,6 +239,57 @@ it("keeps native search actions reachable as the window opens, closes, and moves
   expect(screen.getAllByLabelText("Search filters")).toHaveLength(1);
 });
 
+it("keeps native search actions in the bottom floating bar on iPad mini portrait", async () => {
+  const originalIsPadDescriptor = Object.getOwnPropertyDescriptor(Platform, "isPad");
+  Object.defineProperty(Platform, "isPad", { value: true, configurable: true });
+  mockSupportsNativeTabs = true;
+  mockDimensions = { ...mockDimensions, width: 756, height: 1158 };
+  mockInsets = { top: 32, right: 0, bottom: 20, left: 0 };
+  try {
+    const screen = render(<SubjectSearchScreen />);
+    await waitFor(() => expect(screen.UNSAFE_getByType(FlatList).props.data).toHaveLength(200));
+    const floatingControls = screen.UNSAFE_getAllByType(View).find((view) =>
+      StyleSheet.flatten(view.props.style)?.position === "absolute"
+      && StyleSheet.flatten(view.props.style)?.borderRadius === 30);
+    expect(floatingControls).toBeDefined();
+    expect(StyleSheet.flatten(screen.UNSAFE_getAllByType(View)[0].props.style)).toMatchObject({
+      paddingTop: 60,
+    });
+
+    // Compact iPad Split View / Slide Over (< 678pt) switches back to top inline buttons
+    mockDimensions = { ...mockDimensions, width: 375, height: 834 };
+    screen.rerender(<SubjectSearchScreen />);
+    const compactFloatingControls = screen.UNSAFE_getAllByType(View).find((view) =>
+      StyleSheet.flatten(view.props.style)?.position === "absolute"
+      && StyleSheet.flatten(view.props.style)?.borderRadius === 30);
+    expect(compactFloatingControls).toBeUndefined();
+  } finally {
+    if (originalIsPadDescriptor) {
+      Object.defineProperty(Platform, "isPad", originalIsPadDescriptor);
+    } else {
+      delete (Platform as { isPad?: boolean }).isPad;
+    }
+  }
+});
+
+it("does not double-apply horizontal safe-area insets on RadicalFilters inside SubjectSearchScreen", async () => {
+  mockDimensions = { width: 466, height: 678, scale: 3, fontScale: 1 };
+  mockInsets = { top: 0, bottom: 18, left: 0, right: 84 };
+  const screen = render(<SubjectSearchScreen />);
+  const input = await screen.findByPlaceholderText("Kanji, vocab, meanings, or radicals");
+  fireEvent.changeText(input, "tree");
+  await act(async () => { jest.advanceTimersByTime(400); });
+  const chip = await screen.findByText("By radical · 1");
+  let row = chip.parent;
+  while (row && StyleSheet.flatten(row.props.style)?.flexDirection !== "row") {
+    row = row.parent;
+  }
+  expect(row).toBeTruthy();
+  const rowStyle = StyleSheet.flatten(row!.props.style);
+  expect(rowStyle.paddingRight).toBeUndefined();
+  expect(rowStyle.paddingHorizontal).toBe(16);
+});
+
 it("can isolate radical matches and returns to all results when the query changes", async () => {
   const screen = render(<SubjectSearchScreen />);
   const input = await screen.findByPlaceholderText("Kanji, vocab, meanings, or radicals");
@@ -228,4 +314,34 @@ it("can isolate radical matches and returns to all results when the query change
   // Finishing the debounce must not reopen the chips for stale matches.
   expect(withTiming).toHaveBeenCalledWith(0, expect.anything());
   expect(withTiming).not.toHaveBeenCalledWith(1, expect.anything());
+});
+
+it("renders dark #000000 search action icons in Light mode on Android and iOS < 26 and headerText in Dark mode", async () => {
+  const originalOSDescriptor = Object.getOwnPropertyDescriptor(Platform, "OS");
+  try {
+    for (const os of ["android", "ios"] as const) {
+      Object.defineProperty(Platform, "OS", { value: os, configurable: true });
+      mockIsDark = false;
+      mockSupportsNativeTabs = false;
+      const screen = render(<SubjectSearchScreen />);
+      await waitFor(() => expect(screen.UNSAFE_getByType(FlatList).props.data).toHaveLength(200));
+      expect(StyleSheet.flatten(screen.getByText("options").props.style)).toMatchObject({ color: "#000000" });
+      expect(StyleSheet.flatten(screen.getByText("language").props.style)).toMatchObject({ color: "#000000" });
+      expect(StyleSheet.flatten(screen.getByText("camera").props.style)).toMatchObject({ color: "#000000" });
+      screen.unmount();
+    }
+
+    Object.defineProperty(Platform, "OS", { value: "android", configurable: true });
+    mockIsDark = true;
+    const darkScreen = render(<SubjectSearchScreen />);
+    await waitFor(() => expect(darkScreen.UNSAFE_getByType(FlatList).props.data).toHaveLength(200));
+    expect(StyleSheet.flatten(darkScreen.getByText("options").props.style)).toMatchObject({ color: "#ffffff" });
+    expect(StyleSheet.flatten(darkScreen.getByText("language").props.style)).toMatchObject({ color: "#ffffff" });
+    expect(StyleSheet.flatten(darkScreen.getByText("camera").props.style)).toMatchObject({ color: "#ffffff" });
+    darkScreen.unmount();
+  } finally {
+    if (originalOSDescriptor) {
+      Object.defineProperty(Platform, "OS", originalOSDescriptor);
+    }
+  }
 });

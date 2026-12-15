@@ -1055,6 +1055,7 @@ export default function SubjectDetailsScreen() {
       onRequestClose={closeNoteModal}
     >
       <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
         style={[
           styles.modalOverlay,
           {
@@ -1161,7 +1162,7 @@ export default function SubjectDetailsScreen() {
     case "radical":
       return (
         <>
-          <StatusBar style={theme.statusBarStyle} />
+          <StatusBar style="light" />
           {renderReturnShortcutInput()}
           <RadicalDetails
             radical={prepareRadicalData()}
@@ -1198,7 +1199,7 @@ export default function SubjectDetailsScreen() {
     case "kanji":
       return (
         <>
-          <StatusBar style={theme.statusBarStyle} />
+          <StatusBar style="light" />
           {renderReturnShortcutInput()}
           <KanjiDetails
             kanji={prepareKanjiData()}
@@ -1237,7 +1238,7 @@ export default function SubjectDetailsScreen() {
     case "kana_vocabulary":
       return (
         <>
-          <StatusBar style={theme.statusBarStyle} />
+          <StatusBar style="light" />
           {renderReturnShortcutInput()}
           <VocabularyDetails
             vocabulary={prepareVocabularyData()}

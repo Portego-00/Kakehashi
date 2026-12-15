@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   Animated,
   Keyboard,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -151,6 +152,7 @@ export default function TextSearchScreen() {
               paddingRight: (isCompactHeight ? 20 : 24) + insets.right,
             },
           ]}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
           keyboardVerticalOffset={0}
         >
           {/* Mode Selection */}

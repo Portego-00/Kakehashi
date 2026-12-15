@@ -470,27 +470,13 @@ export default function LessonsReviewsCard({
                 {renderLessonPickerButton()}
               </View>
             ) : isLessons && displayCount === 0 && !canResumeLessonSession ? (
-              <Text
-                style={[
-                  styles.nextTimeText,
-                  isGrayedOut
-                    ? { color: theme.isDark ? "#9CA3AF" : "#444" }
-                    : null,
-                ]}
-              >
+              <Text style={styles.nextTimeText}>
                 {nextLessonTime
                   ? formatNextTime(nextLessonTime)
                   : "No lessons available right now."}
               </Text>
             ) : !isLessons && displayCount === 0 && nextReviewTime ? (
-              <Text
-                style={[
-                  styles.nextTimeText,
-                  isGrayedOut
-                    ? { color: theme.isDark ? "#9CA3AF" : "#444" }
-                    : null,
-                ]}
-              >
+              <Text style={styles.nextTimeText}>
                 {formatNextTime(nextReviewTime)}
               </Text>
             ) : (

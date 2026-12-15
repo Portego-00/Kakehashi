@@ -32,6 +32,7 @@ import {
   type MusicPlaylist,
   type SpotifyTrack,
 } from "../../../src/services/spotifyService";
+import { isIosIpadOrMacFormFactor } from "../../../src/utils/foldable-posture";
 import { supportsNativeTabs } from "../../../src/utils/nativeTabs";
 import { useSettingsStore } from "../../../src/utils/store";
 import { useTheme } from "../../../src/utils/theme";
@@ -86,7 +87,8 @@ export default function SongsTab() {
   const { width: windowWidth } = useWindowDimensions();
   const insets = useOptionalSafeAreaInsets();
   const safeContentWidth = Math.max(240, windowWidth - insets.left - insets.right);
-  const isTablet = safeContentWidth > 768;
+  const isIpadTopNativeTabs =
+    supportsNativeTabs() && isIosIpadOrMacFormFactor() && safeContentWidth >= 678;
   const horizontalCardWidth = Math.min(360, Math.round(safeContentWidth * 0.75));
   const inputRef = useRef<TextInputInstance>(null);
   const songsPlaybackSource = useSettingsStore(
@@ -1151,9 +1153,10 @@ export default function SongsTab() {
           styles.header,
           {
             backgroundColor: theme.backgroundColor,
-            paddingTop:
-              (resolveFixedHeaderTopPadding(insets.top)) +
-              (supportsNativeTabs() && isTablet ? 20 : 0),
+            paddingTop: resolveFixedHeaderTopPadding(
+              insets.top,
+              isIpadTopNativeTabs ? 80 : 60,
+            ),
             paddingLeft: 16 + insets.left,
             paddingRight: 16 + insets.right,
           },

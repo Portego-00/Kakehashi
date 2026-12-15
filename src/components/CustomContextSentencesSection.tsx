@@ -798,6 +798,7 @@ export const CustomContextSentencesSection = React.forwardRef<
           ]}
         >
           <KeyboardAvoidingView
+            behavior={Platform.OS === "ios" ? "padding" : "height"}
             style={styles.modalContainer}
           >
             <View

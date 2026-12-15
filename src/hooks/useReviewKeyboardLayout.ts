@@ -8,6 +8,7 @@ import {
 import {
   isCrossDisplayFrameWidth,
   isIosIpadOrMacFormFactor,
+  isIosMultiWindowOrTablet,
 } from "../utils/foldable-posture";
 import {
   getDefaultDockedKeyboardHeight,
@@ -119,19 +120,41 @@ export function useReviewKeyboardLayout({
         )
       : null;
 
-  // Permanently clear a stashed frame during render once target-display
-  // re-evaluation confirms it is hidden (React's adjusting-state-on-prop-change
-  // pattern), so unfolding back to the previous display can never resurrect it.
-  if (reevaluatedIosFrame?.kind === "hidden") {
-    setIosKeyboardState({
-      visible: false,
-      height: 0,
-      avoidingEnabled: true,
-      frame: null,
-      deferredWhileHidden: false,
-      windowWidthAtEvent: windowWidth,
-      windowHeightAtEvent: windowHeight,
-    });
+  // Commit settled re-evaluation results during render (React's adjusting-state-on-prop-change
+  // pattern) so windowWidthAtEvent/windowHeightAtEvent never remain stale and unfolding back
+  // to a previous display can never resurrect a dismissed or pre-fold frame.
+  if (dimsChanged && reevaluatedIosFrame) {
+    if (reevaluatedIosFrame.kind === "hidden") {
+      setIosKeyboardState({
+        visible: false,
+        height: 0,
+        avoidingEnabled: true,
+        frame: null,
+        deferredWhileHidden: false,
+        windowWidthAtEvent: windowWidth,
+        windowHeightAtEvent: windowHeight,
+      });
+    } else if (reevaluatedIosFrame.kind === "suspicious") {
+      setIosKeyboardState({
+        visible: false,
+        height: 0,
+        avoidingEnabled: false,
+        frame: iosKeyboardState.frame,
+        deferredWhileHidden: false,
+        windowWidthAtEvent: windowWidth,
+        windowHeightAtEvent: windowHeight,
+      });
+    } else if (reevaluatedIosFrame.kind === "visible") {
+      setIosKeyboardState({
+        visible: true,
+        height: reevaluatedIosFrame.height,
+        avoidingEnabled: true,
+        frame: iosKeyboardState.frame,
+        deferredWhileHidden: false,
+        windowWidthAtEvent: windowWidth,
+        windowHeightAtEvent: windowHeight,
+      });
+    }
   }
 
   const effectiveIosKeyboard = useMemo(() => {
@@ -188,10 +211,14 @@ export function useReviewKeyboardLayout({
   const defaultDockedKeyboardHeight = getDefaultDockedKeyboardHeight(
     windowWidth,
     windowHeight,
+    Platform.OS,
+    bottomInset,
   );
   const maxDockedKeyboardHeight = getMaxDockedKeyboardHeight(
     windowWidth,
     windowHeight,
+    Platform.OS,
+    bottomInset,
   );
   const [sessionKeyboardHeightState, setSessionKeyboardHeightState] = useState<{
     key: string;
@@ -219,6 +246,7 @@ export function useReviewKeyboardLayout({
 
   const isSameDisplayLiveKeyboardFrame =
     Platform.OS !== "ios" ||
+    isIosMultiWindowOrTablet() ||
     (typeof iosKeyboardState.frame?.width === "number" &&
     Number.isFinite(iosKeyboardState.frame.width) &&
     iosKeyboardState.frame.width > 0
@@ -257,11 +285,6 @@ export function useReviewKeyboardLayout({
   const windowDimsRef = useRef({ width: windowWidth, height: windowHeight });
   const iosKeyboardVisibleRef = useRef(false);
   const iosKeyboardAvoidingEnabledRef = useRef(true);
-  const latestTrustedKeyboardRef = useRef({
-    width: windowWidth,
-    height: windowHeight,
-    kbHeight: 0,
-  });
   const onKeyboardStateChangeRef = useRef(onKeyboardStateChange);
   const onAppBackgroundRef = useRef(onAppBackground);
   useLayoutEffect(() => {
@@ -274,19 +297,12 @@ export function useReviewKeyboardLayout({
       nextKeyboardHeight: number,
       currentW: number,
       currentH: number,
-      frameWidth?: number,
     ) => {
       if (Platform.OS === "ios" || nextKeyboardHeight <= 0) return;
       const maxDocked = getMaxDockedKeyboardHeight(currentW, currentH);
       // Reject unrealistic / mid-fold Unfolded-height transition spikes so they
       // never poison a smaller posture's (e.g., Duo Cover 466x678) prompt band.
       if (nextKeyboardHeight > maxDocked) return;
-      if (
-        Platform.OS === "ios" &&
-        isCrossDisplayFrameWidth(frameWidth, currentW)
-      ) {
-        return;
-      }
       const nextKey = `${Math.round(currentW)}x${Math.round(currentH)}`;
       const defaultForPosture = getDefaultDockedKeyboardHeight(currentW, currentH);
       const isInFoldSettleWindow =
@@ -326,18 +342,11 @@ export function useReviewKeyboardLayout({
     windowDimsRef.current = { width: windowWidth, height: windowHeight };
     iosKeyboardVisibleRef.current = iosKeyboardVisible;
     iosKeyboardAvoidingEnabledRef.current = iosKeyboardAvoidingEnabled;
-    latestTrustedKeyboardRef.current = {
-      width: windowWidth,
-      height: windowHeight,
-      kbHeight: isTrustedLiveKeyboardHeight ? activeKeyboardHeight : 0,
-    };
   }, [
     windowWidth,
     windowHeight,
     iosKeyboardVisible,
     iosKeyboardAvoidingEnabled,
-    isTrustedLiveKeyboardHeight,
-    activeKeyboardHeight,
   ]);
 
   // iOS keyboard listeners with cross-display stashing & suspicious-frame protection.
@@ -362,14 +371,6 @@ export function useReviewKeyboardLayout({
       }
 
       if (resolved.kind === "hidden") {
-        const latestTrusted = latestTrustedKeyboardRef.current;
-        if (latestTrusted.kbHeight > 0) {
-          recordSessionKeyboardHeight(
-            latestTrusted.kbHeight,
-            latestTrusted.width,
-            latestTrusted.height,
-          );
-        }
         iosKeyboardVisibleRef.current = false;
         iosKeyboardAvoidingEnabledRef.current = true;
         onKeyboardStateChangeRef.current?.();
@@ -393,7 +394,12 @@ export function useReviewKeyboardLayout({
         endCoordinates?.width,
         currentWidth,
       );
-      if (isFrameChangeOnly && isCrossDisplay && !iosKeyboardVisibleRef.current) {
+      if (
+        isFrameChangeOnly &&
+        isCrossDisplay &&
+        !isIosMultiWindowOrTablet() &&
+        !iosKeyboardVisibleRef.current
+      ) {
         iosKeyboardAvoidingEnabledRef.current = true;
         onKeyboardStateChangeRef.current?.();
         setIosKeyboardState({
@@ -429,12 +435,6 @@ export function useReviewKeyboardLayout({
       iosKeyboardVisibleRef.current = true;
       iosKeyboardAvoidingEnabledRef.current = true;
       onKeyboardStateChangeRef.current?.();
-      recordSessionKeyboardHeight(
-        resolved.height,
-        currentWidth,
-        currentHeight,
-        endCoordinates?.width,
-      );
       setIosKeyboardState({
         visible: true,
         height: resolved.height,
@@ -453,14 +453,6 @@ export function useReviewKeyboardLayout({
 
     const handleKeyboardDidHide = () => {
       const { width: currentWidth, height: currentHeight } = windowDimsRef.current;
-      const latestTrusted = latestTrustedKeyboardRef.current;
-      if (latestTrusted.kbHeight > 0) {
-        recordSessionKeyboardHeight(
-          latestTrusted.kbHeight,
-          latestTrusted.width,
-          latestTrusted.height,
-        );
-      }
       iosKeyboardVisibleRef.current = false;
       iosKeyboardAvoidingEnabledRef.current = true;
       onKeyboardStateChangeRef.current?.();
@@ -498,7 +490,7 @@ export function useReviewKeyboardLayout({
       willHideSubscription.remove();
       hideSubscription.remove();
     };
-  }, [recordSessionKeyboardHeight]);
+  }, []);
 
   // Android keyboard listeners.
   useEffect(() => {
@@ -580,6 +572,22 @@ export function useReviewKeyboardLayout({
     return () => subscription?.remove?.();
   }, []);
 
+  const androidSyncRafRef = useRef<number | null>(null);
+  const androidSyncTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (androidSyncRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(androidSyncRafRef.current);
+        androidSyncRafRef.current = null;
+      }
+      if (androidSyncTimeoutRef.current !== null) {
+        clearTimeout(androidSyncTimeoutRef.current);
+        androidSyncTimeoutRef.current = null;
+      }
+    };
+  }, []);
+
   const syncAndroidKeyboardMetrics = useCallback(() => {
     if (Platform.OS !== "android") return;
 
@@ -597,8 +605,20 @@ export function useReviewKeyboardLayout({
       }
     };
 
-    requestAnimationFrame(syncMetrics);
-    setTimeout(syncMetrics, 120);
+    if (androidSyncRafRef.current !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(androidSyncRafRef.current);
+    }
+    if (androidSyncTimeoutRef.current !== null) {
+      clearTimeout(androidSyncTimeoutRef.current);
+    }
+    androidSyncRafRef.current = requestAnimationFrame(() => {
+      androidSyncRafRef.current = null;
+      syncMetrics();
+    });
+    androidSyncTimeoutRef.current = setTimeout(() => {
+      androidSyncTimeoutRef.current = null;
+      syncMetrics();
+    }, 120);
   }, [effectiveMountedRef, recordSessionKeyboardHeight]);
 
   return {

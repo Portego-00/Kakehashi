@@ -28,6 +28,7 @@ import {
   type ReadingGoalDay,
   type ReadingGoalsProgress,
 } from "../../../src/services/readingGoalsService";
+import { isIosIpadOrMacFormFactor } from "../../../src/utils/foldable-posture";
 import { supportsNativeTabs } from "../../../src/utils/nativeTabs";
 import { useAuthStore } from "../../../src/utils/store";
 import { useTheme } from "../../../src/utils/theme";
@@ -167,6 +168,8 @@ export default function EpubsTab() {
   const insets = useOptionalSafeAreaInsets();
   const contentWidth = Math.max(240, width - insets.left - insets.right);
   const isTablet = contentWidth > 768;
+  const isIpadTopNativeTabs =
+    supportsNativeTabs() && isIosIpadOrMacFormFactor() && contentWidth >= 678;
   const cardWidth = isTablet ? 220 : Math.min(188, Math.max(156, contentWidth * 0.46));
   const coverHeight = Math.round(cardWidth * 1.35);
   const [books, setBooks] = useState<EpubLibraryItem[]>([]);
@@ -499,9 +502,10 @@ export default function EpubsTab() {
           styles.header,
           {
             backgroundColor: theme.backgroundColor,
-            paddingTop:
-              (resolveFixedHeaderTopPadding(insets.top)) +
-              (supportsNativeTabs() && isTablet ? 20 : 0),
+            paddingTop: resolveFixedHeaderTopPadding(
+              insets.top,
+              isIpadTopNativeTabs ? 80 : 60,
+            ),
             paddingLeft: 16 + insets.left,
             paddingRight: 16 + insets.right,
           },

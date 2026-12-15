@@ -42,6 +42,7 @@ import {
   clampTooltipVerticalPosition,
   resolveBottomActionPadding,
 } from "../utils/safe-area";
+import { getIosDuoPosture } from "../utils/foldable-posture";
 import YoutubePlayer from "react-native-youtube-iframe";
 import { TimedLyricsLine } from "../services/lyricsService";
 import { getAllSubjects } from "../utils/cache";
@@ -1562,10 +1563,14 @@ export default function MiniPlayer({
   // Calculate progress percentage
   const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
 
-  // Single-sided >=60pt horizontal insets indicate a Duo Cover side tab/status rail,
+  // Single-sided >=60pt horizontal insets on iOS indicate a Duo Cover side rail,
   // where the bottom home indicator inset is smaller than a standard iPhone's 34pt;
   // keep the collapsed bar above the indicator without adding redundant tab-bar padding.
-  const hasSideTabRail = (insets.left >= 60) !== (insets.right >= 60);
+  const hasSideTabRail = getIosDuoPosture(
+    insets,
+    screenWidth,
+    screenHeight,
+  ).hasSideTabRail;
   const collapsedBottom =
     Platform.OS === "android"
       ? resolveBottomActionPadding(insets.bottom, 30)

@@ -9,6 +9,7 @@ import {
   Alert,
   TouchableOpacity,
   ScrollView,
+  Platform,
   Keyboard,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -120,6 +121,7 @@ export default function FeedbackScreen() {
   return (
     <KeyboardAvoidingView 
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <StatusBar style={theme.statusBarStyle} />
       

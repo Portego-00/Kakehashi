@@ -327,11 +327,10 @@ export function resolveSystemOcclusionMetrics(
   }
 
   const regions = snapshot.regions;
+  const duoPosture = getIosDuoPosture(insets, windowWidth, windowHeight);
   const railRightWidth = Math.max(insets.right, 96);
   const railLeftWidth = Math.max(insets.left, 96);
-  const isCoverLandscape =
-    windowWidth > windowHeight &&
-    windowWidth < IPHONE_DUO_METRICS.coverLandscapeMaxWidth;
+  const isCoverLandscape = duoPosture.isCoverLandscapeBounds;
 
   let topRightRailOcclusionBottom = 0;
   let bottomRightRailOcclusionTop = Number.POSITIVE_INFINITY;
@@ -383,10 +382,7 @@ export function resolveSystemOcclusionMetrics(
       );
     }
     if (
-      insets.top >= IPHONE_DUO_METRICS.unfoldedPortraitMinTopInset &&
-      insets.right === 0 &&
-      insets.left === 0 &&
-      windowWidth >= IPHONE_DUO_METRICS.unfoldedPortraitMinWidth &&
+      duoPosture.isUnfoldedPortraitInlineHeader &&
       r.y <= insets.top &&
       r.y + r.height <= insets.top + 12 &&
       r.x >= windowWidth * 0.35
@@ -442,25 +438,35 @@ function getSystemOcclusionSnapshot(): SystemOcclusionSnapshot {
   return testOverrideSnapshot ?? cachedSnapshot;
 }
 
+/**
+ * Subscribes to the raw live iOS 27.1+ `SystemOcclusionSnapshot` so root
+ * safe-area synchronization can resolve display-matched insets on Frame 0
+ * before `RNCSafeAreaProvider` finishes its asynchronous layout pass.
+ */
+export function useSystemOcclusionSnapshot(): SystemOcclusionSnapshot {
+  return useSyncExternalStore(
+    subscribeSystemOcclusion,
+    getSystemOcclusionSnapshot,
+    getSystemOcclusionSnapshot,
+  );
+}
+
 export function useSystemOcclusion(
   insets: EdgeInsets,
   windowWidth: number,
   windowHeight: number,
 ): SystemOcclusionMetrics {
-  const snapshot = useSyncExternalStore(
-    subscribeSystemOcclusion,
-    getSystemOcclusionSnapshot,
-    getSystemOcclusionSnapshot,
-  );
+  const snapshot = useSystemOcclusionSnapshot();
+  const { top, right, bottom, left } = insets;
 
   return useMemo(
     () =>
       resolveSystemOcclusionMetrics(
         snapshot,
-        insets,
+        { top, right, bottom, left },
         windowWidth,
         windowHeight,
       ),
-    [snapshot, insets, windowWidth, windowHeight],
+    [snapshot, top, right, bottom, left, windowWidth, windowHeight],
   );
 }

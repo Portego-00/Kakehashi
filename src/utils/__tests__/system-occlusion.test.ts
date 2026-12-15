@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import {
   type OcclusionRect,
   type SystemOcclusionSnapshot,
@@ -103,5 +104,32 @@ describe("system-occlusion", () => {
     expect(emptyCoverRight.hasBottomRightOcclusion).toBe(true);
     expect(emptyCoverRight.bottomRightRailOcclusionTop).toBe(466 - 173);
     expect(emptyCoverRight.topRightRailOcclusionBottom).toBe(0);
+  });
+
+  it("never reports bogus Unfolded Portrait topRightHeaderOcclusionWidth on iPadOS 26/27", () => {
+    const originalIsPad = (Platform as { isPad?: boolean }).isPad;
+    const originalConstants = Platform.constants;
+    try {
+      Object.defineProperty(Platform, "isPad", { configurable: true, value: true });
+      Object.defineProperty(Platform, "constants", {
+        configurable: true,
+        value: { interfaceIdiom: "pad" },
+      });
+      const ipadMetrics = resolveSystemOcclusionMetrics(
+        makeSnapshot(744, 1133, "unspecified", [
+          { x: 600, y: 0, width: 144, height: 82 },
+        ]),
+        { top: 82, right: 0, bottom: 20, left: 0 },
+        744,
+        1133,
+      );
+      expect(ipadMetrics.topRightHeaderOcclusionWidth).toBe(0);
+    } finally {
+      Object.defineProperty(Platform, "isPad", { configurable: true, value: originalIsPad });
+      Object.defineProperty(Platform, "constants", {
+        configurable: true,
+        value: originalConstants,
+      });
+    }
   });
 });

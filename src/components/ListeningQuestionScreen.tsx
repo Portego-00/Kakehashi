@@ -38,7 +38,6 @@ import {
 import { fontStyles } from "../utils/fonts";
 import useBluetoothAudioKeepAlive from "../hooks/useBluetoothAudioKeepAlive";
 import { useSubjectColors } from "../utils/subjectColors";
-import { useTheme } from "../utils/theme";
 import { useSettingsStore } from "../utils/store";
 import KanaInput from "./TextToKanaInput";
 import MultipleChoiceKeyboard from "./multiple-choice-keyboard";
@@ -99,7 +98,6 @@ export default function ListeningQuestionScreen({
 }: ListeningQuestionScreenProps) {
   const { width, height } = useWindowDimensions();
   const insets = useOptionalSafeAreaInsets();
-  const { theme } = useTheme();
   const systemOcclusion = useSystemOcclusion(insets, width, height);
   const bodyHorizontalInsets = resolveDetailsBodyHorizontalInsets(
     insets,
@@ -672,7 +670,7 @@ export default function ListeningQuestionScreen({
       edges={["bottom"]}
       onLayout={handleScreenLayout}
     >
-      <StatusBar style={theme.statusBarStyle} />
+      <StatusBar style="light" />
       {/* Feedback Overlay */}
       {answerFeedback && (
         <Animated.View
@@ -697,6 +695,7 @@ export default function ListeningQuestionScreen({
           16,
           16,
           systemOcclusion.topRightHeaderOcclusionWidth,
+          height,
         );
         // On Duo Unfolded Portrait inline header, extend header bottom strictly past
         // insets.top (82pt) so the full-width progress bar clears the top-right status cluster
@@ -776,7 +775,9 @@ export default function ListeningQuestionScreen({
         style={styles.scrollContent}
         contentContainerStyle={[
           styles.scrollContentContainer,
-          isCompactVerticalListening && { paddingTop: 14, paddingBottom: 8 },
+          // Keep top clearance >= 20pt on compact non-notch phones (SE 667pt)
+          // so the previous-item green checkmark never touches the progress bar.
+          isCompactVerticalListening && { paddingTop: 20, paddingBottom: 8 },
           {
             paddingLeft: 16 + bodyHorizontalInsets.left,
             paddingRight: 16 + bodyHorizontalInsets.right,

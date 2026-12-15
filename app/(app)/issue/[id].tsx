@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -293,6 +294,7 @@ export default function IssueDetailScreen() {
   return (
     <KeyboardAvoidingView
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
+      behavior={Platform.OS === "ios" ? "padding" : "height"}
       keyboardVerticalOffset={0}
     >
       <Stack.Screen options={{ headerShown: false }} />

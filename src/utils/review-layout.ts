@@ -92,6 +92,8 @@ export interface ReviewFloatingToolsLayout {
   underWifiToolsBottom: number;
   sessionIsDuoCoverUnderWifiTools: boolean;
   isDuoCoverUnderWifiTools: boolean;
+  useCompactCoverFloatingTools: boolean;
+  useSingleRowCompactCoverTools: boolean;
   floatingWrapUpTop: number;
   floatingTopPopupOffset: number;
   floatingOverlayRight: number;
@@ -186,46 +188,66 @@ export function resolveReviewFloatingToolsLayout(
     Math.round(insets.right * (48 / 84)),
   );
 
-  const { isCoverPortraitSideRail, isUnfoldedPortraitInlineHeader } = duoPosture;
-  const floatingWrapUpTop = sessionIsDuoCoverUnderWifiTools
-    ? underWifiWrapUpTop
-    : isUnfoldedPortraitInlineHeader
-      ? reviewHeaderBottom + 10
-      : useCompactFloatingOffsets
-        ? reviewHeaderBottom + (isCoverPortraitSideRail ? 10 : 17)
-        : Math.max(
-            FLOATING_REVIEW_TOOL_BUTTON_TOP_WITHOUT_WRAP_UP,
-            reviewHeaderBottom + 10,
-          );
-  const floatingTopPopupOffset = isUnfoldedPortraitInlineHeader
-    ? reviewHeaderBottom + 10
-    : useCompactFloatingOffsets
-      ? reviewHeaderBottom + (isCoverPortraitSideRail ? 12 : 15)
-      : Math.max(REVIEW_TOP_STATUS_POPUP_OFFSET, reviewHeaderBottom + 10);
-  const floatingOverlayRight = sessionIsDuoCoverUnderWifiTools
-    ? 8
-    : isCoverPortraitSideRail &&
-        insets.right >= IPHONE_DUO_METRICS.sideRailInsetThreshold
-      ? insets.right + 12
-      : FLOATING_REVIEW_TOOL_BUTTON_RIGHT + insets.right;
+  const { isCoverPortraitSideRail, isUnfoldedPortraitInlineHeader, isLandscape } = duoPosture;
+  // Compact single-row floating tools apply on Duo Cover Portrait (when tools
+  // move left of the 84pt rail during a Live Activity / Dictation mic) AND on
+  // short portrait phones (<=720pt, e.g. iPhone SE 375x667) so Wrap Up + [Aa] +
+  // [Search] take ~34pt vertically instead of stealing ~72-130pt from the prompt.
   const useCompactCoverFloatingTools =
-    adaptiveDuoReviewLayout && isCoverPortraitSideRail;
+    adaptiveDuoReviewLayout &&
+    (isCoverPortraitSideRail || (!isLandscape && windowHeight <= 720));
+  const useSingleRowCompactCoverTools =
+    useCompactCoverFloatingTools && !sessionIsDuoCoverUnderWifiTools;
   const floatingToolButtonSize =
     sessionIsDuoCoverUnderWifiTools || useCompactCoverFloatingTools
       ? FLOATING_REVIEW_TOOL_BUTTON_COVER_SIZE
       : FLOATING_REVIEW_TOOL_BUTTON_SIZE;
+  const baseLeftOfRailRight =
+    isCoverPortraitSideRail &&
+    insets.right >= IPHONE_DUO_METRICS.sideRailInsetThreshold
+      ? insets.right + 12
+      : FLOATING_REVIEW_TOOL_BUTTON_RIGHT + insets.right;
+  const singleRowToolSlotWidth =
+    (sessionShowReviewSearchButton ? floatingToolButtonSize + 6 : 0) +
+    (sessionCanToggleJitaiFont ? floatingToolButtonSize + 6 : 0);
+  const floatingWrapUpTop = sessionIsDuoCoverUnderWifiTools
+    ? underWifiWrapUpTop
+    : useSingleRowCompactCoverTools
+      ? reviewHeaderBottom + 8
+      : isUnfoldedPortraitInlineHeader
+        ? reviewHeaderBottom + 10
+        : useCompactFloatingOffsets
+          ? reviewHeaderBottom + (isCoverPortraitSideRail ? 10 : 17)
+          : Math.max(
+              FLOATING_REVIEW_TOOL_BUTTON_TOP_WITHOUT_WRAP_UP,
+              reviewHeaderBottom + 10,
+            );
+  const floatingTopPopupOffset = isUnfoldedPortraitInlineHeader
+    ? reviewHeaderBottom + 10
+    : useCompactCoverFloatingTools
+      ? reviewHeaderBottom + 6
+      : useCompactFloatingOffsets
+        ? reviewHeaderBottom + (isCoverPortraitSideRail ? 12 : 15)
+        : Math.max(REVIEW_TOP_STATUS_POPUP_OFFSET, reviewHeaderBottom + 10);
+  const floatingOverlayRight = sessionIsDuoCoverUnderWifiTools
+    ? 8
+    : useSingleRowCompactCoverTools
+      ? baseLeftOfRailRight + singleRowToolSlotWidth
+      : baseLeftOfRailRight;
   const floatingToolButtonsTop = sessionIsDuoCoverUnderWifiTools
     ? sessionHasFloatingWrapUpPill
       ? underWifiWrapUpTop + 34 + extraUnderWifiWrapUpTextHeight
       : underWifiWrapUpTop
-    : sessionHasFloatingWrapUpPill
-      ? floatingWrapUpTop +
-        (isCoverPortraitSideRail
-          ? 38
-          : FLOATING_REVIEW_TOOL_BUTTON_TOP_WITH_WRAP_UP -
-            FLOATING_REVIEW_TOOL_BUTTON_TOP_WITHOUT_WRAP_UP) +
-        extraWrapUpTextHeight
-      : floatingWrapUpTop;
+    : useSingleRowCompactCoverTools
+      ? reviewHeaderBottom + 6
+      : sessionHasFloatingWrapUpPill
+        ? floatingWrapUpTop +
+          (isCoverPortraitSideRail
+            ? 38
+            : FLOATING_REVIEW_TOOL_BUTTON_TOP_WITH_WRAP_UP -
+              FLOATING_REVIEW_TOOL_BUTTON_TOP_WITHOUT_WRAP_UP) +
+          extraWrapUpTextHeight
+        : floatingWrapUpTop;
   const floatingSearchButtonRight = sessionIsDuoCoverUnderWifiTools
     ? sessionCanToggleJitaiFont
       ? Math.max(
@@ -237,7 +259,9 @@ export function resolveReviewFloatingToolsLayout(
           duoCoverStatusRailCenterFromRight -
             Math.round(floatingToolButtonSize / 2),
         )
-    : floatingOverlayRight;
+    : useSingleRowCompactCoverTools
+      ? baseLeftOfRailRight
+      : floatingOverlayRight;
   const floatingJitaiButtonRight = sessionIsDuoCoverUnderWifiTools
     ? sessionShowReviewSearchButton
       ? floatingSearchButtonRight + floatingToolButtonSize + 6
@@ -246,7 +270,9 @@ export function resolveReviewFloatingToolsLayout(
           duoCoverStatusRailCenterFromRight -
             Math.round(floatingToolButtonSize / 2),
         )
-    : floatingOverlayRight +
+    : (useSingleRowCompactCoverTools
+        ? baseLeftOfRailRight
+        : floatingOverlayRight) +
       (sessionShowReviewSearchButton
         ? floatingToolButtonSize +
           (useCompactCoverFloatingTools ? 6 : FLOATING_REVIEW_TOOL_BUTTON_GAP)
@@ -258,6 +284,8 @@ export function resolveReviewFloatingToolsLayout(
     underWifiToolsBottom,
     sessionIsDuoCoverUnderWifiTools,
     isDuoCoverUnderWifiTools,
+    useCompactCoverFloatingTools,
+    useSingleRowCompactCoverTools,
     floatingWrapUpTop,
     floatingTopPopupOffset,
     floatingOverlayRight,
@@ -267,6 +295,56 @@ export function resolveReviewFloatingToolsLayout(
     floatingSearchButtonTop: floatingToolButtonsTop,
     floatingJitaiButtonRight,
     floatingJitaiButtonTop: floatingToolButtonsTop,
+  };
+}
+
+/**
+ * Aligns Mixed Reviews' floating settings (⚙) button with ReviewQuestionScreen's
+ * floating tools across Duo Cover (0-LA, 1-LA, and cards with/without inline
+ * context sentence hints), compact portrait phones (iPhone SE <= 720pt), and
+ * standard 2-row layouts without overlapping Wrap Up, Search, Jitai, or
+ * hardware cutouts.
+ */
+export function resolveMixedReviewSettingsButtonPosition({
+  floatingTools,
+  insets,
+  reviewHeaderBottom,
+  reviewSearchEnabled,
+  jitaiEnabled,
+}: {
+  floatingTools: ReviewFloatingToolsLayout;
+  insets: EdgeInsets;
+  reviewHeaderBottom: number;
+  reviewSearchEnabled: boolean;
+  jitaiEnabled: boolean;
+}): { top: number; right: number } {
+  if (floatingTools.useCompactCoverFloatingTools) {
+    // Always place ⚙ on Row 2 left of the side rail / right margin on Duo Cover
+    // Portrait and compact portrait phones (<= 720pt). ReviewQuestionScreen
+    // dynamically shifts Wrap Up / [Aa] / [Search] from under Wi-Fi onto Row 1
+    // (top = reviewHeaderBottom + 6, right = insets.right + 12) whenever a vocab
+    // card displays a context sentence hint or a Live Activity expands, which
+    // MixedReviewSession does not observe directly.
+    const row1Top = floatingTools.useSingleRowCompactCoverTools
+      ? floatingTools.floatingToolButtonsTop
+      : reviewHeaderBottom + 6;
+    const row1Right = floatingTools.useSingleRowCompactCoverTools
+      ? floatingTools.floatingSearchButtonRight
+      : insets.right >= IPHONE_DUO_METRICS.sideRailInsetThreshold
+        ? insets.right + 12
+        : FLOATING_REVIEW_TOOL_BUTTON_RIGHT + insets.right;
+    return {
+      top: row1Top + floatingTools.floatingToolButtonSize + 6,
+      right: row1Right,
+    };
+  }
+  const slotWidth = floatingTools.floatingToolButtonSize + FLOATING_REVIEW_TOOL_BUTTON_GAP;
+  return {
+    top: floatingTools.floatingToolButtonsTop,
+    right:
+      floatingTools.floatingOverlayRight +
+      (reviewSearchEnabled ? slotWidth : 0) +
+      (jitaiEnabled ? slotWidth : 0),
   };
 }
 
@@ -416,9 +494,11 @@ export interface ReviewRightRailReclaimLayout {
   reclaimAnswerRightSafeArea: boolean;
   rightRailObstacleBottom: number;
   reviewMetadataNeedsRightRailClearance: boolean;
+  typedUndoNeedsRightRailClearance: boolean;
   srsBelowWordNeedsRightRailClearance: boolean;
   reclaimAnkiCardRightSafeArea: boolean;
   ankiMetadataNeedsRightRailClearance: boolean;
+  ankiCardActionsNeedsRightRailClearance: boolean;
   srsAnkiNeedsRightRailClearance: boolean;
   reclaimPromptRightSafeArea: boolean;
   duoCoverPromptHorizontalPadding: number;
@@ -449,6 +529,7 @@ export function resolveReviewRightRailReclaim({
   questionContainerBaseBottomPadding,
   estimatedMultipleChoiceCardHeight,
   estimatedExtraAnswerHeight,
+  estimatedTypedUndoHeight = 0,
   stableKeyboardInset,
   answerBarHeight,
   estimatedMetadataHeight,
@@ -462,6 +543,7 @@ export function resolveReviewRightRailReclaim({
   isContextHintVisible,
   sessionHasFloatingWrapUpPill,
   hasVisiblePreviousAnswerBox,
+  hideFloatingToolsForTopToast = false,
   normalizedAppTextScale,
 }: {
   windowWidth: number;
@@ -484,6 +566,7 @@ export function resolveReviewRightRailReclaim({
   questionContainerBaseBottomPadding: number;
   estimatedMultipleChoiceCardHeight: number;
   estimatedExtraAnswerHeight: number;
+  estimatedTypedUndoHeight?: number;
   stableKeyboardInset: number;
   answerBarHeight: number;
   estimatedMetadataHeight: number;
@@ -497,6 +580,7 @@ export function resolveReviewRightRailReclaim({
   isContextHintVisible: boolean;
   sessionHasFloatingWrapUpPill: boolean;
   hasVisiblePreviousAnswerBox: boolean;
+  hideFloatingToolsForTopToast?: boolean;
   normalizedAppTextScale: number;
 }): ReviewRightRailReclaimLayout {
   const reclaimPortraitRightSafeArea =
@@ -513,6 +597,7 @@ export function resolveReviewRightRailReclaim({
         activeBottomInset -
         (windowHeight <= 720 ? 323 : 384) -
         pausedScaleExtraHeight -
+        estimatedTypedUndoHeight -
         questionContainerBaseBottomPadding
     : hideTypedAnswerInput
       ? windowHeight -
@@ -539,6 +624,13 @@ export function resolveReviewRightRailReclaim({
     reclaimAnswerRightSafeArea &&
     estimatedAnswerCardTop - estimatedMetadataHeight <
       rightRailObstacleBottom + 4;
+  const typedUndoTopY =
+    estimatedAnswerCardTop -
+    (shouldShowPausedSubjectDetails ? 0 : estimatedMetadataHeight);
+  const typedUndoNeedsRightRailClearance =
+    reclaimAnswerRightSafeArea &&
+    estimatedTypedUndoHeight > 0 &&
+    typedUndoTopY < rightRailObstacleBottom + 4;
   const srsBelowWordNeedsRightRailClearance =
     reclaimAnswerRightSafeArea &&
     estimatedAnswerCardTop -
@@ -555,15 +647,19 @@ export function resolveReviewRightRailReclaim({
   const reclaimAnkiCardRightSafeArea =
     reclaimPortraitRightSafeArea &&
     estimatedAnkiCardTop >= systemOcclusion.topRightRailOcclusionBottom + 4;
+  const ankiPreCardTopY =
+    estimatedAnkiCardTop - Math.max(ankiPreCardOverlayHeight, 38);
   const ankiMetadataNeedsRightRailClearance =
     reclaimAnkiCardRightSafeArea &&
-    estimatedAnkiCardTop - 34 < systemOcclusion.topRightRailOcclusionBottom + 4;
+    ankiPreCardTopY < rightRailObstacleBottom + 4;
+  const ankiCardActionsNeedsRightRailClearance =
+    ankiMetadataNeedsRightRailClearance;
   const srsAnkiNeedsRightRailClearance =
     reclaimAnkiCardRightSafeArea &&
     estimatedAnkiCardTop -
       (hasAnkiPreCardRowItems ? Math.max(ankiPreCardOverlayHeight, 38) : 0) -
       54 <
-      systemOcclusion.topRightRailOcclusionBottom + 4;
+      rightRailObstacleBottom + 4;
 
   const reclaimPromptRightSafeArea =
     reclaimPortraitRightSafeArea && !isContextHintVisible;
@@ -581,7 +677,9 @@ export function resolveReviewRightRailReclaim({
         : insets.left;
   const srsTopPopupRightInset =
     safeContentWidth <= 430
-      ? (sessionHasFloatingWrapUpPill && !sessionIsDuoCoverUnderWifiTools
+      ? (sessionHasFloatingWrapUpPill &&
+        !sessionIsDuoCoverUnderWifiTools &&
+        !hideFloatingToolsForTopToast
           ? Math.ceil(122 * normalizedAppTextScale)
           : 0) + insets.right
       : insets.right;
@@ -591,9 +689,11 @@ export function resolveReviewRightRailReclaim({
     reclaimAnswerRightSafeArea,
     rightRailObstacleBottom,
     reviewMetadataNeedsRightRailClearance,
+    typedUndoNeedsRightRailClearance,
     srsBelowWordNeedsRightRailClearance,
     reclaimAnkiCardRightSafeArea,
     ankiMetadataNeedsRightRailClearance,
+    ankiCardActionsNeedsRightRailClearance,
     srsAnkiNeedsRightRailClearance,
     reclaimPromptRightSafeArea,
     duoCoverPromptHorizontalPadding,

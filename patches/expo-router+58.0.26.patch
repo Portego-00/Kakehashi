@@ -12,7 +12,7 @@ index 5e12bcd..a6ebce1 100644
              // Provenance should only be sent with updates, and updates
              // on JS side are only triggered by rerender, so passing ref
 diff --git a/node_modules/expo-router/build/native-tabs/NativeTabsView.ios.js b/node_modules/expo-router/build/native-tabs/NativeTabsView.ios.js
-index c52b280..176d11b 100644
+index c52b280..6d04a43 100644
 --- a/node_modules/expo-router/build/native-tabs/NativeTabsView.ios.js
 +++ b/node_modules/expo-router/build/native-tabs/NativeTabsView.ios.js
 @@ -22,6 +22,13 @@ function _react() {
@@ -29,7 +29,7 @@ index c52b280..176d11b 100644
  function _reactnativesafeareacontext() {
      const data = require("react-native-safe-area-context");
      _reactnativesafeareacontext = function() {
-@@ -53,6 +60,89 @@ function NativeTabsView(props) {
+@@ -53,6 +60,179 @@ function NativeTabsView(props) {
      const onTabSelected = (0, _NativeTabsViewshared.useOnTabSelectedHandler)(props.onTabChange);
      const onTabSelectionPrevented = (0, _NativeTabsViewshared.useOnTabSelectionPreventedHandler)(props.onTabChange);
      const prominentScreenKey = useProminentScreenKey(tabs);
@@ -37,14 +37,50 @@ index c52b280..176d11b 100644
 +    const hasCustomSafeArea = Boolean(safeAreaContext.SafeAreaListener && safeAreaContext.SafeAreaInsetsContext && safeAreaContext.SafeAreaFrameContext);
 +    const parentInsets = (0, _react().useContext)(hasCustomSafeArea ? safeAreaContext.SafeAreaInsetsContext : FallbackMetricsContext);
 +    const parentFrame = (0, _react().useContext)(hasCustomSafeArea ? safeAreaContext.SafeAreaFrameContext : FallbackMetricsContext);
++    const parentMetricsRef = (0, _react().useRef)({
++        insets: parentInsets,
++        frame: parentFrame
++    });
++    parentMetricsRef.current = {
++        insets: parentInsets,
++        frame: parentFrame
++    };
 +    const sharedMetricsVersionRef = (0, _react().useRef)(0);
 +    const sharedMetricsRef = (0, _react().useRef)(null);
-+    const lastBottomTabBarInsetRef = (0, _react().useRef)(null);
++    const focusedSyncListenersRef = (0, _react().useRef)(new Set());
++    const lastTopTabBarDeltaRef = (0, _react().useRef)(0);
++    const lastBottomTabBarDeltaByOrientationRef = (0, _react().useRef)({
++        portrait: null,
++        landscape: null
++    });
++    const lastBottomTabBarInsetByOrientationRef = (0, _react().useRef)({
++        portrait: null,
++        landscape: null
++    });
 +    const prevParentRef = (0, _react().useRef)(null);
-+    const [sharedMetrics, setSharedMetrics] = (0, _react().useState)(null);
++    const getSharedMetrics = (0, _react().useCallback)(()=>sharedMetricsRef.current, []);
++    const subscribeFocusedSync = (0, _react().useCallback)((listener)=>{
++        focusedSyncListenersRef.current.add(listener);
++        return ()=>{
++            focusedSyncListenersRef.current.delete(listener);
++        };
++    }, []);
 +    const publishSharedMetrics = (0, _react().useCallback)((next, isDirectTabReport = false)=>{
-+        if (isDirectTabReport && !isSingleSidedSideRail(next.insets) && next.insets.bottom > 0) {
-+            lastBottomTabBarInsetRef.current = next.insets.bottom;
++        if (isDirectTabReport) {
++            const orientation = getOrientationKey(next.frame);
++            const curParent = parentMetricsRef.current;
++            const parentMatches = Boolean(curParent.insets && curParent.frame && Math.abs(curParent.frame.width - next.frame.width) <= 2 && Math.abs(curParent.frame.height - next.frame.height) <= 2);
++            if (!isSingleSidedSideRail(next.insets)) {
++                if (parentMatches && curParent.insets) {
++                    const topDelta = Math.max(0, next.insets.top - curParent.insets.top);
++                    lastTopTabBarDeltaRef.current = topDelta;
++                    const bottomDelta = Math.max(0, next.insets.bottom - curParent.insets.bottom);
++                    lastBottomTabBarDeltaByOrientationRef.current[orientation] = bottomDelta;
++                }
++                if (next.insets.bottom > 0) {
++                    lastBottomTabBarInsetByOrientationRef.current[orientation] = next.insets.bottom;
++                }
++            }
 +        }
 +        if (nativeTabMetricsEqual(sharedMetricsRef.current, next)) {
 +            return sharedMetricsRef.current;
@@ -55,20 +91,53 @@ index c52b280..176d11b 100644
 +            version: ++sharedMetricsVersionRef.current
 +        };
 +        sharedMetricsRef.current = stamped;
-+        setSharedMetrics(stamped);
++        // Never call setState on NativeTabsView during fold/unfold/rotation:
++        // update the shared ref synchronously (so any tab switch reads Frame-0
++        // metrics immediately) and notify sibling tabs inside startTransition
++        // so offscreen tabs never block live fold/rotate animation frames.
++        const notify = ()=>{
++            focusedSyncListenersRef.current.forEach((listener)=>listener(stamped));
++        };
++        if (typeof _react().startTransition === 'function') {
++            _react().startTransition(notify);
++        } else {
++            notify();
++        }
 +        return stamped;
 +    }, []);
-+    // Propagate Duo fold/rotation geometry from the Search tab back to sibling
-+    // tabs without leaking Search's taller navigation-bar top inset.
++    // Propagate Duo/iPad/iPhone fold/rotation geometry from the Search tab back to
++    // sibling tabs without leaking Search's taller navigation-bar top inset, while
++    // preserving iPadOS 26/27 top tab-bar insets and orientation-accurate bottom bars.
 +    const publishSearchPostureMetrics = (0, _react().useCallback)((next)=>{
 +        const cur = sharedMetricsRef.current;
 +        if (!cur) return;
 +        const geometryChanged = next.frame.width !== cur.frame.width || next.frame.height !== cur.frame.height || next.insets.left !== cur.insets.left || next.insets.right !== cur.insets.right;
 +        if (!geometryChanged) return;
 +        const hasSideRail = isSingleSidedSideRail(next.insets);
-+        const parentMatchesNextFrame = Boolean(parentFrame && parentFrame.width === next.frame.width && parentFrame.height === next.frame.height);
-+        const resolvedTop = parentMatchesNextFrame && parentInsets ? parentInsets.top : Math.min(next.insets.top, parentInsets?.top ?? cur.insets.top);
-+        const resolvedBottom = hasSideRail ? Math.min(next.insets.bottom, parentInsets?.bottom ?? next.insets.bottom) : lastBottomTabBarInsetRef.current ?? cur.insets.bottom;
++        const orientation = getOrientationKey(next.frame);
++        const topDelta = hasSideRail || next.frame.width < 460 ? 0 : lastTopTabBarDeltaRef.current;
++        const parentMatchesNextFrame = Boolean(parentFrame && Math.abs(parentFrame.width - next.frame.width) <= 2 && Math.abs(parentFrame.height - next.frame.height) <= 2);
++        const baseTop = parentMatchesNextFrame && parentInsets ? parentInsets.top : Math.min(next.insets.top, parentInsets?.top ?? cur.insets.top);
++        const resolvedTop = topDelta > 0 ? Math.min(next.insets.top, baseTop + topDelta) : baseTop;
++        let resolvedBottom;
++        if (hasSideRail) {
++            resolvedBottom = Math.min(next.insets.bottom, parentInsets?.bottom ?? next.insets.bottom);
++        } else if (topDelta > 0) {
++            resolvedBottom = parentMatchesNextFrame && parentInsets ? parentInsets.bottom : Math.min(next.insets.bottom, parentInsets?.bottom ?? cur.insets.bottom);
++        } else {
++            const observedDelta = lastBottomTabBarDeltaByOrientationRef.current[orientation];
++            const observedInset = lastBottomTabBarInsetByOrientationRef.current[orientation];
++            if (parentMatchesNextFrame && parentInsets && observedDelta !== null) {
++                resolvedBottom = parentInsets.bottom + observedDelta;
++            } else if (observedInset !== null) {
++                resolvedBottom = observedInset;
++            } else if (orientation === 'landscape') {
++                const portraitInset = lastBottomTabBarInsetByOrientationRef.current.portrait;
++                resolvedBottom = portraitInset !== null ? Math.min(next.insets.bottom, portraitInset) : next.insets.bottom;
++            } else {
++                resolvedBottom = lastBottomTabBarInsetByOrientationRef.current.portrait ?? cur.insets.bottom;
++            }
++        }
 +        publishSharedMetrics({
 +            insets: {
 +                top: resolvedTop,
@@ -97,13 +166,34 @@ index c52b280..176d11b 100644
 +        if (!prevParent || nativeTabMetricsEqual(prevParent, nextParent)) return;
 +        const cur = sharedMetricsRef.current;
 +        if (!cur) return;
-+        const postureChanged = nextParent.frame.width !== cur.frame.width || nextParent.frame.height !== cur.frame.height || nextParent.insets.top !== cur.insets.top || nextParent.insets.bottom !== cur.insets.bottom || nextParent.insets.left !== cur.insets.left || nextParent.insets.right !== cur.insets.right;
-+        if (!postureChanged) return;
 +        const hasSideRail = isSingleSidedSideRail(nextParent.insets);
-+        const resolvedBottom = hasSideRail ? nextParent.insets.bottom : lastBottomTabBarInsetRef.current ?? nextParent.insets.bottom;
++        const orientation = getOrientationKey(nextParent.frame);
++        const topDelta = hasSideRail || nextParent.frame.width < 460 ? 0 : lastTopTabBarDeltaRef.current;
++        const resolvedTop = nextParent.insets.top + topDelta;
++        const frameChanged = nextParent.frame.width !== cur.frame.width || nextParent.frame.height !== cur.frame.height;
++        const horizontalChanged = nextParent.insets.left !== cur.insets.left || nextParent.insets.right !== cur.insets.right;
++        const topChanged = resolvedTop !== cur.insets.top;
++        const sideRailBottomChanged = hasSideRail && nextParent.insets.bottom !== cur.insets.bottom;
++        const postureChanged = frameChanged || horizontalChanged || topChanged || sideRailBottomChanged;
++        if (!postureChanged) return;
++        let resolvedBottom;
++        if (hasSideRail || topDelta > 0) {
++            resolvedBottom = nextParent.insets.bottom;
++        } else {
++            const orientationDelta = lastBottomTabBarDeltaByOrientationRef.current[orientation];
++            const portraitDelta = lastBottomTabBarDeltaByOrientationRef.current.portrait;
++            if (orientationDelta !== null) {
++                resolvedBottom = nextParent.insets.bottom + orientationDelta;
++            } else if (portraitDelta !== null) {
++                resolvedBottom = nextParent.insets.bottom + portraitDelta;
++            } else {
++                const orientationInset = lastBottomTabBarInsetByOrientationRef.current[orientation];
++                resolvedBottom = orientationInset ?? nextParent.insets.bottom;
++            }
++        }
 +        publishSharedMetrics({
 +            insets: {
-+                top: nextParent.insets.top,
++                top: resolvedTop,
 +                right: nextParent.insets.right,
 +                bottom: resolvedBottom,
 +                left: nextParent.insets.left
@@ -119,17 +209,18 @@ index c52b280..176d11b 100644
      const iosAppearances = tabs.map((tab)=>({
              standardAppearance: (0, _appearance.createStandardAppearanceFromOptions)(tab.options),
              scrollEdgeAppearance: (0, _appearance.createScrollEdgeAppearanceFromOptions)(tab.options)
-@@ -70,6 +160,9 @@ function NativeTabsView(props) {
+@@ -70,6 +250,10 @@ function NativeTabsView(props) {
              routeKey: tab.routeKey,
              options: tab.options,
              isFocused: selectedScreenKey === tab.name,
-+            sharedMetrics: sharedMetrics,
++            getSharedMetrics: getSharedMetrics,
++            subscribeFocusedSync: subscribeFocusedSync,
 +            onPublishMetrics: publishSharedMetrics,
 +            onPublishSearchMetrics: publishSearchPostureMetrics,
              standardAppearance: iosAppearances[index].standardAppearance,
              scrollEdgeAppearance: iosAppearances[index].scrollEdgeAppearance,
              contentRenderer: tab.contentRenderer
-@@ -127,10 +220,21 @@ function Screen(props) {
+@@ -127,10 +311,23 @@ function Screen(props) {
          options: options,
          contentRenderer: contentRenderer
      });
@@ -138,7 +229,8 @@ index c52b280..176d11b 100644
 +    const wrappedContent = (0, _react().useMemo)(()=>/*#__PURE__*/ (0, _jsxruntime().jsx)(TabSafeAreaProvider, {
 +            isFocused: props.isFocused,
 +            isSearchTab: isSearchTab,
-+            sharedMetrics: props.sharedMetrics,
++            getSharedMetrics: props.getSharedMetrics,
++            subscribeFocusedSync: props.subscribeFocusedSync,
 +            onPublishMetrics: props.onPublishMetrics,
 +            onPublishSearchMetrics: props.onPublishSearchMetrics,
              children: content
@@ -147,16 +239,20 @@ index c52b280..176d11b 100644
 +        content,
 +        props.isFocused,
 +        isSearchTab,
-+        props.sharedMetrics,
++        props.getSharedMetrics,
++        props.subscribeFocusedSync,
 +        props.onPublishMetrics,
 +        props.onPublishSearchMetrics
      ]);
      return /*#__PURE__*/ (0, _jsxruntime().jsx)(_NativeTabsViewshared.TabsScreen, {
          ...shared.options,
-@@ -157,6 +261,93 @@ function Screen(props) {
+@@ -157,6 +354,114 @@ function Screen(props) {
          children: wrappedContent
      });
  }
++function getOrientationKey(frame) {
++    return frame && frame.width > frame.height ? 'landscape' : 'portrait';
++}
 +function isSingleSidedSideRail(insets) {
 +    return Boolean(insets) && (insets.left > 0) !== (insets.right > 0);
 +}
@@ -165,7 +261,7 @@ index c52b280..176d11b 100644
 +    if (!a || !b || !a.insets || !b.insets || !a.frame || !b.frame) return false;
 +    return a.insets.top === b.insets.top && a.insets.right === b.insets.right && a.insets.bottom === b.insets.bottom && a.insets.left === b.insets.left && a.frame.x === b.frame.x && a.frame.y === b.frame.y && a.frame.width === b.frame.width && a.frame.height === b.frame.height;
 +}
-+function TabSafeAreaProvider({ isFocused, isSearchTab, sharedMetrics, onPublishMetrics, onPublishSearchMetrics, children }) {
++function TabSafeAreaProvider({ isFocused, isSearchTab, getSharedMetrics, subscribeFocusedSync, onPublishMetrics, onPublishSearchMetrics, children }) {
 +    const safeAreaContext = _reactnativesafeareacontext();
 +    const SafeAreaListener = safeAreaContext.SafeAreaListener;
 +    const SafeAreaInsetsContext = safeAreaContext.SafeAreaInsetsContext;
@@ -174,7 +270,8 @@ index c52b280..176d11b 100644
 +    const parentInsets = (0, _react().useContext)(hasCustomProvider ? SafeAreaInsetsContext : FallbackMetricsContext);
 +    const parentFrame = (0, _react().useContext)(hasCustomProvider ? SafeAreaFrameContext : FallbackMetricsContext);
 +    const [localMetrics, setLocalMetrics] = (0, _react().useState)(()=>{
-+        if (!isSearchTab && sharedMetrics) return sharedMetrics;
++        const initialShared = !isSearchTab && getSharedMetrics ? getSharedMetrics() : null;
++        if (initialShared) return initialShared;
 +        if (parentInsets) {
 +            const win = _reactnative().Dimensions.get('window');
 +            return {
@@ -192,7 +289,24 @@ index c52b280..176d11b 100644
 +    });
 +    const isFocusedRef = (0, _react().useRef)(isFocused);
 +    isFocusedRef.current = isFocused;
-+    const activeMetrics = !isSearchTab && sharedMetrics ? sharedMetrics : localMetrics;
++    const latestShared = !isSearchTab && isFocused && getSharedMetrics ? getSharedMetrics() : null;
++    const activeMetrics = latestShared && latestShared.version > (localMetrics?.version ?? -1) ? latestShared : localMetrics;
++    (0, _react().useEffect)(()=>{
++        if (isSearchTab) return;
++        const currentShared = getSharedMetrics ? getSharedMetrics() : null;
++        if (isFocused && currentShared) {
++            setLocalMetrics((prev)=>prev && prev.version >= currentShared.version && nativeTabMetricsEqual(prev, currentShared) ? prev : currentShared);
++        }
++        if (!subscribeFocusedSync) return;
++        return subscribeFocusedSync((stamped)=>{
++            setLocalMetrics((prev)=>nativeTabMetricsEqual(prev, stamped) ? prev : stamped);
++        });
++    }, [
++        isFocused,
++        isSearchTab,
++        getSharedMetrics,
++        subscribeFocusedSync
++    ]);
 +    const handleChange = (0, _react().useCallback)((next)=>{
 +        if (!next || !next.insets || !next.frame) return;
 +        if (next.frame.width <= 0 || next.frame.height <= 0) return;
