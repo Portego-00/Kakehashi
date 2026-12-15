@@ -1,8 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useEffect } from "react";
-import { StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
+import { IPHONE_DUO_METRICS } from "../utils/foldable-posture";
 import type { MixedReviewAnswer } from "../types/mixedReviews";
 import { useSettingsStore } from "../utils/store";
 import { getBestContrastTextColor, useSubjectColors } from "../utils/subjectColors";
@@ -14,16 +16,30 @@ export function ReviewPreviousAnswerCard({ answer }: { answer: MixedReviewAnswer
   const animate = useSettingsStore((state) => state.reviewAnimatePreviousQuestion);
   const reducedMotion = useReducedMotion();
   const { width, height } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
   const progress = useSharedValue(1);
   useEffect(() => {
     if (!answer) return;
     progress.value = animate && !reducedMotion ? 0 : 1;
     if (animate && !reducedMotion) progress.value = withTiming(1, { duration: 600 });
   }, [answer, animate, reducedMotion, progress]);
+  // Clear ReviewQuestionScreen's stats header + progress bar (reviewHeaderBottom:
+  // ~72pt on Duo Cover / ~64pt on Unfolded Landscape / ~126pt on Standard Dynamic Island).
+  const topOffset =
+    insets.top <= 0
+      ? Platform.OS === "ios"
+        ? height > width &&
+          (insets.right >= IPHONE_DUO_METRICS.sideRailInsetThreshold ||
+            insets.left >= IPHONE_DUO_METRICS.sideRailInsetThreshold)
+          ? 82
+          : 72
+        : 110
+      : Math.max(126, insets.top + 66);
+  const leftOffset = insets.left + (answer?.source === "bunpro" ? 4 : 0);
   const animation = useAnimatedStyle(() => ({
     transform: [
-      { translateX: (width / 2 - 100) * (1 - progress.value) },
-      { translateY: (height / 2 - 150) * (1 - progress.value) },
+      { translateX: (width / 2 - 100 - leftOffset) * (1 - progress.value) },
+      { translateY: (height / 2 - topOffset - 40) * (1 - progress.value) },
       { scale: 1 - 0.4 * progress.value },
     ],
   }));
@@ -32,7 +48,7 @@ export function ReviewPreviousAnswerCard({ answer }: { answer: MixedReviewAnswer
     : answer.subjectType ? colors.getColorForType(answer.subjectType) : "#555555";
   const color = answer.source === "bunpro" ? "#ffffff" : getBestContrastTextColor(backgroundColor, "#101217", "#ffffff");
   const canOpen = Boolean(answer.subjectId || answer.bunproSubject?.slug);
-  return <Animated.View pointerEvents={answer.source === "bunpro" ? "box-none" : undefined} style={[styles.position, animation, answer.source === "bunpro" && { left: 4, transformOrigin: "left center", backgroundColor: "transparent" }]}>
+  return <Animated.View pointerEvents={answer.source === "bunpro" ? "box-none" : undefined} style={[styles.position, { top: topOffset, left: leftOffset }, animation, answer.source === "bunpro" && { transformOrigin: "left center", backgroundColor: "transparent" }]}>
     <TouchableOpacity
       accessibilityRole={canOpen ? "button" : "text"}
       accessibilityLabel={`Previous ${answer.source === "bunpro" ? "Bunpro" : "WaniKani"} answer: ${answer.title}, ${answer.correct ? "correct" : "incorrect"}`}

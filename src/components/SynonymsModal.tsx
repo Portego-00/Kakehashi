@@ -3,8 +3,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  KeyboardAvoidingView,
   Animated,
   Modal,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -12,9 +14,12 @@ import {
   TouchableWithoutFeedback,
   View,
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
+  useWindowDimensions,
 } from "react-native";
+import {
+  resolveBottomActionPadding,
+  useOptionalSafeAreaInsets,
+} from "../utils/safe-area";
 import { useSubjectColors } from "../utils/subjectColors";
 import { useTheme } from "../utils/theme";
 import { mergeMeaningSynonymEdits } from "../utils/meaningSynonyms";
@@ -35,6 +40,8 @@ export const SynonymsModal: React.FC<SynonymsModalProps> = ({
   subjectType = "kanji",
 }) => {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const subjectColors = useSubjectColors();
   const [synonyms, setSynonyms] = useState<string[]>(currentSynonyms);
   const [newSynonym, setNewSynonym] = useState("");
@@ -189,6 +196,9 @@ export const SynonymsModal: React.FC<SynonymsModalProps> = ({
             style={[
               styles.content,
               {
+                paddingLeft: 24 + insets.left,
+                paddingRight: 24 + insets.right,
+                paddingBottom: resolveBottomActionPadding(insets.bottom, 40),
                 backgroundColor: theme.isDark
                   ? "rgba(30,30,30,0.8)"
                   : "rgba(255,255,255,0.8)",

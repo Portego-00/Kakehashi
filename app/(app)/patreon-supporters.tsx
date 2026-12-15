@@ -14,6 +14,10 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  resolveBottomActionPadding,
+  resolveFixedHeaderTopPadding,
+} from "../../src/utils/safe-area";
 import { supabase } from "../../src/lib/supabase";
 import { useSettingsStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
@@ -56,9 +60,9 @@ export default function PatreonSupportersScreen() {
   const [supporters, setSupporters] = useState<PatreonSupporter[]>([]);
   const [isLoadingSupporters, setIsLoadingSupporters] = useState(true);
   const [supportersError, setSupportersError] = useState<string | null>(null);
-  const bottomCtaSafePadding = Math.max(insets.bottom, 12);
+  const bottomCtaSafePadding = resolveBottomActionPadding(insets.bottom, 12);
   const contentBottomPadding = shouldHideBecomeSupporterButton
-    ? Math.max(insets.bottom, 16)
+    ? resolveBottomActionPadding(insets.bottom, 16)
     : bottomCtaSafePadding + 84;
 
   useEffect(() => {
@@ -162,7 +166,9 @@ export default function PatreonSupportersScreen() {
           styles.header,
           {
             backgroundColor: theme.headerBackground,
-            paddingTop: Math.max(insets.top + 8, 52),
+            paddingTop: resolveFixedHeaderTopPadding(insets.top, 52, 8),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -176,7 +182,11 @@ export default function PatreonSupportersScreen() {
 
       <ScrollView
         style={styles.content}
-        contentContainerStyle={{ paddingBottom: contentBottomPadding }}
+        contentContainerStyle={{
+          paddingBottom: contentBottomPadding,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        }}
       >
         <View
           style={[
@@ -337,6 +347,8 @@ export default function PatreonSupportersScreen() {
             {
               backgroundColor: theme.backgroundColor,
               borderTopColor: theme.border,
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
               paddingBottom: bottomCtaSafePadding,
             },
           ]}

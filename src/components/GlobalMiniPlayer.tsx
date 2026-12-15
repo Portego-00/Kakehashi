@@ -1,13 +1,19 @@
 import { useGlobalSearchParams, usePathname, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Platform, useWindowDimensions } from "react-native";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
+import { getIosDuoPosture } from "../utils/foldable-posture";
 import { useSharedValue, withSpring } from "react-native-reanimated";
 import { useMusicPlayer } from "../contexts/MusicPlayerContext";
+import { supportsNativeTabs } from "../utils/nativeTabs";
 import MiniPlayer from "./MiniPlayer";
 
 export default function GlobalMiniPlayer() {
   const pathname = usePathname();
   const router = useRouter();
   const params = useGlobalSearchParams();
+  const { width, height } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
   const {
     albumArt,
     songTitle,
@@ -71,9 +77,22 @@ export default function GlobalMiniPlayer() {
 
   // Animate bottom offset based on current route
   // Negative values move the player UP (away from bottom)
+  // On wide iOS screens or side-rail layouts (e.g. Duo Cover / Landscape) using
+  // NativeTabs, the tab bar does not sit at the bottom. Also skip the extra offset
+  // if `insets.bottom` already includes a native bottom tab bar.
+  const { hasSideTabRail } = getIosDuoPosture(insets, width, height);
+  const hasBottomTabBar =
+    insets.bottom < 70 &&
+    !(
+      Platform.OS === "ios" &&
+      supportsNativeTabs() &&
+      (width - insets.left - insets.right >= 768 || hasSideTabRail)
+    );
   useEffect(() => {
     let targetOffset =
-      pathname === "/songs" || pathname === "/(tabs)/songs" ? -60 : 0;
+      hasBottomTabBar && (pathname === "/songs" || pathname === "/(tabs)/songs")
+        ? -60
+        : 0;
 
     // If expanded, always cover the bottom tab bar area (offset 0)
     if (isPlayerExpanded) {
@@ -85,7 +104,7 @@ export default function GlobalMiniPlayer() {
       damping: 18,
       mass: 1,
     });
-  }, [bottomOffsetAnim, pathname, isPlayerExpanded]);
+  }, [bottomOffsetAnim, pathname, isPlayerExpanded, hasBottomTabBar]);
 
   // Check if we're NOT on the lyrics screen (to show View Lyrics button)
   const showLyricsButton = useMemo(() => {

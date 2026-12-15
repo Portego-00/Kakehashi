@@ -1260,7 +1260,9 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
           {
             backgroundColor: theme.headerBackground,
             borderBottomColor: topPanelDividerColor,
-            paddingTop: insets.top + 8,
+            paddingTop: insets.top > 0 ? insets.top + 8 : 16,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -1268,7 +1270,9 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
           style={[
             styles.topRow,
             {
-              top: insets.top + 8,
+              top: insets.top > 0 ? insets.top + 8 : 16,
+              left: 16 + insets.left,
+              right: 16 + insets.right,
             },
           ]}
         >
@@ -1328,7 +1332,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
         </View>
       </View>
 
-      {audio.error ? <Text accessibilityRole="alert" style={{ paddingHorizontal: 24, paddingVertical: 8, color: theme.error }}>{audio.error}</Text> : null}
+      {audio.error ? <Text accessibilityRole="alert" style={{ paddingLeft: 24 + insets.left, paddingRight: 24 + insets.right, paddingVertical: 8, color: theme.error }}>{audio.error}</Text> : null}
       <PagerView
         ref={pagerRef}
         style={styles.pager}
@@ -1341,7 +1345,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
         <View key="meaning" style={styles.pageContainer}>
           <ScrollView
             style={styles.pageScroll}
-            contentContainerStyle={[styles.pageScrollContent, { paddingBottom: contentBottomPadding }]}
+            contentContainerStyle={[styles.pageScrollContent, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: contentBottomPadding }]}
           >
             {(casualStructure || politeStructure) ? (
               <View
@@ -1572,7 +1576,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
         <View key="examples" style={styles.pageContainer}>
           <ScrollView
             style={styles.pageScroll}
-            contentContainerStyle={[styles.pageScrollContent, { paddingBottom: contentBottomPadding }]}
+            contentContainerStyle={[styles.pageScrollContent, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: contentBottomPadding }]}
           >
             <View
               style={[
@@ -1595,14 +1599,14 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
         </View>
 
         {isVocab ? [<View key="context" style={styles.pageContainer}>
-          <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageScrollContent, { paddingBottom: contentBottomPadding }]}>
+          <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageScrollContent, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: contentBottomPadding }]}>
             {activeTabIndex === 2 && focused ? <BunproContext key={slugParam} query={title} /> : null}
           </ScrollView>
         </View>] : /* PagerView clones each child and cannot accept null pages. */ []}
         <View key="resources" style={styles.pageContainer}>
           <ScrollView
             style={styles.pageScroll}
-            contentContainerStyle={[styles.pageScrollContent, { paddingBottom: contentBottomPadding }]}
+            contentContainerStyle={[styles.pageScrollContent, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: contentBottomPadding }]}
           >
             {(englishGlosses.length > 0 || acceptedAnswers.length > 0) ? (
               <View

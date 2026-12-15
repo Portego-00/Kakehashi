@@ -5,7 +5,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Dimensions, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -17,8 +17,6 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useTheme } from "../utils/theme";
-
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 
 // Sample kanji characters for the animation
 const SAMPLE_KANJI = [
@@ -187,8 +185,9 @@ interface AnimatedRowProps {
 const AnimatedRow = React.memo(
   React.forwardRef<{ dismiss: () => void }, AnimatedRowProps>(
     ({ kanji, direction, delay, rowIndex }, ref) => {
+      const { width: screenWidth } = useWindowDimensions();
       const translateX = useSharedValue(
-        direction === "left" ? SCREEN_WIDTH : -SCREEN_WIDTH
+        direction === "left" ? screenWidth : -screenWidth
       );
       const dismissX = useSharedValue(0);
       const opacity = useSharedValue(1);
@@ -199,7 +198,7 @@ const AnimatedRow = React.memo(
           delay,
           withRepeat(
             withTiming(
-              direction === "left" ? -SCREEN_WIDTH * 1.5 : SCREEN_WIDTH * 1.5,
+              direction === "left" ? -screenWidth * 1.5 : screenWidth * 1.5,
               {
                 duration: 6000, // Faster animation
                 easing: Easing.linear,
@@ -209,7 +208,7 @@ const AnimatedRow = React.memo(
             false
           )
         );
-      }, [delay, direction, translateX]);
+      }, [delay, direction, screenWidth, translateX]);
 
       const animatedStyle = useAnimatedStyle(() => {
         "worklet";
@@ -230,11 +229,11 @@ const AnimatedRow = React.memo(
 
         // Animate dismissal
         dismissX.value = withTiming(
-          direction === "left" ? -SCREEN_WIDTH * 1.5 : SCREEN_WIDTH * 1.5,
+          direction === "left" ? -screenWidth * 1.5 : screenWidth * 1.5,
           { duration: 420, easing: Easing.out(Easing.quad) }
         );
         opacity.value = withTiming(0, { duration: 320 });
-      }, [direction, dismissX, opacity, translateX]);
+      }, [direction, dismissX, opacity, screenWidth, translateX]);
 
       // Expose dismiss function
       React.useImperativeHandle(ref, () => ({ dismiss }), [dismiss]);
@@ -270,6 +269,7 @@ const AnimatedKanjiLoader: React.FC<AnimatedKanjiLoaderProps> = ({
   statusMessage,
 }) => {
   const { theme } = useTheme();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const [isDismissing, setIsDismissing] = useState(false);
   const rowRefs = useRef<any[]>([]);
   const backgroundOpacity = useSharedValue(1);
@@ -285,10 +285,10 @@ const AnimatedKanjiLoader: React.FC<AnimatedKanjiLoaderProps> = ({
     const CARD_SIZE = 80;
     const CARD_MARGIN = 8;
     const CARDS_PER_ROW =
-      Math.ceil(SCREEN_WIDTH / (CARD_SIZE + CARD_MARGIN)) + 3; // Optimized for performance
-    const ROWS_COUNT = Math.ceil(SCREEN_HEIGHT / (CARD_SIZE + CARD_MARGIN)) + 1;
+      Math.ceil(screenWidth / (CARD_SIZE + CARD_MARGIN)) + 3; // Optimized for performance
+    const ROWS_COUNT = Math.ceil(screenHeight / (CARD_SIZE + CARD_MARGIN)) + 1;
     return { CARD_SIZE, CARD_MARGIN, CARDS_PER_ROW, ROWS_COUNT };
-  }, []);
+  }, [screenWidth, screenHeight]);
 
   // Generate rows data - memoized to prevent recreating on every render
   const rows = useMemo(

@@ -2,7 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { randomUUID } from "expo-crypto";
 import { router } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, BackHandler, Modal, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, BackHandler, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import LessonDetailScreen from "../../components/LessonDetailScreen";
 import ReviewQuestionScreen from "../../components/ReviewQuestionScreen";
@@ -405,7 +405,7 @@ export default function CustomSrsSession({ mode, packId }: { mode: "lessons" | "
     <View style={[styles.screen, { backgroundColor: theme.backgroundColor }]}>
       <StatusBar barStyle={phase === "teaching" || phase === "quiz" ? "light-content" : theme.isDark ? "light-content" : "dark-content"} />
       {phase === "loading" ? (
-        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.centerContent, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.centerContent, { paddingTop: Platform.OS === "ios" ? 24 : insets.top + 24, paddingBottom: Platform.OS === "ios" ? 24 : insets.bottom + 24, paddingLeft: 24 + insets.left, paddingRight: 24 + insets.right }]}>
           {loadError ? <>
             <Ionicons name="cloud-offline-outline" size={32} color={theme.textSecondary} />
             <Text selectable style={[styles.title, { color: theme.textColor }]}>Could not sync your progress</Text>
@@ -472,7 +472,7 @@ export default function CustomSrsSession({ mode, packId }: { mode: "lessons" | "
       ) : null}
 
       {phase === "results" ? (
-        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.resultsContent, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 32 }]}>
+        <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={[styles.resultsContent, { paddingTop: Platform.OS === "ios" ? 24 : insets.top + 24, paddingBottom: Platform.OS === "ios" ? 32 : insets.bottom + 32, paddingLeft: 24 + insets.left, paddingRight: 24 + insets.right }]}>
           <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={goBack} style={styles.closeButton}>
             <Ionicons name="close" size={26} color={theme.textColor} />
           </Pressable>
@@ -522,7 +522,7 @@ export default function CustomSrsSession({ mode, packId }: { mode: "lessons" | "
       </View> : null}
 
       <Modal transparent visible={Boolean(pendingSave) && Boolean(saveError) && !saving} animationType="fade" onRequestClose={exitSession}>
-        <View style={styles.modalBackdrop}>
+        <View style={[styles.modalBackdrop, { paddingLeft: 24 + insets.left, paddingRight: 24 + insets.right, paddingTop: Math.max(24, insets.top + 12), paddingBottom: Math.max(24, insets.bottom + 12) }]}>
           <View accessibilityViewIsModal style={[styles.saveDialog, { backgroundColor: theme.cardBackground }]}>
             <Ionicons name="cloud-offline-outline" size={32} color={theme.error} />
             <Text selectable style={[styles.dialogTitle, { color: theme.textColor }]}>{saveConflict ? "Progress changed on another device" : "Progress not confirmed saved"}</Text>

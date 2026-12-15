@@ -1,8 +1,12 @@
 import {SettingsIcon as Ionicons} from "../../../ui/settings/settings-icon";
 import React from "react";
 
-import { Modal, ScrollView, Text, TouchableOpacity, View } from "react-native";
+import { Modal, Platform, ScrollView, Text, TouchableOpacity, View } from "react-native";
 
+import {
+  useCenteredSheetSafeArea,
+  useOptionalSafeAreaInsets,
+} from "../../../utils/safe-area";
 import { useSettingsControllerContext } from "../SettingsControllerContext";
 import { styles } from "../styles";
 
@@ -18,6 +22,21 @@ export function CacheAnalysisModal() {
     showCacheModal,
     theme,
   } = useSettingsControllerContext();
+  const insets = useOptionalSafeAreaInsets();
+  const {
+    topInset: modalTopInset,
+    horizontalInsetLeft,
+    horizontalInsetRight,
+    onLayout: handleModalLayout,
+  } = useCenteredSheetSafeArea(insets);
+  const headerPaddingTop =
+    Platform.OS === "ios"
+      ? modalTopInset > 0
+        ? modalTopInset + 8
+        : 24
+      : modalHeaderPaddingTop;
+  const sideInsetLeft = Platform.OS === "ios" ? horizontalInsetLeft : 0;
+  const sideInsetRight = Platform.OS === "ios" ? horizontalInsetRight : 0;
 
   return (
     <>
@@ -26,8 +45,10 @@ export function CacheAnalysisModal() {
         visible={showCacheModal}
         animationType="slide"
         presentationStyle="pageSheet"
+        onRequestClose={() => setShowCacheModal(false)}
       >
         <View
+          onLayout={Platform.OS === "ios" ? handleModalLayout : undefined}
           style={[
             styles.modalContainer,
             { backgroundColor: theme.backgroundColor },
@@ -39,7 +60,9 @@ export function CacheAnalysisModal() {
               {
                 backgroundColor: theme.cardBackground,
                 borderBottomColor: theme.border,
-                paddingTop: modalHeaderPaddingTop,
+                paddingTop: headerPaddingTop,
+                paddingLeft: 16 + sideInsetLeft,
+                paddingRight: 16 + sideInsetRight,
               },
             ]}
           >
@@ -58,7 +81,18 @@ export function CacheAnalysisModal() {
             </TouchableOpacity>
           </View>
 
-          <ScrollView style={styles.modalContent}>
+          <ScrollView
+            style={styles.modalContent}
+            contentContainerStyle={
+              Platform.OS === "ios"
+                ? {
+                    paddingLeft: sideInsetLeft,
+                    paddingRight: sideInsetRight,
+                    paddingBottom: Math.max(24, insets.bottom + 16),
+                  }
+                : undefined
+            }
+          >
             {cacheAnalysis && (
               <>
                 {/* Summary */}

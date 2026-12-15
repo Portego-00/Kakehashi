@@ -24,8 +24,7 @@ export function LevelAnalyticsExportModal() {
     selectedLevelAnalyticsLevels,
     setLevelAnalyticsExportFormat,
     setShowLevelAnalyticsExportModal,
-    sheetBottomPadding,
-    sheetHorizontalPadding,
+    sheetOverlayInsetsStyle,
     showLevelAnalyticsExportModal,
     theme,
     toggleLevelAnalyticsLevelSelection,
@@ -45,10 +44,7 @@ export function LevelAnalyticsExportModal() {
           <View
             style={[
               styles.voicePickerModalOverlay,
-              {
-                paddingHorizontal: sheetHorizontalPadding,
-                paddingBottom: sheetBottomPadding,
-              },
+              sheetOverlayInsetsStyle,
             ]}
           >
             <TouchableWithoutFeedback>

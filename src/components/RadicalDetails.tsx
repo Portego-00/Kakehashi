@@ -1,6 +1,5 @@
 import { MatchingGlyphLink } from "./MatchingGlyphLink";
 import { TranslatedStudyText } from "../features/translation-packages/TranslatedStudyText";
-import type { ViewInstance } from "react-native";
 import { SubjectHistoryButton } from "../features/subject-history/SubjectHistory";
 import { useLearningDisplay } from "../features/translation-packages/display";
 import { MeaningRows } from "../features/translation-packages/MeaningRows";
@@ -16,6 +15,7 @@ import {
   TouchableOpacity,
   useWindowDimensions,
   View,
+  type ViewInstance,
 } from "react-native";
 import Animated, {
   Easing,
@@ -33,6 +33,10 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  resolveInlineTopRightStatusHeaderPadding,
+  useDetailsHeroLayout,
+} from "../utils/safe-area";
 import { SvgXml } from "react-native-svg";
 import { SRS_COLORS } from "../constants/srsColors";
 import {
@@ -183,9 +187,18 @@ export default function RadicalDetails({
   } = useCopyTooltip();
   // ... existing hooks ...
 
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const headerTop = Math.max(HEADER_TOP_OFFSET, insets.top + 16);
+  const { systemOcclusion, bodyHorizontalInsets, heroLayout } =
+    useDetailsHeroLayout(insets, screenWidth, screenHeight, HEADER_TOP_OFFSET);
+  const stickyHeaderPadding = resolveInlineTopRightStatusHeaderPadding(
+    insets,
+    screenWidth,
+    insets.top + 8,
+    8,
+    16,
+    systemOcclusion.topRightHeaderOcclusionWidth,
+  );
 
   // Scroll position for sticky header
   const scrollY = useSharedValue(0);
@@ -202,11 +215,16 @@ export default function RadicalDetails({
   });
 
   // Compute responsive grid metrics per render
-  const isTablet = screenWidth > 768;
+  const safeViewportWidth = Math.max(
+    240,
+    screenWidth -
+      (embedded ? 0 : bodyHorizontalInsets.left + bodyHorizontalInsets.right),
+  );
+  const isTablet = safeViewportWidth > 768;
   const horizontalPadding = 32; // matches section margins
   const gridSpacing = isTablet ? 12 : 8;
-  const smallItemCols = isTablet ? 5 : screenWidth > 400 ? 4 : 3;
-  const availableWidth = screenWidth - horizontalPadding;
+  const smallItemCols = isTablet ? 5 : safeViewportWidth > 400 ? 4 : 3;
+  const availableWidth = safeViewportWidth - horizontalPadding;
   const gridItemWidth = Math.floor(
     (availableWidth - gridSpacing * (smallItemCols + 1)) / smallItemCols
   );
@@ -510,20 +528,35 @@ export default function RadicalDetails({
         <View
           style={[
             styles.header,
-            { paddingTop: headerTop, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+            {
+              paddingTop: heroLayout.headerPaddingTop,
+              paddingLeft: heroLayout.headerPaddingLeft,
+              paddingRight: heroLayout.headerPaddingRight,
+              ...(heroLayout.headerMinHeight !== undefined
+                ? { minHeight: heroLayout.headerMinHeight }
+                : null),
+            },
           ]}
         >
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Back"
             onPress={() => navigation.goBack()}
-            style={[styles.backButton, { top: headerTop, left: 20 + insets.left }]}
+            style={[
+              styles.backButton,
+              { top: heroLayout.actionBarTop, left: heroLayout.backButtonLeft },
+            ]}
             hitSlop={BACK_BUTTON_HIT_SLOP}
           >
             <Ionicons name="arrow-back" size={24} color={radicalHeaderTextColor} />
           </TouchableOpacity>
 
-          <View style={[styles.headerActions, { top: headerTop, right: 16 + insets.right }]}>
+          <View
+            style={[
+              styles.headerActions,
+              { top: heroLayout.actionBarTop, right: heroLayout.actionsRight },
+            ]}
+          >
             <SubjectHistoryButton subjectType="radical" iconColor={radicalHeaderTextColor} meaning={radical.meanings.find(item => item.primary)?.meaning} subjectId={radical.id} label={radical.characters || "Radical"} />
             {onAddToList && (
               <TouchableOpacity
@@ -551,7 +584,10 @@ export default function RadicalDetails({
           {onOpenConstellation && (
             <TouchableOpacity
               onPress={onOpenConstellation}
-              style={[styles.constellationButton, { right: 20 + insets.right }]}
+              style={[
+                styles.constellationButton,
+                { right: heroLayout.constellationRight },
+              ]}
             >
               <Ionicons
                 name="planet-outline"
@@ -595,6 +631,17 @@ export default function RadicalDetails({
           style={[styles.section, styles.infoBox]}
         />
         {/* Name Section */}
+        <View
+          style={
+            !embedded
+              ? {
+                  paddingLeft: bodyHorizontalInsets.left,
+                  paddingRight: Math.max(bodyHorizontalInsets.right, heroLayout.topBodyRightInset),
+                  paddingBottom: Math.max(40, insets.bottom + 24),
+                }
+              : undefined
+          }
+        >
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: theme.textColor }]}>
             Name
@@ -1068,6 +1115,7 @@ export default function RadicalDetails({
             </View>
           </View>
         </View>
+        </View>
       </Animated.ScrollView>
 
       {/* Sticky Header */}
@@ -1077,11 +1125,11 @@ export default function RadicalDetails({
             styles.stickyHeader,
             {
               backgroundColor: subjectColors.radical,
-              paddingTop: insets.top + 8,
+              paddingTop: stickyHeaderPadding.paddingTop,
               paddingLeft: 16 + insets.left,
-              paddingRight: 16 + insets.right,
+              paddingRight: stickyHeaderPadding.paddingRight,
               paddingBottom: 8,
-              minHeight: insets.top + 68,
+              minHeight: stickyHeaderPadding.paddingTop + 60,
             },
             stickyHeaderStyle,
           ]}
@@ -1310,9 +1358,10 @@ const createStyles = (subjectColors: SubjectColors) => {
     position: "absolute",
     top: HEADER_TOP_OFFSET,
     right: 16,
+    minHeight: BACK_BUTTON_SIZE,
     zIndex: 10,
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     gap: 8,
   },
   levelBadge: {
@@ -1385,6 +1434,8 @@ const createStyles = (subjectColors: SubjectColors) => {
     fontWeight: "bold",
     color: radicalOnColor,
     marginBottom: 8,
+    paddingHorizontal: 48,
+    textAlign: "center",
   },
   section: {
     marginHorizontal: 16,
@@ -1416,7 +1467,8 @@ const createStyles = (subjectColors: SubjectColors) => {
     alignItems: "center",
   },
   label: {
-    width: 100,
+    width: 114,
+    paddingRight: 8,
     fontSize: 14,
     color: "#666",
   },

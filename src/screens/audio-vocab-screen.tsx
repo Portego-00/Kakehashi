@@ -16,6 +16,10 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  resolveBottomActionPadding,
+  resolveFixedHeaderTopPadding,
+} from "../utils/safe-area";
 import SrsLevelIcon from "../components/SrsLevelIcon";
 import SubjectListsFilterCard from "../components/SubjectListsFilterCard";
 import {
@@ -197,7 +201,14 @@ function AudioVocabScreenContent({ userId }: { userId: string }) {
     >
       <StatusBar style={theme.statusBarStyle} />
       <View
-        style={[styles.header, { paddingTop: Math.max(insets.top, 44) + 8 }]}
+        style={[
+          styles.header,
+          {
+            paddingTop: resolveFixedHeaderTopPadding(insets.top, 52, 16),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
       >
         <TouchableOpacity
           accessibilityRole="button"
@@ -217,7 +228,11 @@ function AudioVocabScreenContent({ userId }: { userId: string }) {
         style={styles.content}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: 132 + insets.bottom },
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: 132 + insets.bottom,
+          },
         ]}
       >
         <View
@@ -650,7 +665,9 @@ function AudioVocabScreenContent({ userId }: { userId: string }) {
           styles.stickyFooter,
           {
             backgroundColor: theme.cardBackground,
-            paddingBottom: Math.max(insets.bottom, 16),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: resolveBottomActionPadding(insets.bottom, 16),
           },
         ]}
       >

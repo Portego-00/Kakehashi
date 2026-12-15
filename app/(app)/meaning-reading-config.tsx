@@ -30,6 +30,10 @@ import {
 import SubjectListsFilterCard from "../../src/components/SubjectListsFilterCard";
 import { parseSelectedListIds } from "../../src/utils/extraStudySubjectLists";
 import SrsLevelIcon from "../../src/components/SrsLevelIcon";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useAuthStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 
@@ -123,6 +127,7 @@ const sanitizeConfig = (rawConfig: Partial<Config>, userLevel: number): Config =
 
 export default function MeaningToReadingConfigScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const { userData } = useAuthStore();
   const userLevel = userData?.level ?? 60;
 
@@ -316,7 +321,17 @@ export default function MeaningToReadingConfigScreen() {
     <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}> 
       <StatusBar style={theme.statusBarStyle} />
 
-      <View style={[styles.header, { backgroundColor: theme.backgroundColor }]}> 
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <TouchableOpacity 
           onPress={() => router.back()} 
           style={styles.backButton}
@@ -327,7 +342,17 @@ export default function MeaningToReadingConfigScreen() {
         <Text style={[styles.headerTitle, { color: theme.textColor }]}>English to Japanese</Text>
       </View>
 
-      <ScrollView style={styles.content} contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: Math.max(32, insets.bottom + 24),
+          },
+        ]}
+      >
         {/* Overview card */}
         <View style={[styles.sectionElevated, { backgroundColor: theme.cardBackground }]}> 
           <View style={styles.sectionHeaderRow}>
@@ -506,7 +531,18 @@ export default function MeaningToReadingConfigScreen() {
         <View style={{ height: 80 }} />
       </ScrollView>
       {/* Sticky footer button */}
-      <View style={[styles.stickyFooter, { backgroundColor: theme.cardBackground, shadowColor: '#000' }]}> 
+      <View
+        style={[
+          styles.stickyFooter,
+          {
+            backgroundColor: theme.cardBackground,
+            shadowColor: "#000",
+            paddingLeft: 22 + insets.left,
+            paddingRight: 22 + insets.right,
+            paddingBottom: Math.max(insets.bottom + 12, 28),
+          },
+        ]}
+      >
         <TouchableOpacity
           style={[
             styles.startButton,

@@ -22,7 +22,6 @@ import React, {
 import {
   Alert,
   ActivityIndicator,
-  Dimensions,
   Image,
   Keyboard,
   KeyboardAvoidingView,
@@ -44,6 +43,12 @@ import {
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import PagerView from "react-native-pager-view";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  resolveBottomActionPadding,
+  resolveInlineTopRightStatusHeaderPadding,
+  useDetailsHeroLayout,
+} from "../utils/safe-area";
+import { getIosDuoPosture } from "../utils/foldable-posture";
 import { SvgXml } from "react-native-svg";
 import { TabBar, TabView } from "react-native-tab-view";
 import {
@@ -122,9 +127,6 @@ import SubjectMetadataRows from "./SubjectMetadataRows";
 import JLPTLevelChip from "./JLPTLevelChip";
 import { getJLPTLevelForSubject } from "../utils/jlptClassification";
 import { AnkiDroidExportButton } from "./AnkiDroidExportButton";
-
-// Get screen dimensions
-const { height } = Dimensions.get("window");
 
 interface LessonDetailScreenProps {
   item: {
@@ -550,6 +552,7 @@ const SubjectContent = ({
   // Reset on open, keeping the editor intact during iOS modal dismissal.
   const [noteEditorSession, setNoteEditorSession] = useState(0);
   const noteModalInsets = useSafeAreaInsets();
+  const { height: noteWindowHeight } = useWindowDimensions();
   const [editingNoteType, setEditingNoteType] = useState<
     "meaning" | "reading"
   >("meaning");
@@ -998,7 +1001,10 @@ const SubjectContent = ({
     if (Platform.OS !== "android") return;
 
     const handleKeyboardDidShow = (event: KeyboardEvent) => {
-      const nextHeight = Math.max(0, Math.round(event.endCoordinates?.height ?? 0));
+      const nextHeight = Math.max(
+        0,
+        Math.round(event.endCoordinates?.height ?? 0),
+      );
       setAndroidKeyboardHeight(nextHeight);
     };
 
@@ -1044,7 +1050,7 @@ const SubjectContent = ({
 
     const syncMetrics = () => {
       if (!mountedRef.current) return;
-      const keyboardMetrics = Keyboard.metrics();
+      const keyboardMetrics = Keyboard.metrics?.();
       const measuredHeight = Math.max(
         0,
         Math.round(keyboardMetrics?.height ?? 0),
@@ -4622,7 +4628,7 @@ const SubjectContent = ({
       : 0;
   const androidKeyboardLift = Math.min(
     androidKeyboardFallbackLift,
-    Math.round(height * 0.6),
+    Math.round(noteWindowHeight * 0.6),
   );
 
   return (
@@ -4647,13 +4653,19 @@ const SubjectContent = ({
         transparent
         animationType="fade"
         onRequestClose={handleCloseNote}
+        statusBarTranslucent
       >
         <KeyboardAvoidingView
           style={[
             styles.noteModalOverlay,
             {
               paddingTop: Math.max(16, noteModalInsets.top),
-              paddingBottom: 16 + androidKeyboardLift,
+              paddingLeft: Math.max(16, noteModalInsets.left),
+              paddingRight: Math.max(16, noteModalInsets.right),
+              paddingBottom:
+                androidKeyboardHeight > 0
+                  ? 16 + androidKeyboardLift
+                  : resolveBottomActionPadding(noteModalInsets.bottom, 16),
             },
           ]}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -4776,12 +4788,60 @@ export default function LessonDetailScreen({
     160,
     Math.floor(layout.height * 0.46)
   );
-  const navigationBottomPadding =
-    Platform.OS === "android" ? Math.max(insets.bottom, 16) : 16;
+  const {
+    systemOcclusion,
+    bodyHorizontalInsets,
+    heroLayout: lessonHeroLayout,
+  } = useDetailsHeroLayout(
+    insets,
+    layout.width,
+    layout.height,
+    HEADER_TOP_OFFSET,
+  );
+  const lessonDuoPosture = getIosDuoPosture(
+    insets,
+    layout.width,
+    layout.height,
+    systemOcclusion,
+  );
+  // On Duo top-right-rail postures (Cover Portrait / Unfolded Landscape), the
+  // lesson header (~64pt) sits above subjectDisplayScroll. Ensure the combined
+  // colored hero extends past active Live Activity occlusion so all 4 tabs stay
+  // 100% full-width symmetric below the status ring.
+  const lessonHeroMinDisplayHeight =
+    lessonDuoPosture.isTopRightRailPosture &&
+    lessonHeroLayout.headerMinHeight !== undefined
+      ? Math.max(0, lessonHeroLayout.headerMinHeight - 64)
+      : undefined;
+  const safeViewportWidth = Math.max(
+    240,
+    layout.width - bodyHorizontalInsets.left - bodyHorizontalInsets.right,
+  );
+  const navigationBottomPadding = resolveBottomActionPadding(insets.bottom, 16);
+  const iosLessonHeaderPadding = resolveInlineTopRightStatusHeaderPadding(
+    insets,
+    layout.width,
+    HEADER_TOP_OFFSET,
+    20,
+    16,
+    systemOcclusion.topRightHeaderOcclusionWidth,
+  );
+  const lessonHeaderTopPadding =
+    Platform.OS === "ios"
+      ? lessonDuoPosture.isUnfoldedPortraitInlineHeader
+        ? Math.max(26, iosLessonHeaderPadding.paddingTop)
+        : iosLessonHeaderPadding.paddingTop
+      : insets.top > 0
+        ? Math.max(HEADER_TOP_OFFSET, insets.top + 10)
+        : HEADER_TOP_OFFSET;
+  const lessonHeaderPaddingRight =
+    Platform.OS === "ios"
+      ? iosLessonHeaderPadding.paddingRight
+      : 16 + insets.right;
 
   // Calculate responsive font size for Japanese characters
   const getJapaneseFontSize = () => {
-    const screenWidth = layout.width;
+    const screenWidth = safeViewportWidth;
     const isTablet = screenWidth > 768;
 
     if (isTablet) {
@@ -4795,7 +4855,7 @@ export default function LessonDetailScreen({
 
   // Calculate responsive carousel item font size and padding
   const getCarouselItemStyles = () => {
-    const screenWidth = layout.width;
+    const screenWidth = safeViewportWidth;
     const isTablet = screenWidth > 768;
 
     if (isTablet) {
@@ -5398,10 +5458,24 @@ export default function LessonDetailScreen({
 
       {/* Header - stays fixed outside PagerView */}
       <View
-        style={[styles.header, { backgroundColor: getItemBackgroundColor() }]}
+        style={[
+          styles.header,
+          {
+            backgroundColor: getItemBackgroundColor(),
+            paddingTop: lessonHeaderTopPadding,
+            paddingLeft: 16 + insets.left,
+            paddingRight: lessonHeaderPaddingRight,
+          },
+        ]}
       >
         <TouchableOpacity
-          style={styles.exitButton}
+          style={[
+            styles.exitButton,
+            {
+              top: lessonHeaderTopPadding,
+              left: 20 + insets.left,
+            },
+          ]}
           onPress={onExit}
           hitSlop={CLOSE_BUTTON_HIT_SLOP}
         >
@@ -5462,14 +5536,33 @@ export default function LessonDetailScreen({
                   { backgroundColor: pageBackgroundColor },
                   usesLargeText
                     ? { maxHeight: subjectDisplayMaxHeight }
-                    : null,
+                    : layout.height <= 700 && layout.width > layout.height
+                      ? {
+                          maxHeight: Math.round(
+                            layout.height * (singlePageLessonView ? 0.42 : 0.34)
+                          ),
+                        }
+                      : null,
                 ]}
                 contentContainerStyle={[
                   styles.subjectDisplaySection,
-                  subjectDisplayContentHeights[batchItem.id]
+                  {
+                    paddingLeft: Math.max(20, lessonHeroLayout.headerPaddingLeft),
+                    paddingRight: Math.max(20, lessonHeroLayout.headerPaddingRight),
+                    ...(lessonHeroMinDisplayHeight !== undefined
+                      ? { minHeight: lessonHeroMinDisplayHeight }
+                      : null),
+                  },
+                  layout.height <= 700 && layout.width > layout.height
+                    ? { paddingVertical: 10 }
+                    : null,
+                  subjectDisplayContentHeights[batchItem.id] &&
+                  !(layout.height <= 700 && layout.width > layout.height)
                     ? {
-                        minHeight:
+                        minHeight: Math.max(
                           subjectDisplayContentHeights[batchItem.id],
+                          lessonHeroMinDisplayHeight ?? 0,
+                        ),
                       }
                     : null,
                 ]}
@@ -5481,7 +5574,7 @@ export default function LessonDetailScreen({
               >
                 {lessonSearchButtonEnabled && (
                   <TouchableOpacity
-                    style={styles.lessonSearchButton}
+                    style={[styles.lessonSearchButton, { left: 20 + insets.left }]}
                     onPress={handleOpenLessonSearch}
                     hitSlop={CLOSE_BUTTON_HIT_SLOP}
                     accessibilityRole="button"
@@ -5494,7 +5587,7 @@ export default function LessonDetailScreen({
 
                 {onAddSubjectToList && (
                   <TouchableOpacity
-                    style={styles.addToListButton}
+                    style={[styles.addToListButton, { right: 20 + insets.right }]}
                     onPress={() => onAddSubjectToList(pageSubject)}
                     accessibilityRole="button"
                     accessibilityLabel={
@@ -5511,7 +5604,10 @@ export default function LessonDetailScreen({
                 )}
 
                 {pageSubject.id > 0 && <TouchableOpacity
-                  style={styles.constellationButton}
+                  style={[
+                    styles.constellationButton,
+                    { right: lessonHeroLayout.constellationRight },
+                  ]}
                   onPress={() => handleConstellationPress(pageSubject.id)}
                 >
                   <Ionicons name="planet-outline" size={24} color="#fff" />
@@ -5522,11 +5618,39 @@ export default function LessonDetailScreen({
                     pageCharacterRefs.current[pageIndex] = node;
                   }}
                   collapsable={false}
-                  style={styles.subjectCharacterContainer}
+                  style={[
+                    styles.subjectCharacterContainer,
+                    (lessonSearchButtonEnabled || Boolean(onAddSubjectToList)) && {
+                      paddingHorizontal: Math.max(
+                        lessonSearchButtonEnabled
+                          ? Math.max(
+                              0,
+                              20 +
+                                insets.left +
+                                40 +
+                                12 -
+                                Math.max(20, lessonHeroLayout.headerPaddingLeft),
+                            )
+                          : 0,
+                        onAddSubjectToList
+                          ? Math.max(
+                              0,
+                              20 +
+                                insets.right +
+                                34 +
+                                12 -
+                                Math.max(20, lessonHeroLayout.headerPaddingRight),
+                            )
+                          : 0,
+                      ),
+                      maxWidth: "100%",
+                    },
+                  ]}
                 >
                   <TouchableOpacity
                     activeOpacity={pageSubject.data.characters ? 0.75 : 1}
                     disabled={!pageSubject.data.characters}
+                    style={{ maxWidth: "100%" }}
                     onPress={() =>
                       copyText(pageSubject.data.characters, {
                         current: pageCharacterRefs.current[pageIndex],
@@ -5535,6 +5659,9 @@ export default function LessonDetailScreen({
                   >
                     {pageSubject.data.characters ? (
                       <Text
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.45}
                         style={[
                           styles.subjectCharacter,
                           fontStyles.japaneseText,
@@ -5590,7 +5717,14 @@ export default function LessonDetailScreen({
                     </Text>
                   )}
                 {pageJLPTLevel !== null && (
-                  <View style={styles.subjectJLPTChip}>
+                  <View
+                    style={[
+                      styles.subjectJLPTChip,
+                      lessonHeroLayout.headerPaddingLeft > 20 + insets.left && {
+                        marginLeft: -(lessonHeroLayout.headerPaddingLeft - (20 + insets.left)),
+                      },
+                    ]}
+                  >
                     <JLPTLevelChip level={pageJLPTLevel} />
                   </View>
                 )}
@@ -5603,7 +5737,15 @@ export default function LessonDetailScreen({
               </ScrollView>
 
               {/* Content area - either TabView or scrollable single page */}
-              <View style={styles.contentContainer}>
+              <View
+                style={[
+                  styles.contentContainer,
+                  {
+                    paddingLeft: bodyHorizontalInsets.left,
+                    paddingRight: bodyHorizontalInsets.right,
+                  },
+                ]}
+              >
                 {singlePageLessonView ? (
                   // Single page scrollable view - all content in one scroll
                   <SubjectContent
@@ -5663,7 +5805,15 @@ export default function LessonDetailScreen({
                       <TabBar
                         {...props}
                         indicatorStyle={{ backgroundColor: pageBackgroundColor }}
-                        style={{ backgroundColor: theme.cardBackground }}
+                        style={{
+                          backgroundColor: theme.cardBackground,
+                          paddingLeft: lessonHeroLayout.tabBarLeftInset > bodyHorizontalInsets.left
+                            ? lessonHeroLayout.tabBarLeftInset - bodyHorizontalInsets.left
+                            : 0,
+                          paddingRight: lessonHeroLayout.tabBarRightInset > bodyHorizontalInsets.right
+                            ? lessonHeroLayout.tabBarRightInset - bodyHorizontalInsets.right
+                            : 0,
+                        }}
                         scrollEnabled={usesLargeText}
                         tabStyle={
                           usesLargeText
@@ -5704,7 +5854,7 @@ export default function LessonDetailScreen({
                           }
                         : () => {}
                     }
-                    initialLayout={{ width: layout.width }}
+                    initialLayout={{ width: safeViewportWidth }}
                     swipeEnabled={true}
                     lazy
                   />
@@ -5719,7 +5869,11 @@ export default function LessonDetailScreen({
       <View
         style={[
           styles.navigationContainer,
-          { paddingBottom: navigationBottomPadding },
+          {
+            paddingBottom: navigationBottomPadding,
+            paddingLeft: 16 + bodyHorizontalInsets.left,
+            paddingRight: 16 + bodyHorizontalInsets.right,
+          },
         ]}
       >
         <TouchableOpacity
@@ -5889,7 +6043,7 @@ const createStyles = (theme: any, subjectColors: SubjectColors) =>
     },
     header: {
       paddingTop: HEADER_TOP_OFFSET,
-      paddingBottom: 16,
+      paddingBottom: 12,
       paddingHorizontal: 16,
       flexDirection: "row",
       alignItems: "center",
@@ -6000,6 +6154,7 @@ const createStyles = (theme: any, subjectColors: SubjectColors) =>
     },
     headerContent: {
       flex: 1,
+      minHeight: CLOSE_BUTTON_SIZE,
       flexDirection: "row",
       justifyContent: "flex-end",
       alignItems: "center",

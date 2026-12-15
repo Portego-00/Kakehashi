@@ -3,13 +3,15 @@ import { router, type Href } from "expo-router";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useTabNavigation } from "../../../../src/hooks/useTabNavigation";
+import { useOptionalSafeAreaInsets } from "../../../../src/utils/safe-area";
 import { useTheme } from "../../../../src/utils/theme";
 
 export default function MoreScreen() {
   const { overflow } = useTabNavigation();
   const { theme } = useTheme();
-  return <SafeAreaView edges={["top"]} style={{ flex: 1, backgroundColor: theme.backgroundColor }}>
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }}>
+  const insets = useOptionalSafeAreaInsets();
+  return <SafeAreaView edges={["top", "left", "right"]} style={{ flex: 1, backgroundColor: theme.backgroundColor }}>
+    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: Math.max(40, insets.bottom + 24) }}>
     {overflow.map(tab => <TouchableOpacity key={tab.id} accessibilityRole="button" accessibilityLabel={tab.label}
       onPress={() => router.push(`/(app)/(tabs)/more/${tab.id}` as Href)}
       style={{ flexDirection: "row", alignItems: "center", gap: 16, paddingVertical: 18, borderBottomWidth: 1, borderBottomColor: theme.border }}>

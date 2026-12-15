@@ -207,10 +207,18 @@ export default function StudyTimeScreen() {
     <View
       style={[
         styles.container,
-        { backgroundColor: theme.backgroundColor, paddingTop: insets.top + 4 },
+        {
+          backgroundColor: theme.backgroundColor,
+          paddingTop: insets.top > 0 ? insets.top + 4 : 16,
+        },
       ]}
     >
-      <View style={styles.headerRow}>
+      <View
+        style={[
+          styles.headerRow,
+          { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+        ]}
+      >
         <GlassButton
           iconName="arrow-back"
           onPress={() => router.back()}
@@ -233,7 +241,11 @@ export default function StudyTimeScreen() {
         style={styles.scroll}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: insets.bottom + 32 },
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: insets.bottom + 32,
+          },
         ]}
         showsVerticalScrollIndicator={false}
       >

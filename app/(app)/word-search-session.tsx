@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,6 +16,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import WordSearchBoard from "../../src/components/word-search-board";
 import { useSession } from "../../src/contexts/AuthContext";
 import { useActivityTracking } from "../../src/hooks/useActivityTracking";
@@ -224,13 +226,22 @@ function WordSearchResults({
   onPlayAgain: () => void;
 }) {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const display = useLearningDisplay();
   const practiceSubjects = usePracticeSubjects(display.active ? puzzle.entries.map(entry => entry.subjectId) : []);
 
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.resultsContent}
+      contentContainerStyle={[
+        styles.resultsContent,
+        {
+          paddingLeft: 16 + insets.left,
+          paddingRight: 16 + insets.right,
+          paddingBottom:
+            Platform.OS === "ios" ? 24 : Math.max(36, insets.bottom + 24),
+        },
+      ]}
     >
       <View
         style={[styles.resultIcon, { backgroundColor: `${SUCCESS_COLOR}20` }]}
@@ -344,6 +355,7 @@ function WordSearchSessionContent() {
   const { apiToken, userData } = useAuthStore();
   const userLevel = userData?.level ?? 60;
   const { isLoading: isAuthLoading } = useSession();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams();
   const [config, setConfig] = useState<WordSearchConfig | null>(null);
   const [puzzle, setPuzzle] = useState<WordSearchPuzzle | null>(null);
@@ -719,7 +731,15 @@ function WordSearchSessionContent() {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         scrollEnabled={!isDragging}
-        contentContainerStyle={styles.gameContent}
+        contentContainerStyle={[
+          styles.gameContent,
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom:
+            Platform.OS === "ios" ? 24 : Math.max(36, insets.bottom + 24),
+          },
+        ]}
       >
         <View style={styles.progressHeader}>
           <Text style={[styles.progressText, { color: theme.textSecondary }]}>

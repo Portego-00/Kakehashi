@@ -22,6 +22,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSettingsStore } from "../../utils/store";
+import { resolveFixedHeaderTopPadding, useOptionalSafeAreaInsets } from "../../utils/safe-area";
 
 // Auto-advance time per slide in ms
 const SLIDE_DURATION = 8000;
@@ -43,6 +44,7 @@ export function WrappedContainer({
   const [currentIndex, setCurrentIndex] = useState(0);
   const appTextSizeScale = useSettingsStore((state) => state.appTextSizeScale);
   const { fontScale, width: screenWidth } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
   const usesLargeText = appTextSizeScale > 1 || fontScale > 1;
   const totalSlides = children.length;
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -125,9 +127,15 @@ export function WrappedContainer({
     [handleTap, isInteractiveSlide],
   );
 
+  const progressBarTop = resolveFixedHeaderTopPadding(insets.top, 58, 18);
+  const closeButtonTop = Math.max(
+    resolveFixedHeaderTopPadding(insets.top, 70, 30),
+    progressBarTop + 14,
+  );
+
   return (
     <View style={styles.container}>
-      {/* Slide content */}
+      {/* Slide content — full-bleed background; individual slides apply safe content insets */}
       <View style={styles.slideContainer}>
         <GestureDetector gesture={tapGesture}>
           <Animated.View
@@ -142,7 +150,16 @@ export function WrappedContainer({
       </View>
 
       {/* Progress bar */}
-      <View style={styles.progressBarContainer}>
+      <View
+        style={[
+          styles.progressBarContainer,
+          {
+            top: progressBarTop,
+            left: 16 + insets.left,
+            right: 16 + insets.right,
+          },
+        ]}
+      >
         {Array.from({ length: totalSlides }, (_, i) => (
           <ProgressSegment
             key={i}
@@ -162,7 +179,13 @@ export function WrappedContainer({
 
       {/* Close button */}
       <TouchableOpacity
-        style={styles.closeButton}
+        style={[
+          styles.closeButton,
+          {
+            top: closeButtonTop,
+            right: 16 + insets.right,
+          },
+        ]}
         onPress={() => {
           if (timerRef.current) clearTimeout(timerRef.current);
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);

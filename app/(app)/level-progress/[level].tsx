@@ -27,6 +27,10 @@ import {
 import { pickBestImage, useRemoteSvg } from "../../../src/utils/radicalSvg";
 import { getSubjectTypeColor } from "../../../src/utils/subjectColors";
 import { getSrsStageDisplayLabel } from "../../../src/utils/srsStageLabel";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../../src/utils/safe-area";
 import { useTheme } from "../../../src/utils/theme";
 
 interface SubjectItemData {
@@ -115,6 +119,7 @@ const SubjectStatItem = ({ label, value, total, color, theme }: any) => (
 
 export default function LevelProgressScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const params = useLocalSearchParams();
   const { dashboardData } = useDashboardData();
 
@@ -608,6 +613,11 @@ export default function LevelProgressScreen() {
     return (
       <ScrollView
         style={styles.content}
+        contentContainerStyle={{
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          paddingBottom: Math.max(24, insets.bottom + 16),
+        }}
         showsVerticalScrollIndicator={false}
       >
         {pageLevelData ? (
@@ -813,7 +823,9 @@ export default function LevelProgressScreen() {
           styles.header,
           {
             backgroundColor: theme.headerBackground,
-            paddingTop: 60,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >

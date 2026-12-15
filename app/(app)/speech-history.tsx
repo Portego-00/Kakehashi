@@ -9,6 +9,10 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from '../../src/utils/safe-area';
 import { useTheme } from '../../src/utils/theme';
 import {
   getSpeechHistory,
@@ -20,6 +24,7 @@ import {
 
 export default function SpeechHistoryScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const router = useRouter();
   const [history, setHistory] = useState<SpeechHistoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -74,7 +79,16 @@ export default function SpeechHistoryScreen() {
   if (isLoading) {
     return (
       <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
-        <View style={styles.header}>
+        <View
+          style={[
+            styles.header,
+            {
+              paddingTop: resolveFixedHeaderTopPadding(insets.top),
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+            },
+          ]}
+        >
           <TouchableOpacity onPress={handleBack} style={styles.backButton}>
             <Ionicons name="arrow-back" size={24} color={theme.textColor} />
           </TouchableOpacity>
@@ -91,7 +105,16 @@ export default function SpeechHistoryScreen() {
   return (
     <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
       {/* Header */}
-      <View style={styles.header}>
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <TouchableOpacity onPress={handleBack} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={theme.textColor} />
         </TouchableOpacity>
@@ -105,7 +128,16 @@ export default function SpeechHistoryScreen() {
 
       {/* Content */}
       {history.length === 0 ? (
-        <View style={styles.emptyContainer}>
+        <View
+          style={[
+            styles.emptyContainer,
+            {
+              paddingLeft: 32 + insets.left,
+              paddingRight: 32 + insets.right,
+              paddingBottom: insets.bottom,
+            },
+          ]}
+        >
           <Ionicons name="mic-outline" size={64} color={theme.textSecondary} />
           <Text style={[styles.emptyText, { color: theme.textSecondary }]}>No speech history yet</Text>
           <Text style={[styles.emptySubtext, { color: theme.textSecondary }]}>
@@ -166,7 +198,14 @@ export default function SpeechHistoryScreen() {
           )}
           showsVerticalScrollIndicator={false}
           style={styles.historyList}
-          contentContainerStyle={styles.historyListContent}
+          contentContainerStyle={[
+            styles.historyListContent,
+            {
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+              paddingBottom: Math.max(16, insets.bottom + 16),
+            },
+          ]}
         />
       )}
     </View>

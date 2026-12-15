@@ -4,6 +4,7 @@ import type { BunproJsonApiResource } from "../../types/bunpro";
 import { getBunproCoverage, saveBunproCoverage } from "../../utils/bunproApi";
 import { coverageItems, coverageStage } from "../../../web/src/features/bunpro/coverage";
 import { sanitizeText } from "../../../web/src/features/bunpro/model";
+import { useOptionalSafeAreaInsets } from "../../utils/safe-area";
 import { useTheme } from "../../utils/theme";
 
 const grades = [[0, "Beginner"], [4, "Adept"], [10, "Expert"], [12, "Master"]] as const;
@@ -46,6 +47,7 @@ export function BunproCoverage({ vocabulary, deckId }: { vocabulary: BunproJsonA
 
 function KnowledgeCheck({ items, deckId, onClose, onSaved }: { items: ReturnType<typeof coverageItems>; deckId?: number; onClose: () => void; onSaved: () => void }) {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const [index, setIndex] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [assigned, setAssigned] = useState<Record<number, number>>({});
@@ -72,7 +74,7 @@ function KnowledgeCheck({ items, deckId, onClose, onSaved }: { items: ReturnType
   };
   const button = (label: string, onPress: () => void, color?: string) => <Pressable accessibilityRole="button" disabled={saving} onPress={onPress} style={{ minHeight: 44, padding: 12, borderRadius: 8, backgroundColor: color ?? theme.cardBackground, borderColor: theme.border, borderWidth: 1 }}><Text style={{ color: color ? "white" : theme.textColor }}>{label}</Text></Pressable>;
   return <Modal transparent animationType="fade" onRequestClose={() => { if (!saving) onClose(); }}>
-    <View style={{ flex: 1, justifyContent: "center", padding: 24, backgroundColor: "#0007" }}><ScrollView accessibilityViewIsModal style={{ maxHeight: "85%", borderRadius: 12, backgroundColor: theme.backgroundColor }} contentContainerStyle={{ padding: 24, gap: 16 }}>
+    <View style={{ flex: 1, justifyContent: "center", paddingTop: Math.max(24, insets.top + 12), paddingBottom: Math.max(24, insets.bottom + 12), paddingLeft: 24 + insets.left, paddingRight: 24 + insets.right, backgroundColor: "#0007" }}><ScrollView accessibilityViewIsModal style={{ maxHeight: "85%", borderRadius: 12, backgroundColor: theme.backgroundColor }} contentContainerStyle={{ padding: 24, gap: 16 }}>
       <Text accessibilityRole="header" style={{ fontSize: 22, color: theme.textColor }}>Knowledge Check</Text>
       {item ? <><Text style={{ color: theme.textSecondary }}>{index + 1}/{items.length}</Text><Text style={{ fontSize: 36, color: theme.textColor }}>{sanitizeText(item.resource.attributes.title)}</Text>{revealed ? <><Text style={{ color: theme.textSecondary }}>{sanitizeText(item.resource.attributes.kana)} · {sanitizeText(item.resource.attributes.meaning)}</Text><Text style={{ color: theme.textColor }}>How well do you know this word?</Text>{grades.map(([streak, label]) => <React.Fragment key={streak}>{button(label, () => grade(streak), coverageStage(streak).color)}</React.Fragment>)}</> : button("Show meaning", () => setRevealed(true))}{button("Skip", () => grade())}</> : <><Text style={{ color: theme.textColor }}>Choose where these words start in Bunpro. Skipped words stay unchanged.</Text>{grades.map(([streak, label]) => { const count = Object.values(assigned).filter(value => value === streak).length; return count ? <Text key={streak} style={{ color: theme.textColor }}>{label}: {count}</Text> : null; })}{error ? <Text accessibilityRole="alert" style={{ color: theme.error }}>{error}</Text> : null}{button(saving ? "Saving…" : "Save progress", () => { void save(); })}</>}
       {button("Cancel", onClose)}

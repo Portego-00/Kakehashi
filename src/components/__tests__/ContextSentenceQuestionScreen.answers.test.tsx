@@ -25,6 +25,7 @@ jest.mock("react-native-reanimated", () => {
   };
 });
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("../../utils/haptics", () => ({
   notificationAsync: jest.fn(),
   NotificationFeedbackType: { Success: "success", Error: "error" },

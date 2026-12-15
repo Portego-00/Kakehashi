@@ -18,6 +18,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import { resolveFixedHeaderTopPadding, useOptionalSafeAreaInsets } from "@/src/utils/safe-area";
 import type { EpubLibraryItem } from "../../../src/services/epubLibraryService";
 import { GlassButton } from "../../../src/components/GlassButton";
 import { epubReadingStreakService } from "../../../src/services/epubReadingStreakService";
@@ -163,8 +164,10 @@ export default function EpubsTab() {
   const { theme } = useTheme();
   const { userData } = useAuthStore();
   const { width } = useWindowDimensions();
-  const isTablet = width > 768;
-  const cardWidth = isTablet ? 220 : Math.min(188, Math.max(156, width * 0.46));
+  const insets = useOptionalSafeAreaInsets();
+  const contentWidth = Math.max(240, width - insets.left - insets.right);
+  const isTablet = contentWidth > 768;
+  const cardWidth = isTablet ? 220 : Math.min(188, Math.max(156, contentWidth * 0.46));
   const coverHeight = Math.round(cardWidth * 1.35);
   const [books, setBooks] = useState<EpubLibraryItem[]>([]);
   const [readingGoals, setReadingGoals] = useState<ReadingGoalsProgress | null>(null);
@@ -496,7 +499,11 @@ export default function EpubsTab() {
           styles.header,
           {
             backgroundColor: theme.backgroundColor,
-            paddingTop: supportsNativeTabs() && isTablet ? 80 : 60,
+            paddingTop:
+              (resolveFixedHeaderTopPadding(insets.top)) +
+              (supportsNativeTabs() && isTablet ? 20 : 0),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -537,12 +544,28 @@ export default function EpubsTab() {
       </View>
 
       {isLoading ? (
-        <View style={styles.centerState}>
+        <View
+          style={[
+            styles.centerState,
+            {
+              paddingLeft: 30 + insets.left,
+              paddingRight: 30 + insets.right,
+            },
+          ]}
+        >
           <ActivityIndicator size="large" color={theme.primary} />
           <Text style={[styles.centerStateText, { color: theme.textSecondary }]}>Loading library...</Text>
         </View>
       ) : books.length === 0 ? (
-        <View style={styles.centerState}>
+        <View
+          style={[
+            styles.centerState,
+            {
+              paddingLeft: 24 + insets.left,
+              paddingRight: 24 + insets.right,
+            },
+          ]}
+        >
           <View style={[styles.emptyIconWrap, { backgroundColor: `${theme.primary}1A` }]}>
             <Ionicons name="book-outline" size={46} color={theme.primary} />
           </View>
@@ -564,7 +587,14 @@ export default function EpubsTab() {
         <ScrollView
           contentInsetAdjustmentBehavior="automatic"
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+              paddingBottom: Math.max(140, insets.bottom + 80),
+            },
+          ]}
           refreshControl={
             <RefreshControl
               refreshing={isRefreshing}
@@ -704,7 +734,16 @@ export default function EpubsTab() {
         onRequestClose={() => setMenuBook(null)}
       >
         <TouchableWithoutFeedback onPress={() => setMenuBook(null)}>
-          <View style={styles.bookMenuOverlay}>
+          <View
+            style={[
+              styles.bookMenuOverlay,
+              {
+                paddingLeft: 16 + insets.left,
+                paddingRight: 16 + insets.right,
+                paddingBottom: Math.max(24, insets.bottom + 16),
+              },
+            ]}
+          >
             <TouchableWithoutFeedback>
               <View
                 style={[
@@ -879,6 +918,7 @@ const styles = StyleSheet.create({
   sectionBlock: {
     gap: 10,
     marginHorizontal: -16,
+    overflow: "hidden",
   },
   sectionHeader: {
     flexDirection: "row",

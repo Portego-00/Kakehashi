@@ -1,9 +1,12 @@
-import React, { useRef } from "react";
+import React, { useEffect, useRef } from "react";
 import {
   KeyboardAvoidingView,
   type LayoutChangeEvent,
   Platform,
+  type StyleProp,
+  StyleSheet,
   type ViewInstance,
+  type ViewStyle,
 } from "react-native";
 import Animated, {
   measure,
@@ -12,8 +15,34 @@ import Animated, {
   useSharedValue,
 } from "react-native-reanimated";
 import { useReviewKeyboard } from "../contexts/ReviewKeyboardContext";
+import { IOS_SUSPICIOUS_KEYBOARD_HEIGHT_RATIO } from "../utils/keyboard-frame";
 
-export const IOS_SUSPICIOUS_KEYBOARD_HEIGHT_RATIO = 0.9;
+export { IOS_SUSPICIOUS_KEYBOARD_HEIGHT_RATIO };
+
+function getBasePaddingBottom(style: StyleProp<ViewStyle>): number {
+  const flattened = StyleSheet.flatten(style);
+  if (typeof flattened?.paddingBottom === "number") {
+    return flattened.paddingBottom;
+  }
+  if (typeof flattened?.paddingVertical === "number") {
+    return flattened.paddingVertical;
+  }
+  if (typeof flattened?.padding === "number") {
+    return flattened.padding;
+  }
+  return 0;
+}
+
+function bumpSharedValue(shared: {
+  value: number;
+  set?: (next: number | ((current: number) => number)) => void;
+}) {
+  if (typeof shared.set === "function") {
+    shared.set((current) => current + 1);
+  } else {
+    shared.value += 1;
+  }
+}
 
 type ReviewKeyboardAvoidingViewProps = React.ComponentProps<typeof KeyboardAvoidingView> & {
   bottomInset: number;
@@ -36,13 +65,21 @@ function IosReviewKeyboardAvoidingView({
   const viewRef = useAnimatedRef<ViewInstance>();
   const layoutVersion = useSharedValue(0);
   const lastLayoutRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
+  const basePaddingBottom = getBasePaddingBottom(style);
+
+  // Re-measure when the window rotates or safe-area insets change while the
+  // keyboard is already visible.
+  useEffect(() => {
+    bumpSharedValue(layoutVersion);
+  }, [windowHeight, bottomInset, layoutVersion]);
+
   const keyboardStyle = useAnimatedStyle(() => {
     // A first layout must remeasure even when the keyboard was already visible
     // and its native observer has no new height/state event to publish.
     layoutVersion.get();
     const height = keyboard.height.value;
     if (!enabled || height <= 0 || height >= windowHeight * IOS_SUSPICIOUS_KEYBOARD_HEIGHT_RATIO) {
-      return { paddingBottom: 0 };
+      return { paddingBottom: basePaddingBottom };
     }
 
     // The safe-area fallback is available before the first native layout. Once
@@ -52,10 +89,9 @@ function IosReviewKeyboardAvoidingView({
       ? Math.min(windowHeight, frame.pageY + frame.height)
       : windowHeight - bottomInset;
     return {
-      paddingBottom: Math.max(
-        0,
-        height - (windowHeight - viewBottom) + keyboardVerticalOffset,
-      ),
+      paddingBottom:
+        basePaddingBottom +
+        Math.max(0, height - (windowHeight - viewBottom) + keyboardVerticalOffset),
     };
   });
   const handleLayout = (event: LayoutChangeEvent) => {
@@ -64,7 +100,7 @@ function IosReviewKeyboardAvoidingView({
     if (!previous || previous.x !== layout.x || previous.y !== layout.y ||
       previous.width !== layout.width || previous.height !== layout.height) {
       lastLayoutRef.current = layout;
-      layoutVersion.value += 1;
+      bumpSharedValue(layoutVersion);
     }
     onLayout?.(event);
   };
@@ -76,9 +112,23 @@ function IosReviewKeyboardAvoidingView({
   );
 }
 
-export default function ReviewKeyboardAvoidingView({ bottomInset, windowHeight, ...props }: ReviewKeyboardAvoidingViewProps) {
+/**
+ * Keeps review answer inputs pinned above the software keyboard across native
+ * movement frames on iOS while preserving standard KeyboardAvoidingView elsewhere.
+ */
+export default function ReviewKeyboardAvoidingView({
+  bottomInset,
+  windowHeight,
+  ...props
+}: ReviewKeyboardAvoidingViewProps) {
   if (Platform.OS === "ios") {
-    return <IosReviewKeyboardAvoidingView {...props} bottomInset={bottomInset} windowHeight={windowHeight} />;
+    return (
+      <IosReviewKeyboardAvoidingView
+        {...props}
+        bottomInset={bottomInset}
+        windowHeight={windowHeight}
+      />
+    );
   }
   return <KeyboardAvoidingView {...props} />;
 }

@@ -1,7 +1,8 @@
 diff --git a/node_modules/expo-router/build/native-tabs/NativeBottomTabsNavigator.js b/node_modules/expo-router/build/native-tabs/NativeBottomTabsNavigator.js
+index 5e12bcd..a6ebce1 100644
 --- a/node_modules/expo-router/build/native-tabs/NativeBottomTabsNavigator.js
 +++ b/node_modules/expo-router/build/native-tabs/NativeBottomTabsNavigator.js
-@@ -189,7 +189,7 @@
+@@ -189,7 +189,7 @@ labelStyle, iconColor, backgroundColor, badgeBackgroundColor, blurEffect, indica
          value: true,
          children: /*#__PURE__*/ (0, _react().createElement)(_NativeTabsView.NativeTabsView, {
              ...nativeTabsViewProps,
@@ -10,3 +11,239 @@ diff --git a/node_modules/expo-router/build/native-tabs/NativeBottomTabsNavigato
              focusedIndex: focusedIndex,
              // Provenance should only be sent with updates, and updates
              // on JS side are only triggered by rerender, so passing ref
+diff --git a/node_modules/expo-router/build/native-tabs/NativeTabsView.ios.js b/node_modules/expo-router/build/native-tabs/NativeTabsView.ios.js
+index c52b280..176d11b 100644
+--- a/node_modules/expo-router/build/native-tabs/NativeTabsView.ios.js
++++ b/node_modules/expo-router/build/native-tabs/NativeTabsView.ios.js
+@@ -22,6 +22,13 @@ function _react() {
+     };
+     return data;
+ }
++function _reactnative() {
++    const data = require("react-native");
++    _reactnative = function() {
++        return data;
++    };
++    return data;
++}
+ function _reactnativesafeareacontext() {
+     const data = require("react-native-safe-area-context");
+     _reactnativesafeareacontext = function() {
+@@ -53,6 +60,89 @@ function NativeTabsView(props) {
+     const onTabSelected = (0, _NativeTabsViewshared.useOnTabSelectedHandler)(props.onTabChange);
+     const onTabSelectionPrevented = (0, _NativeTabsViewshared.useOnTabSelectionPreventedHandler)(props.onTabChange);
+     const prominentScreenKey = useProminentScreenKey(tabs);
++    const safeAreaContext = _reactnativesafeareacontext();
++    const hasCustomSafeArea = Boolean(safeAreaContext.SafeAreaListener && safeAreaContext.SafeAreaInsetsContext && safeAreaContext.SafeAreaFrameContext);
++    const parentInsets = (0, _react().useContext)(hasCustomSafeArea ? safeAreaContext.SafeAreaInsetsContext : FallbackMetricsContext);
++    const parentFrame = (0, _react().useContext)(hasCustomSafeArea ? safeAreaContext.SafeAreaFrameContext : FallbackMetricsContext);
++    const sharedMetricsVersionRef = (0, _react().useRef)(0);
++    const sharedMetricsRef = (0, _react().useRef)(null);
++    const lastBottomTabBarInsetRef = (0, _react().useRef)(null);
++    const prevParentRef = (0, _react().useRef)(null);
++    const [sharedMetrics, setSharedMetrics] = (0, _react().useState)(null);
++    const publishSharedMetrics = (0, _react().useCallback)((next, isDirectTabReport = false)=>{
++        if (isDirectTabReport && !isSingleSidedSideRail(next.insets) && next.insets.bottom > 0) {
++            lastBottomTabBarInsetRef.current = next.insets.bottom;
++        }
++        if (nativeTabMetricsEqual(sharedMetricsRef.current, next)) {
++            return sharedMetricsRef.current;
++        }
++        const stamped = {
++            insets: next.insets,
++            frame: next.frame,
++            version: ++sharedMetricsVersionRef.current
++        };
++        sharedMetricsRef.current = stamped;
++        setSharedMetrics(stamped);
++        return stamped;
++    }, []);
++    // Propagate Duo fold/rotation geometry from the Search tab back to sibling
++    // tabs without leaking Search's taller navigation-bar top inset.
++    const publishSearchPostureMetrics = (0, _react().useCallback)((next)=>{
++        const cur = sharedMetricsRef.current;
++        if (!cur) return;
++        const geometryChanged = next.frame.width !== cur.frame.width || next.frame.height !== cur.frame.height || next.insets.left !== cur.insets.left || next.insets.right !== cur.insets.right;
++        if (!geometryChanged) return;
++        const hasSideRail = isSingleSidedSideRail(next.insets);
++        const parentMatchesNextFrame = Boolean(parentFrame && parentFrame.width === next.frame.width && parentFrame.height === next.frame.height);
++        const resolvedTop = parentMatchesNextFrame && parentInsets ? parentInsets.top : Math.min(next.insets.top, parentInsets?.top ?? cur.insets.top);
++        const resolvedBottom = hasSideRail ? Math.min(next.insets.bottom, parentInsets?.bottom ?? next.insets.bottom) : lastBottomTabBarInsetRef.current ?? cur.insets.bottom;
++        publishSharedMetrics({
++            insets: {
++                top: resolvedTop,
++                right: next.insets.right,
++                bottom: resolvedBottom,
++                left: next.insets.left
++            },
++            frame: next.frame
++        }, false);
++    }, [
++        parentFrame,
++        parentInsets,
++        publishSharedMetrics
++    ]);
++    // Keep inactive/covered NativeTabs synced when root SafeAreaProvider changes
++    // (for example, rotating/folding while a stack screen like /settings covers the tabs).
++    (0, _react().useEffect)(()=>{
++        if (!hasCustomSafeArea || !parentInsets || !parentFrame) return;
++        if (parentFrame.width <= 0 || parentFrame.height <= 0) return;
++        const nextParent = {
++            insets: parentInsets,
++            frame: parentFrame
++        };
++        const prevParent = prevParentRef.current;
++        prevParentRef.current = nextParent;
++        if (!prevParent || nativeTabMetricsEqual(prevParent, nextParent)) return;
++        const cur = sharedMetricsRef.current;
++        if (!cur) return;
++        const postureChanged = nextParent.frame.width !== cur.frame.width || nextParent.frame.height !== cur.frame.height || nextParent.insets.top !== cur.insets.top || nextParent.insets.bottom !== cur.insets.bottom || nextParent.insets.left !== cur.insets.left || nextParent.insets.right !== cur.insets.right;
++        if (!postureChanged) return;
++        const hasSideRail = isSingleSidedSideRail(nextParent.insets);
++        const resolvedBottom = hasSideRail ? nextParent.insets.bottom : lastBottomTabBarInsetRef.current ?? nextParent.insets.bottom;
++        publishSharedMetrics({
++            insets: {
++                top: nextParent.insets.top,
++                right: nextParent.insets.right,
++                bottom: resolvedBottom,
++                left: nextParent.insets.left
++            },
++            frame: nextParent.frame
++        }, false);
++    }, [
++        hasCustomSafeArea,
++        parentInsets,
++        parentFrame,
++        publishSharedMetrics
++    ]);
+     const iosAppearances = tabs.map((tab)=>({
+             standardAppearance: (0, _appearance.createStandardAppearanceFromOptions)(tab.options),
+             scrollEdgeAppearance: (0, _appearance.createScrollEdgeAppearanceFromOptions)(tab.options)
+@@ -70,6 +160,9 @@ function NativeTabsView(props) {
+             routeKey: tab.routeKey,
+             options: tab.options,
+             isFocused: selectedScreenKey === tab.name,
++            sharedMetrics: sharedMetrics,
++            onPublishMetrics: publishSharedMetrics,
++            onPublishSearchMetrics: publishSearchPostureMetrics,
+             standardAppearance: iosAppearances[index].standardAppearance,
+             scrollEdgeAppearance: iosAppearances[index].scrollEdgeAppearance,
+             contentRenderer: tab.contentRenderer
+@@ -127,10 +220,21 @@ function Screen(props) {
+         options: options,
+         contentRenderer: contentRenderer
+     });
+-    const wrappedContent = (0, _react().useMemo)(()=>/*#__PURE__*/ (0, _jsxruntime().jsx)(_reactnativesafeareacontext().SafeAreaProvider, {
++    const isSearchTab = options.role === 'search';
++    const wrappedContent = (0, _react().useMemo)(()=>/*#__PURE__*/ (0, _jsxruntime().jsx)(TabSafeAreaProvider, {
++            isFocused: props.isFocused,
++            isSearchTab: isSearchTab,
++            sharedMetrics: props.sharedMetrics,
++            onPublishMetrics: props.onPublishMetrics,
++            onPublishSearchMetrics: props.onPublishSearchMetrics,
+             children: content
+         }), [
+-        content
++        content,
++        props.isFocused,
++        isSearchTab,
++        props.sharedMetrics,
++        props.onPublishMetrics,
++        props.onPublishSearchMetrics
+     ]);
+     return /*#__PURE__*/ (0, _jsxruntime().jsx)(_NativeTabsViewshared.TabsScreen, {
+         ...shared.options,
+@@ -157,6 +261,93 @@ function Screen(props) {
+         children: wrappedContent
+     });
+ }
++function isSingleSidedSideRail(insets) {
++    return Boolean(insets) && (insets.left > 0) !== (insets.right > 0);
++}
++function nativeTabMetricsEqual(a, b) {
++    if (a === b) return true;
++    if (!a || !b || !a.insets || !b.insets || !a.frame || !b.frame) return false;
++    return a.insets.top === b.insets.top && a.insets.right === b.insets.right && a.insets.bottom === b.insets.bottom && a.insets.left === b.insets.left && a.frame.x === b.frame.x && a.frame.y === b.frame.y && a.frame.width === b.frame.width && a.frame.height === b.frame.height;
++}
++function TabSafeAreaProvider({ isFocused, isSearchTab, sharedMetrics, onPublishMetrics, onPublishSearchMetrics, children }) {
++    const safeAreaContext = _reactnativesafeareacontext();
++    const SafeAreaListener = safeAreaContext.SafeAreaListener;
++    const SafeAreaInsetsContext = safeAreaContext.SafeAreaInsetsContext;
++    const SafeAreaFrameContext = safeAreaContext.SafeAreaFrameContext;
++    const hasCustomProvider = Boolean(SafeAreaListener && SafeAreaInsetsContext && SafeAreaFrameContext);
++    const parentInsets = (0, _react().useContext)(hasCustomProvider ? SafeAreaInsetsContext : FallbackMetricsContext);
++    const parentFrame = (0, _react().useContext)(hasCustomProvider ? SafeAreaFrameContext : FallbackMetricsContext);
++    const [localMetrics, setLocalMetrics] = (0, _react().useState)(()=>{
++        if (!isSearchTab && sharedMetrics) return sharedMetrics;
++        if (parentInsets) {
++            const win = _reactnative().Dimensions.get('window');
++            return {
++                insets: parentInsets,
++                frame: parentFrame ?? {
++                    x: 0,
++                    y: 0,
++                    width: win.width,
++                    height: win.height
++                },
++                version: 0
++            };
++        }
++        return null;
++    });
++    const isFocusedRef = (0, _react().useRef)(isFocused);
++    isFocusedRef.current = isFocused;
++    const activeMetrics = !isSearchTab && sharedMetrics ? sharedMetrics : localMetrics;
++    const handleChange = (0, _react().useCallback)((next)=>{
++        if (!next || !next.insets || !next.frame) return;
++        if (next.frame.width <= 0 || next.frame.height <= 0) return;
++        // UITabBarController detaches inactive tabs from the UIWindow, so UIKit
++        // retains stale pre-rotation safeAreaInsets during offscreen layout. Ignore
++        // unfocused tab reports and mirror the focused tab's live metrics instead.
++        // Never compare against a render-time ref before publishing: iOS can emit
++        // a rapid multi-event snapshot burst ([right:0, right:84]) within a single
++        // JS tick before React commits, so deduping must use synchronous state/refs.
++        if (!isSearchTab && !isFocusedRef.current) return;
++        if (!isSearchTab && onPublishMetrics) {
++            const published = onPublishMetrics(next, true);
++            setLocalMetrics((prev)=>nativeTabMetricsEqual(prev, published) ? prev : published);
++        } else {
++            if (isSearchTab && isFocusedRef.current && onPublishSearchMetrics) {
++                onPublishSearchMetrics(next);
++            }
++            setLocalMetrics((prev)=>{
++                if (nativeTabMetricsEqual(prev, next)) return prev;
++                return {
++                    insets: next.insets,
++                    frame: next.frame,
++                    version: (prev?.version ?? 0) + 1
++                };
++            });
++        }
++    }, [
++        isSearchTab,
++        onPublishMetrics,
++        onPublishSearchMetrics
++    ]);
++    if (!hasCustomProvider) {
++        return /*#__PURE__*/ (0, _jsxruntime().jsx)(safeAreaContext.SafeAreaProvider, {
++            children
++        });
++    }
++    return /*#__PURE__*/ (0, _jsxruntime().jsx)(SafeAreaListener, {
++        style: {
++            flex: 1
++        },
++        onChange: handleChange,
++        children: activeMetrics ? /*#__PURE__*/ (0, _jsxruntime().jsx)(SafeAreaFrameContext.Provider, {
++            value: activeMetrics.frame,
++            children: /*#__PURE__*/ (0, _jsxruntime().jsx)(SafeAreaInsetsContext.Provider, {
++                value: activeMetrics.insets,
++                children
++            })
++        }) : null
++    });
++}
++const FallbackMetricsContext = /*#__PURE__*/ _react().createContext(null);
+ const supportedTabBarMinimizeBehaviorsSet = new Set(_types.SUPPORTED_TAB_BAR_MINIMIZE_BEHAVIORS);
+ function TabsHostWrapper(props) {
+     // TODO(@ubax): add function for validation

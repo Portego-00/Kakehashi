@@ -3,12 +3,12 @@ import Slider from "@react-native-community/slider";
 import React, { useEffect, useRef } from "react";
 import {
   Animated,
-  Dimensions,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
+import { useOptionalSafeAreaInsets } from "../../utils/safe-area";
 import { useTheme } from "../../utils/theme";
 
 interface NewsAudioPlayerProps {
@@ -23,8 +23,6 @@ interface NewsAudioPlayerProps {
   onClose: () => void;
 }
 
-const { width } = Dimensions.get("window");
-
 export const NewsAudioPlayer: React.FC<NewsAudioPlayerProps> = ({
   visible,
   isPlaying,
@@ -37,6 +35,7 @@ export const NewsAudioPlayer: React.FC<NewsAudioPlayerProps> = ({
   onClose,
 }) => {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const slideAnim = useRef(new Animated.Value(100)).current; // Start hidden (offset 100)
 
   useEffect(() => {
@@ -65,6 +64,9 @@ export const NewsAudioPlayer: React.FC<NewsAudioPlayerProps> = ({
         {
           backgroundColor: theme.cardBackground,
           borderTopColor: theme.border,
+          left: 12 + insets.left,
+          right: 12 + insets.right,
+          bottom: Math.max(30, insets.bottom + 8),
           transform: [{ translateY: slideAnim }],
         },
       ]}

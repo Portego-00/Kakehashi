@@ -11,7 +11,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Dimensions,
   Image,
   Keyboard,
   Platform,
@@ -21,8 +20,10 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { resolveFixedHeaderTopPadding, useOptionalSafeAreaInsets } from "@/src/utils/safe-area";
 import { CoachMarks, CoachMarkStep } from "../../../src/components/CoachMarks";
 import { appleMusicService } from "../../../src/services/appleMusicService";
 import { errorService } from "../../../src/services/errorService";
@@ -82,6 +83,11 @@ function logMusicError(
 export default function SongsTab() {
   useActivityTracking("songs", { mode: "focus" });
   const { theme } = useTheme();
+  const { width: windowWidth } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
+  const safeContentWidth = Math.max(240, windowWidth - insets.left - insets.right);
+  const isTablet = safeContentWidth > 768;
+  const horizontalCardWidth = Math.min(360, Math.round(safeContentWidth * 0.75));
   const inputRef = useRef<TextInputInstance>(null);
   const songsPlaybackSource = useSettingsStore(
     (state) => state.songsPlaybackSource,
@@ -697,7 +703,7 @@ export default function SongsTab() {
     <TouchableOpacity
       style={[
         styles.playlistCard,
-        { backgroundColor: theme.cardBackground, borderColor: theme.border },
+        { width: horizontalCardWidth, backgroundColor: theme.cardBackground, borderColor: theme.border },
       ]}
       onPress={() => {
         void handlePlaylistPress(item);
@@ -755,7 +761,7 @@ export default function SongsTab() {
     <TouchableOpacity
       style={[
         styles.horizontalSongCard,
-        { backgroundColor: theme.cardBackground },
+        { width: horizontalCardWidth, backgroundColor: theme.cardBackground },
       ]}
       onPress={() => handleSongPress(item)}
       activeOpacity={0.7}
@@ -824,9 +830,6 @@ export default function SongsTab() {
       <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
     </TouchableOpacity>
   );
-
-  const { width } = Dimensions.get("window");
-  const isTablet = width > 768;
 
   // Render search results view
   const renderSearchResults = () => (
@@ -1148,7 +1151,11 @@ export default function SongsTab() {
           styles.header,
           {
             backgroundColor: theme.backgroundColor,
-            paddingTop: supportsNativeTabs() && isTablet ? 60 + 20 : 60,
+            paddingTop:
+              (resolveFixedHeaderTopPadding(insets.top)) +
+              (supportsNativeTabs() && isTablet ? 20 : 0),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -1171,7 +1178,12 @@ export default function SongsTab() {
       </View>
 
       {/* Search Bar */}
-      <View style={styles.searchContainer}>
+      <View
+        style={[
+          styles.searchContainer,
+          { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+        ]}
+      >
         <View
           ref={searchBarRef}
           style={[
@@ -1211,7 +1223,12 @@ export default function SongsTab() {
       </View>
 
       {/* Content */}
-      <View style={styles.content}>
+      <View
+        style={[
+          styles.content,
+          { paddingLeft: insets.left, paddingRight: insets.right },
+        ]}
+      >
         {error ? (
           <View style={styles.centerContent}>
             <Ionicons
@@ -1374,7 +1391,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 3,
   },
   playlistCard: {
-    width: Dimensions.get("window").width * 0.75,
+    width: 280,
     height: 88,
     borderRadius: 12,
     borderWidth: 1,
@@ -1436,7 +1453,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   horizontalSongCard: {
-    width: Dimensions.get("window").width * 0.75,
+    width: 280,
     height: 60,
     borderRadius: 12,
     overflow: "hidden",

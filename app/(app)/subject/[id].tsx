@@ -1,6 +1,7 @@
 import type { TextInputInstance } from "react-native";
 import { scheduleIdleTask } from "../../../src/utils/scheduleIdleTask";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import React, {
   startTransition,
   useCallback,
@@ -9,9 +10,9 @@ import React, {
   useState,
 } from "react";
 import {
+  KeyboardAvoidingView,
   ActivityIndicator,
   Alert,
-  KeyboardAvoidingView,
   Modal,
   Platform,
   StyleSheet,
@@ -1050,14 +1051,19 @@ export default function SubjectDetailsScreen() {
       visible={showNoteModal}
       transparent={true}
       animationType="fade"
+      statusBarTranslucent
       onRequestClose={closeNoteModal}
     >
       <KeyboardAvoidingView
         style={[
           styles.modalOverlay,
-          { paddingTop: Math.max(16, noteModalInsets.top) },
+          {
+            paddingTop: Math.max(16, noteModalInsets.top),
+            paddingLeft: Math.max(16, noteModalInsets.left),
+            paddingRight: Math.max(16, noteModalInsets.right),
+            paddingBottom: Math.max(16, noteModalInsets.bottom),
+          },
         ]}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <View
           style={[
@@ -1155,6 +1161,7 @@ export default function SubjectDetailsScreen() {
     case "radical":
       return (
         <>
+          <StatusBar style={theme.statusBarStyle} />
           {renderReturnShortcutInput()}
           <RadicalDetails
             radical={prepareRadicalData()}
@@ -1191,6 +1198,7 @@ export default function SubjectDetailsScreen() {
     case "kanji":
       return (
         <>
+          <StatusBar style={theme.statusBarStyle} />
           {renderReturnShortcutInput()}
           <KanjiDetails
             kanji={prepareKanjiData()}
@@ -1229,6 +1237,7 @@ export default function SubjectDetailsScreen() {
     case "kana_vocabulary":
       return (
         <>
+          <StatusBar style={theme.statusBarStyle} />
           {renderReturnShortcutInput()}
           <VocabularyDetails
             vocabulary={prepareVocabularyData()}

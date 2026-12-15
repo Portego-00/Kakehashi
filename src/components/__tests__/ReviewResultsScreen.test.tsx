@@ -1,14 +1,16 @@
-import { fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render } from "@testing-library/react-native";
 import React from "react";
-import { StyleSheet } from "react-native";
+import { Dimensions, StyleSheet } from "react-native";
 import ReviewResultsScreen from "../ReviewResultsScreen";
+
+let mockResultsInsets = { top: 0, bottom: 0, left: 0, right: 0 };
 
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("react-native-svg", () => ({ SvgXml: () => null }));
 jest.mock("react-native-safe-area-context", () => {
   const { View } = jest.requireActual("react-native");
-  return { SafeAreaView: View, useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) };
+  return { SafeAreaView: View, useSafeAreaInsets: () => mockResultsInsets };
 });
 jest.mock("../../utils/fonts", () => ({ fontStyles: { japaneseText: {} } }));
 jest.mock("../../utils/radicalSvg", () => ({ pickBestImage: () => null, useRemoteSvg: () => null }));
@@ -51,4 +53,49 @@ it("shows Redo only for sessions that support it and waits for result submission
   expect(screen.queryByLabelText("Redo")).toBeNull();
   screen.rerender(<ReviewResultsScreen {...defaultProps} onRedo={jest.fn()} reviewItems={[]} />);
   expect(screen.queryByLabelText("Redo")).toBeNull();
+});
+
+it("sizes review result cards inside horizontal safe-area insets in landscape", () => {
+  const originalWindow = Dimensions.get("window");
+  const originalInsets = mockResultsInsets;
+  mockResultsInsets = { top: 0, right: 59, bottom: 21, left: 59 };
+  act(() => Dimensions.set({ window: { ...originalWindow, width: 852, height: 393 } }));
+  const screen = render(<ReviewResultsScreen {...defaultProps} />);
+  try {
+    fireEvent.press(screen.getByText("All Items"));
+    const itemText = screen.getByText("一");
+    let card = itemText.parent;
+    while (card && typeof StyleSheet.flatten(card.props.style)?.width !== "number") {
+      card = card.parent;
+    }
+    expect(card).toBeTruthy();
+    expect(StyleSheet.flatten(card!.props.style).width).toBe((852 - 118 - 48) / 2);
+  } finally {
+    screen.unmount();
+    mockResultsInsets = originalInsets;
+    act(() => Dimensions.set({ window: originalWindow }));
+  }
+});
+
+it("sizes review result cards inside horizontal safe-area insets on iPhone Duo", () => {
+  const originalWindow = Dimensions.get("window");
+  const originalInsets = mockResultsInsets;
+  mockResultsInsets = { top: 0, right: 84, bottom: 34, left: 0 };
+  act(() => Dimensions.set({ window: { ...originalWindow, width: 466, height: 678 } }));
+  const screen = render(<ReviewResultsScreen {...defaultProps} />);
+  try {
+    fireEvent.press(screen.getByText("All Items"));
+    const itemText = screen.getByText("一");
+    let card = itemText.parent;
+    while (card && typeof StyleSheet.flatten(card.props.style)?.width !== "number") {
+      card = card.parent;
+    }
+    expect(card).toBeTruthy();
+    // 466 - 84 (right safe inset) = 382 available width, 2-column card = (382 - 48) / 2 = 167
+    expect(StyleSheet.flatten(card!.props.style).width).toBe((466 - 84 - 48) / 2);
+  } finally {
+    screen.unmount();
+    mockResultsInsets = originalInsets;
+    act(() => Dimensions.set({ window: originalWindow }));
+  }
 });

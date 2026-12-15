@@ -81,6 +81,11 @@ jest.mock("../../components/bunpro/bunpro-details-content", () => ({ BunproDetai
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn(), push: mockPush }), useLocalSearchParams: () => ({}) }));
 jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
+let mockAdaptiveDuoReviewLayoutFlag = true;
+jest.mock("../../hooks/useFeatureFlags", () => ({
+  useFeatureFlag: (flagKey: string) =>
+    flagKey === "adaptive_duo_review_layout" ? mockAdaptiveDuoReviewLayoutFlag : true,
+}));
 jest.mock("../../utils/navigation-focus", () => ({ useOptionalScreenIsFocused: () => true }));
 jest.mock("../../utils/store", () => ({
   useAuthStore: () => ({ userData: { username: "Portego" } }),
@@ -1029,4 +1034,136 @@ it("pins close-answer warnings next to the input and gives a warning haptic on e
   expect(updateBunproReview).not.toHaveBeenCalled();
   fireEvent.changeText(view.getByLabelText("Bunpro answer"), "a cat");
   expect(view.queryByText("Include the article.")).toBeNull();
+});
+
+function withBunproDuoHarness(
+  sessionId: number,
+  initialWindow: { width: number; height: number } | null,
+  run: (ctx: {
+    view: ReturnType<typeof render>;
+    question: BunproReviewQueueItem;
+    setWindow: (width: number, height: number) => void;
+    emitFrame: (
+      endCoordinates: Record<string, unknown>,
+      startCoordinates?: Record<string, unknown>,
+    ) => void;
+  }) => void,
+) {
+  const { Keyboard } = jest.requireActual<typeof import("react-native")>("react-native");
+  const originalWindow = Dimensions.get("window");
+  const addListener = jest.spyOn(Keyboard, "addListener");
+  const question = item("1", "です", "GrammarPoint");
+  question.included![0].attributes.content = "私(わたし)は学生(がくせい)____。";
+  const setWindow = (width: number, height: number) => {
+    act(() => Dimensions.set({ window: { ...originalWindow, width, height } }));
+  };
+
+  mockAdaptiveDuoReviewLayoutFlag = true;
+  if (initialWindow) {
+    setWindow(initialWindow.width, initialWindow.height);
+  }
+  const view = render(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={sessionId} />);
+
+  const getFrameListener = () =>
+    [...addListener.mock.calls]
+      .reverse()
+      .find(([name]) => name === "keyboardDidChangeFrame")?.[1];
+
+  const emitFrame = (
+    endCoordinates: Record<string, unknown>,
+    startCoordinates: Record<string, unknown> = { height: 0, width: 669, screenX: 0, screenY: 951 },
+  ) => {
+    const onFrame = getFrameListener();
+    expect(onFrame).toBeDefined();
+    onFrame?.({
+      duration: 250,
+      easing: "keyboard",
+      isEventFromThisApp: true,
+      endCoordinates: endCoordinates as never,
+      startCoordinates: startCoordinates as never,
+    });
+  };
+
+  try {
+    run({ view, question, setWindow, emitFrame });
+  } finally {
+    view.unmount();
+    addListener.mockRestore();
+    mockAdaptiveDuoReviewLayoutFlag = true;
+    mockNativeKeyboardHeight.value = 0;
+    mockNativeKeyboardState.value = 4;
+    act(() => Dimensions.set({ window: originalWindow }));
+  }
+}
+
+it("adapts Bunpro review layout for iPhone Duo cover portrait and landscape while tracking keyboard frame jumps", () => {
+  withBunproDuoHarness(42, null, ({ view, question, setWindow, emitFrame }) => {
+    const input = view.getByLabelText("Bunpro answer");
+    fireEvent.changeText(input, "ね");
+
+    setWindow(466, 678);
+    mockNativeKeyboardHeight.value = 265;
+    mockNativeKeyboardState.value = 2;
+    act(() => {
+      mockNativeKeyboardHeight.value = 380;
+      emitFrame(
+        { height: 380, width: 466, screenX: 0, screenY: 298 },
+        { height: 265, width: 466, screenX: 0, screenY: 413 },
+      );
+    });
+
+    const pane = view.getByTestId("bunpro-review-keyboard-pane");
+    expect(StyleSheet.flatten(pane.props.style).paddingBottom).toBe(380);
+    expect(StyleSheet.flatten(view.getByText("学生").props.style).fontSize).toBeLessThanOrEqual(24);
+    expect(StyleSheet.flatten(pane.props.style).flexDirection).not.toBe("row");
+
+    setWindow(678, 466);
+    expect(StyleSheet.flatten(view.getByTestId("bunpro-review-keyboard-pane").props.style).flexDirection).toBe("row");
+    expect(view.getByLabelText("Bunpro answer")).toBe(input);
+    expect(input.props.value).toBe("ね");
+    expect(updateBunproReview).not.toHaveBeenCalled();
+
+    mockAdaptiveDuoReviewLayoutFlag = false;
+    view.rerender(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} />);
+    expect(StyleSheet.flatten(view.getByText("学生").props.style).fontSize).toBe(34);
+    expect(StyleSheet.flatten(view.getByTestId("bunpro-review-keyboard-pane").props.style).flexDirection).not.toBe("row");
+  });
+});
+
+it("does not inflate keyboard height when folding from Unfolded Portrait (669x951) to Cover (466x678) before windowHeight updates", () => {
+  withBunproDuoHarness(43, { width: 669, height: 951 }, ({ view, setWindow, emitFrame }) => {
+    act(() => {
+      mockNativeKeyboardState.value = 2;
+      mockNativeKeyboardHeight.value = 265;
+      emitFrame(
+        { height: 265, width: 466, screenX: 0, screenY: 413 },
+        { height: 311, width: 669, screenX: 0, screenY: 640 },
+      );
+    });
+
+    setWindow(466, 678);
+    expect(StyleSheet.flatten(view.getByText("学生").props.style).fontSize).toBe(24);
+  });
+});
+
+it("clears dismissed Cover keyboard state on fold and disables iOS avoidance on suspicious full-screen frames", () => {
+  withBunproDuoHarness(44, { width: 669, height: 951 }, ({ view, setWindow, emitFrame }) => {
+    act(() => {
+      emitFrame(
+        { height: 265, width: 466, screenX: 0, screenY: 678 },
+        { height: 311, width: 669, screenX: 0, screenY: 951 },
+      );
+      emitFrame({ height: 265, screenY: 678 });
+    });
+    setWindow(466, 678);
+    setWindow(669, 951);
+    expect(StyleSheet.flatten(view.getByTestId("bunpro-review-keyboard-pane").props.style).paddingBottom ?? 0).toBe(0);
+
+    act(() => {
+      mockNativeKeyboardState.value = 2;
+      mockNativeKeyboardHeight.value = 311;
+      emitFrame({ height: 951, width: 669, screenX: 0, screenY: 0 });
+    });
+    expect(StyleSheet.flatten(view.getByTestId("bunpro-review-keyboard-pane").props.style).paddingBottom ?? 0).toBe(0);
+  });
 });

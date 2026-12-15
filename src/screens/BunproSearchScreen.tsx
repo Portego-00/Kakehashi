@@ -3,6 +3,8 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   SectionList,
   StyleSheet,
   Text,
@@ -10,6 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { resolveFixedHeaderTopPadding, useOptionalSafeAreaInsets } from "../utils/safe-area";
 import {
   BunproGrammarPointAttributes,
   BunproReviewablesSearchResponse,
@@ -173,6 +176,7 @@ function toVocabItem(attributes: BunproVocabAttributes, id: string): BunproSearc
 export default function BunproSearchScreen() {
   const { theme } = useTheme();
   const router = useRouter();
+  const insets = useOptionalSafeAreaInsets();
   const { userData } = useAuthStore();
   const usesNativeTabSearch = supportsNativeTabs();
   const isPortegoUser = isPortegoUsername(userData?.username);
@@ -306,7 +310,17 @@ export default function BunproSearchScreen() {
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.backgroundColor, paddingTop: 60 }]}> 
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: theme.backgroundColor,
+          paddingTop: resolveFixedHeaderTopPadding(insets.top),
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
+      ]}
+    >
       {showInlineSearchBar ? (
         <View style={styles.searchContainer}>
           <View
@@ -343,11 +357,21 @@ export default function BunproSearchScreen() {
       )}
 
       {debouncedQuery.length === 0 ? (
-        <View style={styles.centerContent}>
-          <Ionicons name="search-outline" size={48} color={theme.textSecondary} />
-          <Text style={[styles.emptyTitle, { color: theme.textColor }]}>Search Bunpro</Text>
-          <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>Look up grammar points and vocabulary across your Bunpro reviewables.</Text>
-        </View>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <View
+            style={[
+              styles.centerContent,
+              usesNativeTabSearch && { paddingBottom: 88 },
+            ]}
+          >
+            <Ionicons name="search-outline" size={48} color={theme.textSecondary} />
+            <Text style={[styles.emptyTitle, { color: theme.textColor }]}>Search Bunpro</Text>
+            <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>Look up grammar points and vocabulary across your Bunpro reviewables.</Text>
+          </View>
+        </KeyboardAvoidingView>
       ) : debouncedQuery.length < MIN_QUERY_LENGTH ? (
         <View style={styles.centerContent}>
           <Ionicons name="information-circle-outline" size={44} color={theme.textSecondary} />

@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import SegmentedControl from '@react-native-segmented-control/segmented-control';
 import { router } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -9,6 +10,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Animated, {
@@ -18,8 +20,10 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { GlassButton } from "../../../src/components/GlassButton";
+import {
+  GlassButton,
+  getHeaderGlassIconColor,
+} from "../../../src/components/GlassButton";
 import LevelTimingChart from "../../../src/components/LevelTimingChart";
 import LoadingProgressBar from "../../../src/components/LoadingProgressBar";
 import ReviewHeatmap from "../../../src/components/ReviewHeatmap";
@@ -39,23 +43,34 @@ import {
 } from "../../../src/utils/analyticsCalculations";
 import { endSession, startPerformanceTimer, startSession } from "../../../src/utils/performanceLogger";
 import { supportsNativeTabs } from "../../../src/utils/nativeTabs";
+import {
+  useInlineTopRightStatusHeaderPadding,
+  useOptionalSafeAreaInsets,
+} from "../../../src/utils/safe-area";
 import { useTheme } from "../../../src/utils/theme";
 
 type ProgressCategory = 'jlpt' | 'joyo' | 'frequency';
 
 export default function AnalyticsTab() {
   const { theme } = useTheme();
-  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
+  const inlineHeaderPadding = useInlineTopRightStatusHeaderPadding(
+    insets,
+    width,
+    height,
+  );
+  const headerIconColor = getHeaderGlassIconColor(theme);
   const username = useAuthStore(state => state.userData?.username);
   const eligible = isPortegoUsername(username);
   const [source, setSource] = useState<"wanikani" | "bunpro">("wanikani");
   const activeSource = eligible ? source : "wanikani";
   return <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
+      <StatusBar style={theme.statusBarStyle} />
       <View style={[styles.header, {
         backgroundColor: theme.headerBackground,
-        paddingTop: Math.max(60, insets.top),
         paddingLeft: 16 + insets.left,
-        paddingRight: 16 + insets.right,
+        ...inlineHeaderPadding,
       }]}>
         <View style={styles.headerOverlay} />
         <View style={styles.headerContent}>
@@ -68,23 +83,34 @@ export default function AnalyticsTab() {
           <GlassButton
             iconName="search-outline"
             onPress={() => router.push("/search")}
-            iconColor={theme.headerText}
+            iconColor={headerIconColor}
           />
           <GlassButton
             iconName="settings-outline"
             onPress={() => router.push("/settings")}
-            iconColor={theme.headerText}
+            iconColor={headerIconColor}
           />
         </View>
       </View>
 
-    {eligible ? <BunproAnalyticsSourceTabs source={activeSource} onChange={setSource} /> : null}
-    {activeSource === "bunpro" ? <BunproAnalytics /> : <WaniKaniAnalytics />}
+    {eligible ? (
+      <View style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
+        <BunproAnalyticsSourceTabs source={activeSource} onChange={setSource} />
+      </View>
+    ) : null}
+    {activeSource === "bunpro" ? (
+      <View style={{ flex: 1, paddingLeft: insets.left, paddingRight: insets.right }}>
+        <BunproAnalytics />
+      </View>
+    ) : (
+      <WaniKaniAnalytics />
+    )}
   </View>;
 }
 
 function WaniKaniAnalytics() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const {
     dashboardData,
     isLoading,
@@ -239,7 +265,16 @@ function WaniKaniAnalytics() {
   // Show initial loading only if we have no cached data
   if (isLoading && !isFreshData && !dashboardData.subjects) {
     return (
-      <View style={[styles.loadingContainer, { backgroundColor: theme.backgroundColor }]}>
+      <View
+        style={[
+          styles.loadingContainer,
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
+        ]}
+      >
         <ActivityIndicator size="large" color={theme.secondary} />
         <Text style={[styles.loadingText, { color: theme.textColor }]}>Loading analytics data...</Text>
       </View>
@@ -260,7 +295,11 @@ function WaniKaniAnalytics() {
 
       <ScrollView
         style={styles.content}
-        contentContainerStyle={[styles.scrollViewContent, shouldUseNativeTabsPadding && styles.nativeTabsPadding]}
+        contentContainerStyle={[
+          styles.scrollViewContent,
+          shouldUseNativeTabsPadding && styles.nativeTabsPadding,
+          { paddingLeft: insets.left, paddingRight: insets.right },
+        ]}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}

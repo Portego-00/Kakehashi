@@ -9,7 +9,9 @@ import {
   Alert,
   FlatList,
   Image,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   StyleSheet,
   Switch,
   Text,
@@ -21,6 +23,10 @@ import { GlassButton } from "../../src/components/GlassButton";
 import { getAllSubjects } from "../../src/utils/cache";
 import { fontStyles } from "../../src/utils/fonts";
 import { getSubjectTypeColor } from "../../src/utils/subjectColors";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useTheme } from "../../src/utils/theme";
 import {
   createSubjectList,
@@ -70,6 +76,7 @@ function formatUpdatedAt(updatedAt: string): string {
 
 export default function SubjectListsScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const display = useLearningDisplay();
   const [lists, setLists] = useState<SubjectList[]>([]);
   const [subjectsById, setSubjectsById] = useState<Map<number, any>>(new Map());
@@ -313,7 +320,9 @@ export default function SubjectListsScreen() {
         style={[
           styles.header,
           {
-            paddingTop: 60,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top, 60, 16),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -353,7 +362,14 @@ export default function SubjectListsScreen() {
         <FlatList
           data={lists}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            {
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+              paddingBottom: Math.max(20, insets.bottom + 16),
+            },
+          ]}
           ListEmptyComponent={
             <View style={styles.centerState}>
               <Text style={[styles.emptyTitle, { color: theme.textColor }]}>
@@ -578,7 +594,17 @@ export default function SubjectListsScreen() {
         animationType="fade"
         onRequestClose={() => setIsSettingsModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
+        <View
+          style={[
+            styles.modalOverlay,
+            {
+              paddingTop: Math.max(20, insets.top + 8),
+              paddingBottom: Math.max(20, insets.bottom + 8),
+              paddingLeft: 20 + insets.left,
+              paddingRight: 20 + insets.right,
+            },
+          ]}
+        >
           <View
             style={[
               styles.modalContent,
@@ -693,7 +719,19 @@ export default function SubjectListsScreen() {
         animationType="fade"
         onRequestClose={closeCreateModal}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          behavior="padding"
+          enabled={Platform.OS === "ios"}
+          style={[
+            styles.modalOverlay,
+            {
+              paddingTop: Math.max(20, insets.top + 8),
+              paddingBottom: Math.max(20, insets.bottom + 8),
+              paddingLeft: 20 + insets.left,
+              paddingRight: 20 + insets.right,
+            },
+          ]}
+        >
           <View
             style={[
               styles.modalContent,
@@ -752,7 +790,7 @@ export default function SubjectListsScreen() {
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       <Modal
@@ -761,7 +799,19 @@ export default function SubjectListsScreen() {
         animationType="fade"
         onRequestClose={closeRenameModal}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView
+          behavior="padding"
+          enabled={Platform.OS === "ios"}
+          style={[
+            styles.modalOverlay,
+            {
+              paddingTop: Math.max(20, insets.top + 8),
+              paddingBottom: Math.max(20, insets.bottom + 8),
+              paddingLeft: 20 + insets.left,
+              paddingRight: 20 + insets.right,
+            },
+          ]}
+        >
           <View
             style={[
               styles.modalContent,
@@ -820,7 +870,7 @@ export default function SubjectListsScreen() {
               </TouchableOpacity>
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );

@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import { fontStyles } from "../utils/fonts";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
 import { useTheme } from "../utils/theme";
 import {
   getWordSearchDragEndCell,
@@ -36,6 +37,8 @@ export default function WordSearchBoard({
 }: WordSearchBoardProps) {
   const { theme } = useTheme();
   const { width } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
+  const safeWidth = Math.max(240, width - insets.left - insets.right);
   const dragStartRef = useRef<WordSearchCell | null>(null);
   const isDraggingRef = useRef(false);
   const activePathRef = useRef<WordSearchCell[]>([]);
@@ -43,7 +46,7 @@ export default function WordSearchBoard({
   const [tapAnchor, setTapAnchor] = useState<WordSearchCell | null>(null);
 
   const boardBorderWidth = StyleSheet.hairlineWidth;
-  const boardSize = Math.max(0, Math.min(width - 32, 420));
+  const boardSize = Math.max(0, Math.min(safeWidth - 32, 420));
   const innerBoardSize = boardSize - boardBorderWidth * 2;
   const cellSize = innerBoardSize / puzzle.size;
 

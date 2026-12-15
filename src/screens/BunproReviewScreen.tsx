@@ -19,6 +19,8 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import type { KanaInputHandle } from "../components/TextToKanaInput";
 import KanaInput from "../components/TextToKanaInput";
 import ReviewKeyboardAvoidingView from "../components/ReviewKeyboardAvoidingView";
+import { useReviewKeyboardLayout } from "../hooks/useReviewKeyboardLayout";
+import { FOLDABLE_LAYOUT_METRICS } from "../utils/foldable-posture";
 import type {
   BunproJsonApiResource,
   BunproReviewOnlyFilter,
@@ -36,6 +38,7 @@ import { useOptionalScreenIsFocused } from "../utils/navigation-focus";
 import type { MixedReviewBridge, MixedReviewAnswer } from "../types/mixedReviews";
 import { isPortegoUsername } from "../utils/portegoAccess";
 import { useAuthStore, useSettingsStore } from "../utils/store";
+import { useFeatureFlag } from "../hooks/useFeatureFlags";
 import { useTheme } from "../utils/theme";
 import * as Haptics from "../utils/haptics";
 import { ReviewPreviousAnswerCard } from "../components/ReviewPreviousAnswerCard";
@@ -1160,8 +1163,50 @@ export default function BunproReviewScreen({
   onComplete,
 }: BunproReviewScreenProps = {}) {
   const { theme, isDark } = useTheme();
+  const adaptiveDuoReviewLayout = useFeatureFlag("adaptive_duo_review_layout");
   const insets = useSafeAreaInsets();
-  const { height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const ankiEnabled = useSettingsStore((state) => state.ankiCardMode);
+  const {
+    iosKeyboardAvoidingEnabled,
+    sizingKeyboardHeight,
+  } = useReviewKeyboardLayout({
+    windowWidth,
+    windowHeight,
+    bottomInset: insets.bottom,
+    useDockedBudget: !ankiEnabled,
+  });
+  // Matches ReviewQuestionScreen's <=500pt short-landscape side-by-side breakpoint
+  // (covers Duo Cover Landscape 466pt and standard phone landscape).
+  const isShortLandscape =
+    adaptiveDuoReviewLayout &&
+    windowWidth > windowHeight &&
+    windowHeight <= FOLDABLE_LAYOUT_METRICS.shortLandscapeMaxHeight;
+  const effectiveKeyboardInset = sizingKeyboardHeight > 0
+    ? Math.max(0, sizingKeyboardHeight - insets.bottom)
+    : 0;
+  const estimatedAvailableVertical = Math.max(
+    0,
+    windowHeight - insets.top - insets.bottom - effectiveKeyboardInset,
+  );
+  // Step down Bunpro prompt spacing and sentence size (34pt -> 24pt -> 20pt) on Duo Cover
+  // Portrait (678pt <= 690pt) or tight precomputed vertical room above the keyboard.
+  const isCompactVerticalLayout =
+    adaptiveDuoReviewLayout &&
+    (isShortLandscape ||
+      windowHeight <= 690 ||
+      (sizingKeyboardHeight > 0 && estimatedAvailableVertical <= 380));
+  const isVeryTightVerticalLayout =
+    adaptiveDuoReviewLayout &&
+    sizingKeyboardHeight > 0 &&
+    estimatedAvailableVertical <= 280;
+  const compactSentenceBaseSize = isShortLandscape
+    ? 20
+    : isVeryTightVerticalLayout
+      ? 20
+      : isCompactVerticalLayout
+        ? 24
+        : 34;
   const { userData } = useAuthStore();
   const autoSwitchKeyboard = useSettingsStore(
     (state) => state.autoSwitchKeyboard,
@@ -1176,7 +1221,6 @@ export default function BunproReviewScreen({
   const reviewBatchSize = useSettingsStore((state) => state.reviewBatchSize);
   const reviewPreferencesRef = useRef({ reviewOrder, reviewBatchSizeEnabled, reviewBatchSize });
   reviewPreferencesRef.current = { reviewOrder, reviewBatchSizeEnabled, reviewBatchSize };
-  const ankiEnabled = useSettingsStore((state) => state.ankiCardMode);
   const ankiScope = useSettingsStore((state) => state.ankiCardModeScope);
   const hideAnkiAnswer = useSettingsStore((state) => state.ankiHideAnswerCompletely);
   const showAnkiAlternatives = useSettingsStore((state) => state.ankiShowOtherAcceptedAnswersAndUserSynonyms);
@@ -1186,6 +1230,17 @@ export default function BunproReviewScreen({
   const searchEnabled = useSettingsStore((state) => state.reviewSearchButtonEnabled);
   const inputScale = useSettingsStore((state) => state.reviewInputFontScale) ?? 1;
   const characterScale = useSettingsStore((state) => state.reviewCharacterFontScale) ?? 1;
+  // Cap user characterScale at 1.15 in compact layouts so large custom font scales don't
+  // overflow tight screens; 1.35 matches baseline furigana-safe line-height ratio (46 / 34).
+  const sentenceFontSize = adaptiveDuoReviewLayout
+    ? Math.round(
+        compactSentenceBaseSize *
+          (isCompactVerticalLayout ? Math.min(characterScale, 1.15) : characterScale),
+      )
+    : 34 * characterScale;
+  const sentenceLineHeight = adaptiveDuoReviewLayout
+    ? Math.round(sentenceFontSize * 1.35)
+    : 46 * characterScale;
   const promptTextColor = useSettingsStore((state) => state.bunproReviewPromptTextColor) || theme.textColor;
   const hideFurigana = useSettingsStore(state => state.bunproHideFurigana) ?? false;
   const showDetailsOnWrong = useSettingsStore(state => state.showDetailsOnWrongAnswer);
@@ -2089,6 +2144,7 @@ export default function BunproReviewScreen({
 
   return (
     <SafeAreaView
+      edges={["top", "bottom"]}
       pointerEvents={mixed && !isActive ? "none" : "auto"}
       accessibilityElementsHidden={Boolean(mixed && !isActive)}
       importantForAccessibility={mixed && !isActive ? "no-hide-descendants" : "auto"}
@@ -2096,7 +2152,17 @@ export default function BunproReviewScreen({
     >
       {isActive ? <StatusBar style={isDark ? "light" : "dark"} /> : null}
 
-      <View style={[styles.header, { borderBottomColor: inputBorder }]}>
+      <View
+        style={[
+          styles.header,
+          isCompactVerticalLayout && styles.headerCompact,
+          {
+            borderBottomColor: inputBorder,
+            paddingLeft: 12 + insets.left,
+            paddingRight: 12 + insets.right,
+          },
+        ]}
+      >
         <View style={styles.headerLeftGroup}>
           <TouchableOpacity
             accessibilityRole="button"
@@ -2135,7 +2201,7 @@ export default function BunproReviewScreen({
         </View>
       </View>
 
-      {showLevel || pendingOutcome?.stageLabel ? <View testID="bunpro-review-metadata" style={styles.reviewMetadata}>
+      {showLevel || pendingOutcome?.stageLabel ? <View testID="bunpro-review-metadata" style={[styles.reviewMetadata, isCompactVerticalLayout && styles.reviewMetadataCompact, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right }]}>
         {showLevel && reviewableLevel ? <Text style={[styles.metadataLevel, { color: mutedColor }]}>{reviewableLevel.replace(/^JLPT\s*N?([1-5])$/i, "N$1")}</Text> : null}
         {showLevel && reviewableLevel && metadataStageLabel ? <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.metadataDivider, { backgroundColor: inputBorder }]} /> : null}
         {metadataStageLabel ? <View style={styles.stageRow}>
@@ -2150,25 +2216,40 @@ export default function BunproReviewScreen({
         testID="bunpro-review-keyboard-pane"
         bottomInset={insets.bottom}
         windowHeight={windowHeight}
-        enabled={isActive}
-        style={styles.content}
+        enabled={isActive && (Platform.OS !== "ios" || iosKeyboardAvoidingEnabled)}
+        style={[
+          styles.content,
+          isShortLandscape && !selfAssessment && styles.contentCompactLandscape,
+          {
+            paddingLeft:
+              (isShortLandscape && !selfAssessment ? 12 : 0) + insets.left,
+            paddingRight:
+              (isShortLandscape && !selfAssessment ? 12 : 0) + insets.right,
+          },
+        ]}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
           ref={promptScrollRef}
           testID="bunpro-review-prompt"
-          style={{ flex: 1 }}
-          contentContainerStyle={styles.promptArea}
+          style={[
+            { flex: 1 },
+            isShortLandscape && !selfAssessment && styles.promptScrollCompactLandscape,
+          ]}
+          contentContainerStyle={[
+            styles.promptArea,
+            isCompactVerticalLayout && styles.promptAreaCompact,
+          ]}
           keyboardShouldPersistTaps="handled"
         >
           {tenseHint ? (
-            <Text accessibilityElementsHidden={hintLevel < 2 && !answerRevealed} importantForAccessibility={hintLevel < 2 && !answerRevealed ? "no-hide-descendants" : "auto"} style={[styles.tenseLabel, { color: mutedColor, opacity: hintLevel >= 2 || answerRevealed ? 1 : 0 }]}>{tenseHint}</Text>
+            <Text accessibilityElementsHidden={hintLevel < 2 && !answerRevealed} importantForAccessibility={hintLevel < 2 && !answerRevealed ? "no-hide-descendants" : "auto"} style={[styles.tenseLabel, isCompactVerticalLayout && styles.tenseLabelCompact, { color: mutedColor, opacity: hintLevel >= 2 || answerRevealed ? 1 : 0 }]}>{tenseHint}</Text>
           ) : null}
 
           <View style={styles.rubyLine}>
             {questionParts.map((runs, index) => <React.Fragment key={index}>
-              {index > 0 ? <Text style={[styles.answerInline, { fontFamily: jitaiFamily, fontSize: 34 * characterScale, lineHeight: 46 * characterScale, borderBottomColor: statusColor, color: statusColor }]}>{translatedPrompt}</Text> : null}
-              <RubyText runs={runs} hideFurigana={hideFurigana} questionKey={`${occurrenceId}:${index}`} baseTextStyle={[styles.japaneseSentenceBase, { color: promptTextColor, fontSize: 34 * characterScale, lineHeight: 46 * characterScale, fontFamily: jitaiFamily }]} readingTextStyle={[styles.japaneseSentenceReading, { color: mutedColor }]} />
+              {index > 0 ? <Text style={[styles.answerInline, { fontFamily: jitaiFamily, fontSize: sentenceFontSize, lineHeight: sentenceLineHeight, borderBottomColor: statusColor, color: statusColor }]}>{translatedPrompt}</Text> : null}
+              <RubyText runs={runs} hideFurigana={hideFurigana} questionKey={`${occurrenceId}:${index}`} baseTextStyle={[styles.japaneseSentenceBase, { color: promptTextColor, fontSize: sentenceFontSize, lineHeight: sentenceLineHeight, fontFamily: jitaiFamily }]} readingTextStyle={[styles.japaneseSentenceReading, { color: mutedColor }]} />
             </React.Fragment>)}
           </View>
 
@@ -2223,7 +2304,15 @@ export default function BunproReviewScreen({
           </Text> : null}
         </ScrollView>
 
-        <View testID="bunpro-review-footer" pointerEvents="box-none" style={styles.bottomArea}>
+        <View
+          testID="bunpro-review-footer"
+          pointerEvents="box-none"
+          style={[
+            styles.bottomArea,
+            isCompactVerticalLayout && styles.bottomAreaCompact,
+            isShortLandscape && !selfAssessment && styles.bottomAreaCompactLandscape,
+          ]}
+        >
           {outboxState.pending > 0 && !outboxState.failure ? <Text accessibilityLiveRegion="polite" style={{ color: mutedColor }}>Saving {outboxState.pending} answer{outboxState.pending === 1 ? "" : "s"}…</Text> : null}
           {outboxState.failure ? <View accessibilityRole="alert">
             <Text style={{ color: theme.error }}>Could not save {outboxState.title}. {outboxState.failure.message}</Text>
@@ -2476,6 +2565,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
+  headerCompact: {
+    paddingVertical: 4,
+  },
   headerLeftGroup: {
     flexDirection: "row",
     alignItems: "center",
@@ -2495,6 +2587,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   reviewMetadata: { minHeight: 42, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 8, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: "transparent" },
+  reviewMetadataCompact: { minHeight: 28, paddingVertical: 3 },
   metadataLevel: { fontSize: 13, fontWeight: "600" },
   metadataDivider: { width: StyleSheet.hairlineWidth, height: 14 },
   stageRow: {
@@ -2514,6 +2607,16 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "space-between",
   },
+  contentCompactLandscape: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    gap: 12,
+  },
+  promptScrollCompactLandscape: {
+    minWidth: 0,
+    alignSelf: "stretch",
+  },
   promptArea: {
     flexGrow: 1,
     paddingVertical: 20,
@@ -2521,10 +2624,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
+  promptAreaCompact: {
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+  },
   tenseLabel: {
     fontSize: 15,
     marginBottom: 14,
     textAlign: "center",
+  },
+  tenseLabelCompact: {
+    fontSize: 13,
+    marginBottom: 6,
   },
   rubyLine: {
     flexDirection: "row",
@@ -2626,6 +2737,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: Platform.OS === "ios" ? 16 : 12,
     gap: 10,
+  },
+  bottomAreaCompact: {
+    paddingBottom: 4,
+    gap: 4,
+  },
+  bottomAreaCompactLandscape: {
+    flex: 1.25,
+    maxHeight: "100%",
+    paddingHorizontal: 0,
+    paddingBottom: 4,
   },
   bottomActions: {
     alignSelf: "flex-end",

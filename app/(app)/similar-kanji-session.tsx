@@ -12,7 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Line } from "react-native-svg";
 import ExtraStudyCompletionTransition, {
   useExtraStudyResultsReveal,
@@ -280,6 +280,7 @@ function countRoundItems(rounds: SimilarKanjiRound<ApiSubject>[]): number {
 
 export default function SimilarKanjiSessionScreen() {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const display = useLearningDisplay();
   const { apiToken } = useAuthStore();
   const { isLoading: isAuthLoading } = useSession();
@@ -1333,7 +1334,13 @@ export default function SimilarKanjiSessionScreen() {
       <View
         style={[
           styles.stickyFooter,
-          { backgroundColor: theme.cardBackground, shadowColor: "#000" },
+          {
+            backgroundColor: theme.cardBackground,
+            shadowColor: "#000",
+            paddingLeft: 22 + insets.left,
+            paddingRight: 22 + insets.right,
+            paddingBottom: Math.max(insets.bottom + 8, 24),
+          },
         ]}
       >
         {hasSubmittedCurrentRound ? (

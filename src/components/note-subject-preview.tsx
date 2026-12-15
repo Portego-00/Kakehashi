@@ -199,7 +199,7 @@ export default function NoteSubjectPreview({
     ? subjectColors.getColorForType(getSubjectType(subject.object))
     : theme.primary;
   const headerTextColor = theme.headerText;
-  const cardWidth = Math.min(380, width - 32);
+  const cardWidth = Math.min(380, Math.max(240, width - insets.left - insets.right - 32));
   const cardMaxHeight = Math.max(
     240,
     height - Math.max(insets.top, 16) - Math.max(insets.bottom, 16) - 32,
@@ -213,7 +213,17 @@ export default function NoteSubjectPreview({
       transparent
       visible
     >
-      <View style={styles.overlay}>
+      <View
+        style={[
+          styles.overlay,
+          {
+            paddingTop: Math.max(16, insets.top + 8),
+            paddingBottom: Math.max(16, insets.bottom + 8),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <Pressable
           accessible={false}
           onPress={onClose}

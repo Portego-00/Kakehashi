@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
+import { Alert, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { Stack, router, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSettingsStore } from "../../utils/store";
@@ -107,7 +107,7 @@ export default function LearningPageScreen() {
   );
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ backgroundColor: theme.backgroundColor }} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32, gap: 20 }}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets style={{ backgroundColor: theme.backgroundColor }} contentContainerStyle={{ paddingTop: 16, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: Platform.OS === "ios" ? 32 : insets.bottom + 32, gap: 20 }}>
       <Stack.Screen options={{ headerShown: true, title: id ? "Edit Page" : "Add Page", headerStyle: { backgroundColor: theme.headerBackground }, headerTintColor: theme.headerText, headerBackButtonDisplayMode: "minimal" }} />
       <Text style={{ color: theme.textSecondary, fontSize: 14 }}>
         Home, lessons and reviews on this page include only items matching these filters.

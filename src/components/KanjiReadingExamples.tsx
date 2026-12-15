@@ -17,6 +17,10 @@ import {
   type KanjiReadingInput,
   type KanjiReadingType,
 } from "../utils/kanji-reading-examples";
+import {
+  useOptionalSafeAreaInsets,
+  useSafeViewportMeasuredWidth,
+} from "../utils/safe-area";
 import { useSubjectColors } from "../utils/subjectColors";
 import { useSettingsStore } from "../utils/store";
 import { useTheme } from "../utils/theme";
@@ -60,7 +64,14 @@ export default function KanjiReadingExamples({
   const display = useLearningDisplay();
   const subjectColors = useSubjectColors();
   const { width: screenWidth } = useWindowDimensions();
-  const [gridWidth, setGridWidth] = useState<number | null>(null);
+  const insets = useOptionalSafeAreaInsets();
+  const safeViewportWidth = Math.max(240, screenWidth - insets.left - insets.right);
+  const {
+    width: measuredGridWidth,
+    hasMeasured: hasMeasuredGrid,
+    onLayout: handleGridLayout,
+  } = useSafeViewportMeasuredWidth(safeViewportWidth, { minWidth: 200 });
+  const gridWidth = hasMeasuredGrid ? measuredGridWidth : null;
   const showOnyomiInKatakana = useSettingsStore(
     (state) => state.showOnyomiInKatakana
   );
@@ -204,20 +215,17 @@ export default function KanjiReadingExamples({
       0,
       sortedVocabulary.length - initialUngroupedExamples
     );
-    const isTablet = screenWidth > 768;
+    const isTablet = safeViewportWidth > 768;
     const gridSpacing = isTablet ? 12 : 8;
-    const columns = isTablet ? 4 : screenWidth > 400 ? 3 : 2;
-    const availableWidth = gridWidth ?? screenWidth - 64;
+    const columns = isTablet ? 4 : safeViewportWidth > 400 ? 3 : 2;
+    const availableWidth = gridWidth ?? Math.max(200, safeViewportWidth - 64);
     const baseCardWidth = (availableWidth - gridSpacing * columns) / columns;
 
     return (
       <View>
         <View
           style={styles.vocabularyGrid}
-          onLayout={(event) => {
-            const width = event.nativeEvent.layout.width;
-            if (width > 0) setGridWidth(width);
-          }}
+          onLayout={handleGridLayout}
         >
           {visibleExamples.map((example) => {
             const primaryReading = getPrimaryReading(example);

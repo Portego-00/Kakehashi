@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   StatusBar,
   StyleSheet,
   Text,
@@ -25,6 +26,7 @@ import {
   createLearningPageSubjectMatcher,
   getLearningPage,
 } from "../../src/utils/learningPages";
+import { useOptionalSafeAreaInsets } from "../../src/utils/safe-area";
 import { useAuthStore, useSettingsStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 
@@ -38,6 +40,7 @@ const isLessonPickerSubjectObject = (
 
 export default function LessonPickerScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const { apiToken } = useAuthStore();
   const dailyLessonLimit = useSettingsStore((state) => state.dailyLessonLimit);
   const showUnlockCounts = useSettingsStore(
@@ -279,7 +282,18 @@ export default function LessonPickerScreen() {
   if (isLoading) {
     return (
       <View
-        style={[styles.container, { backgroundColor: theme.backgroundColor }]}
+        style={[
+          styles.container,
+          { backgroundColor: theme.backgroundColor },
+          Platform.OS === "ios"
+            ? {
+                paddingTop: insets.top,
+                paddingBottom: insets.bottom,
+                paddingLeft: insets.left,
+                paddingRight: insets.right,
+              }
+            : null,
+        ]}
       >
         <StatusBar barStyle={theme.isDark ? "light-content" : "dark-content"} />
         <View style={styles.loadingContainer}>

@@ -1,6 +1,11 @@
 import type { ScrollViewInstance } from "react-native";
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import {
+  resolveBottomActionPadding,
+  useCenteredSheetSafeArea,
+  useOptionalSafeAreaInsets,
+} from "../../utils/safe-area";
 import { Ionicons } from "@expo/vector-icons";
 import Svg, { Line } from "react-native-svg";
 import Animated, {
@@ -43,6 +48,12 @@ export function LevelGoalEditor({
   onRemove?: () => boolean;
 }) {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
+  const {
+    horizontalInsetLeft,
+    horizontalInsetRight,
+    onLayout: handleSheetLayout,
+  } = useCenteredSheetSafeArea(insets);
   const reduced = useReducedMotion();
   const pace = goalPace(progressions, currentLevel);
   const [step, setStep] = useState(0);
@@ -279,12 +290,18 @@ export function LevelGoalEditor({
     </View>
   );
   return (
-    <View style={{ flex: 1 }}>
+    <View
+      style={{ flex: 1 }}
+      onLayout={handleSheetLayout}
+    >
       <ScrollView
-        contentInsetAdjustmentBehavior="never"
+        contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           paddingHorizontal: 24,
+          paddingLeft: 24 + horizontalInsetLeft,
+          paddingRight: 24 + horizontalInsetRight,
+          paddingTop: 8,
           paddingBottom: 16,
           gap: 16,
         }}
@@ -748,8 +765,10 @@ export function LevelGoalEditor({
             flexDirection: "row",
             alignItems: "center",
             gap: 16,
-            paddingHorizontal: 24,
+            paddingLeft: 24 + horizontalInsetLeft,
+            paddingRight: 24 + horizontalInsetRight,
             paddingTop: 12,
+            paddingBottom: resolveBottomActionPadding(insets.bottom, 12),
             borderTopWidth: 1,
             borderTopColor: theme.border,
             backgroundColor: theme.backgroundColor,

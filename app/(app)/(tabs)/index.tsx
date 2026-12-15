@@ -17,7 +17,10 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { GlassButton } from "../../../src/components/GlassButton";
+import {
+  getHeaderGlassIconColor,
+  GlassButton,
+} from "../../../src/components/GlassButton";
 import HomeDashboardWidget from "../../../src/components/HomeDashboardWidget";
 import { type ReviewPreset } from "../../../src/utils/review-presets";
 import CustomSrsDashboardCard from "../../../src/features/custom-srs/CustomSrsDashboardCard";
@@ -57,6 +60,7 @@ import {
 } from "../../../src/utils/extraStudySessionPersistence";
 import { loadPersistedLessonSession } from "../../../src/utils/lessonSessionPersistence";
 import { supportsNativeTabs } from "../../../src/utils/nativeTabs";
+import { useInlineTopRightStatusHeaderPadding } from "../../../src/utils/safe-area";
 import {
   useSubjectColors,
   withAlpha,
@@ -216,6 +220,11 @@ export default function StudyTab() {
   const lastManualWidgetRefreshTokenRef = useRef(0);
   const lastStreakRefreshDayKeyRef = useRef<string | null>(null);
   const screenData = useWindowDimensions();
+  const inlineHeaderPadding = useInlineTopRightStatusHeaderPadding(
+    insets,
+    screenData.width,
+    screenData.height,
+  );
   const contentWidth = screenData.width - insets.left - insets.right;
   const horizontalSafeArea = { paddingLeft: insets.left, paddingRight: insets.right };
   const [isUpdateAvailable, setIsUpdateAvailable] = useState(false);
@@ -923,7 +932,7 @@ export default function StudyTab() {
   const shouldShowRecentMistakes = !isOnVacation && hasRecentMistakes;
 
   const canAccessBunpro = isPortegoUsername(userData?.username);
-  const headerIconColor = theme.isDark ? theme.headerText : "#000000";
+  const headerIconColor = getHeaderGlassIconColor(theme);
   const renderHomeWidgets = () => {
     const widgetElements: React.ReactNode[] = [];
 
@@ -1201,9 +1210,8 @@ export default function StudyTab() {
           contentWidth < 360 && styles.compactHeader,
           {
             backgroundColor: theme.headerBackground,
-            paddingTop: Math.max(60, insets.top),
             paddingLeft: 16 + insets.left,
-            paddingRight: 16 + insets.right,
+            ...inlineHeaderPadding,
           },
         ]}
       >

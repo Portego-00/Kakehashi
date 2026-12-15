@@ -14,20 +14,21 @@ import React, {
   useState,
 } from "react";
 import {
+  KeyboardAvoidingView,
   ActivityIndicator,
   Alert,
   Animated,
-  Dimensions,
   Easing,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { useOptionalSafeAreaInsets } from "@/src/utils/safe-area";
 import KanaInput, {
   KanaInputHandle,
 } from "../../src/components/TextToKanaInput";
@@ -1070,13 +1071,15 @@ export default function CrosswordSessionScreen() {
     setFeedbackState("idle");
   }, [activeInput.cursorKey, isAnswerAnimating, selectedCrossingValues, selectedInputCellKeys]);
 
+  const { width: windowWidth } = useWindowDimensions();
+  const crosswordInsets = useOptionalSafeAreaInsets();
   const cellSize = useMemo(() => {
     if (!puzzle) return 36;
-    const horizontalPadding = 24;
-    const screenWidth = Dimensions.get("window").width - horizontalPadding;
+    const horizontalPadding = 24 + crosswordInsets.left + crosswordInsets.right;
+    const screenWidth = Math.max(180, windowWidth - horizontalPadding);
     const target = Math.floor(screenWidth / Math.max(puzzle.cols, 1));
     return Math.max(14, Math.min(48, target));
-  }, [puzzle]);
+  }, [puzzle, windowWidth, crosswordInsets.left, crosswordInsets.right]);
 
   const scrollWordIntoView = useCallback(
     (wordId: string, animated = true) => {
@@ -1967,7 +1970,6 @@ export default function CrosswordSessionScreen() {
 
       <KeyboardAvoidingView
         style={styles.keyboardArea}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
       <ScrollView
         ref={mainScrollRef}
@@ -2511,6 +2513,8 @@ function CrosswordCompletionCheckpoint({
   onViewStats,
 }: CrosswordCompletionCheckpointProps) {
   const { theme } = useTheme();
+  const { width: windowWidth } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
   const completedCellSet = useMemo(() => {
     const out = new Set<string>();
     for (const word of puzzle.words) {
@@ -2523,11 +2527,11 @@ function CrosswordCompletionCheckpoint({
   }, [completedWordIds, puzzle]);
 
   const cellSize = useMemo(() => {
-    const horizontalPadding = 24;
-    const screenWidth = Dimensions.get("window").width - horizontalPadding;
+    const horizontalPadding = 24 + insets.left + insets.right;
+    const screenWidth = Math.max(160, windowWidth - horizontalPadding);
     const target = Math.floor(screenWidth / Math.max(puzzle.cols, 1));
     return Math.max(14, Math.min(48, target));
-  }, [puzzle]);
+  }, [insets.left, insets.right, puzzle, windowWidth]);
 
   return (
     <SafeAreaView
@@ -2612,6 +2616,9 @@ function CrosswordCompletionCheckpoint({
           {
             backgroundColor: theme.cardBackground,
             borderTopColor: theme.border,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: Math.max(16, insets.bottom),
           },
         ]}
       >
@@ -2663,6 +2670,7 @@ function CrosswordSummary({
   onBackToDashboard,
 }: CrosswordSummaryProps) {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const display = useLearningDisplay();
   const total = puzzle.words.length;
   const solved = puzzle.words.filter((w) => completedWordIds.has(w.id)).length;
@@ -2942,6 +2950,9 @@ function CrosswordSummary({
           {
             backgroundColor: theme.cardBackground,
             borderTopColor: theme.border,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: Math.max(16, insets.bottom),
           },
         ]}
       >

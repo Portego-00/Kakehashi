@@ -4,24 +4,28 @@ import SegmentedControl from "@react-native-segmented-control/segmented-control"
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  KeyboardAvoidingView,
   ActivityIndicator,
   Animated,
   Keyboard,
-  KeyboardAvoidingView,
-  Platform,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   TouchableWithoutFeedback,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { resolveFixedHeaderTopPadding, useOptionalSafeAreaInsets } from "../../src/utils/safe-area";
 import { useTheme } from "../../src/utils/theme";
 
 type SearchMode = "japanese" | "english";
 
 export default function TextSearchScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const isCompactHeight = windowHeight <= 700;
   const router = useRouter();
   const [inputText, setInputText] = useState("");
   const [searchMode, setSearchMode] = useState<SearchMode>("japanese");
@@ -109,7 +113,15 @@ export default function TextSearchScreen() {
       >
         {/* Header */}
         <View
-          style={[styles.header, { backgroundColor: theme.backgroundColor }]}
+          style={[
+            styles.header,
+            {
+              backgroundColor: theme.backgroundColor,
+              paddingTop: resolveFixedHeaderTopPadding(insets.top),
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+            },
+          ]}
         >
           <TouchableOpacity
             onPress={handleClose}
@@ -131,12 +143,18 @@ export default function TextSearchScreen() {
         </View>
 
         <KeyboardAvoidingView
-          style={styles.content}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={[
+            styles.content,
+            isCompactHeight && styles.contentCompact,
+            {
+              paddingLeft: (isCompactHeight ? 20 : 24) + insets.left,
+              paddingRight: (isCompactHeight ? 20 : 24) + insets.right,
+            },
+          ]}
           keyboardVerticalOffset={0}
         >
           {/* Mode Selection */}
-          <View style={styles.modeContainer}>
+          <View style={[styles.modeContainer, isCompactHeight && styles.modeContainerCompact]}>
             <View
               style={[
                 styles.segmentedControlWrapper,
@@ -167,26 +185,29 @@ export default function TextSearchScreen() {
           </View>
 
           {/* Instructions */}
-          <View style={styles.instructionsContainer}>
-            <Text style={[styles.instructionsTitle, { color: theme.textColor }]}>
+          <View style={[styles.instructionsContainer, isCompactHeight && styles.instructionsContainerCompact]}>
+            <Text style={[styles.instructionsTitle, isCompactHeight && styles.instructionsTitleCompact, { color: theme.textColor }]}>
               {searchMode === "japanese"
                 ? "Enter Japanese Text"
                 : "Enter English Text"}
             </Text>
-            <Text
-              style={[styles.instructionsSubtitle, { color: theme.textSecondary }]}
-            >
-              {searchMode === "japanese"
-                ? "Type or paste Japanese text to find vocabulary and kanji matches"
-                : "Type English text - it will be translated to Japanese to find matches"}
-            </Text>
+            {!isCompactHeight && (
+              <Text
+                style={[styles.instructionsSubtitle, { color: theme.textSecondary }]}
+              >
+                {searchMode === "japanese"
+                  ? "Type or paste Japanese text to find vocabulary and kanji matches"
+                  : "Type English text - it will be translated to Japanese to find matches"}
+              </Text>
+            )}
           </View>
 
           {/* Text Input Area */}
-          <View style={styles.inputSection}>
+          <View style={[styles.inputSection, isCompactHeight && styles.inputSectionCompact]}>
             <View
               style={[
                 styles.textInputContainer,
+                isCompactHeight && styles.textInputContainerCompact,
                 { backgroundColor: theme.cardBackground, borderColor: theme.border },
               ]}
             >
@@ -232,6 +253,7 @@ export default function TextSearchScreen() {
           <Animated.View
             style={[
               styles.submitButtonContainer,
+              isCompactHeight && styles.submitButtonContainerCompact,
               { transform: [{ scale: buttonScaleAnim }] },
             ]}
           >
@@ -386,5 +408,31 @@ const styles = StyleSheet.create({
     color: "white",
     fontSize: 18,
     fontWeight: "700",
+  },
+  contentCompact: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 12,
+  },
+  modeContainerCompact: {
+    marginBottom: 10,
+  },
+  instructionsContainerCompact: {
+    marginBottom: 8,
+  },
+  instructionsTitleCompact: {
+    fontSize: 18,
+    marginBottom: 0,
+  },
+  inputSectionCompact: {
+    marginBottom: 10,
+    minHeight: 72,
+  },
+  textInputContainerCompact: {
+    minHeight: 64,
+    padding: 12,
+  },
+  submitButtonContainerCompact: {
+    marginBottom: 8,
   },
 });

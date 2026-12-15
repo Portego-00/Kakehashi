@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import React, { useState } from "react";
 import {
   FlatList,
@@ -11,6 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { resolveBottomActionPadding } from "../utils/safe-area";
 import { SvgXml } from "react-native-svg";
 import { fontStyles } from "../utils/fonts";
 import { pickBestImage, useRemoteSvg } from "../utils/radicalSvg";
@@ -121,7 +123,7 @@ export default function RecentLessonsResultsScreen({
   const [selectedTab, setSelectedTab] = useState<"mistakes" | "all">(
     "mistakes"
   );
-  const bottomActionPadding = Math.max(insets.bottom, 16);
+  const bottomActionPadding = resolveBottomActionPadding(insets.bottom, 16);
 
   // Filter to only show items that were actually completed
   const completedItems = reviewItems.filter((item) => {
@@ -386,6 +388,7 @@ export default function RecentLessonsResultsScreen({
       edges={["top", "left", "right"]}
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
     >
+      <StatusBar style={theme.statusBarStyle} />
       <ScrollView
         style={styles.scrollView}
         showsVerticalScrollIndicator={false}

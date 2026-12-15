@@ -60,21 +60,26 @@ it("keeps header actions inside changing top and horizontal safe areas", async (
   mockHeaderInsets = { top: 0, left: 0, right: 72, bottom: 0 };
   const details = () => <RadicalDetails radical={radical} progressionStatus="success" onAddToList={onAddToList} onOpenConstellation={onOpenConstellation} />;
   const screen = render(details());
-  for (const [top, left, right, contentTop] of [[0, 0, 72, 64], [96, 0, 0, 112], [0, 64, 0, 64], [44, 0, 0, 64]]) {
+  for (const [top, left, right, expected] of [
+    [0, 0, 72, { actionTop: 20, actionsRight: 88, headerTop: 64, padLeft: 72, padRight: 72, constellationRight: 20 }],
+    [96, 0, 0, { actionTop: 33, actionsRight: 160, headerTop: 100, padLeft: 16, padRight: 16, constellationRight: 26 }],
+    [0, 64, 0, { actionTop: 64, actionsRight: 16, headerTop: 64, padLeft: 80, padRight: 16, constellationRight: 20 }],
+    [44, 0, 0, { actionTop: 64, actionsRight: 16, headerTop: 64, padLeft: 16, padRight: 16, constellationRight: 20 }],
+  ] as const) {
     mockHeaderInsets = { ...mockHeaderInsets, top, left, right };
     screen.rerender(details());
     const save = screen.getByRole("button", { name: "Add to saved lists" });
     let actions = save.parent;
     while (actions && StyleSheet.flatten(actions.props.style)?.position !== "absolute") actions = actions.parent;
-    expect(StyleSheet.flatten(actions?.props.style)).toMatchObject({ right: 16 + right, top: contentTop });
+    expect(StyleSheet.flatten(actions?.props.style)).toMatchObject({ right: expected.actionsRight, top: expected.actionTop });
     let header = actions?.parent;
     while (header && typeof StyleSheet.flatten(header.props.style)?.paddingTop !== "number") header = header.parent;
-    expect(StyleSheet.flatten(header?.props.style)).toMatchObject({ paddingLeft: 16 + left, paddingRight: 16 + right, paddingTop: contentTop });
+    expect(StyleSheet.flatten(header?.props.style)).toMatchObject({ paddingLeft: expected.padLeft, paddingRight: expected.padRight, paddingTop: expected.headerTop });
     const buttons = screen.UNSAFE_getAllByType(TouchableOpacity);
     const constellation = buttons.find(button => button.props.onPress === onOpenConstellation)!;
-    expect(StyleSheet.flatten(constellation.props.style).right).toBe(20 + right);
+    expect(StyleSheet.flatten(constellation.props.style).right).toBe(expected.constellationRight);
     const back = buttons.find(button => StyleSheet.flatten(button.props.style)?.left === 20 + left);
-    expect(StyleSheet.flatten(back?.props.style)).toMatchObject({ left: 20 + left, top: contentTop });
+    expect(StyleSheet.flatten(back?.props.style)).toMatchObject({ left: 20 + left, top: expected.actionTop });
   }
   await act(async () => {});
   mockHeaderInsets = { top: 0, left: 0, right: 0, bottom: 0 };
