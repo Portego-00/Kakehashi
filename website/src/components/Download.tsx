@@ -49,8 +49,7 @@ export function Download() {
           </h2>
 
           <p className="text-lg md:text-xl text-gray-400 mb-12 max-w-2xl mx-auto">
-            Download Kakehashi today and unlock the full potential of your WaniKani studies.
-            It&apos;s completely free, with no ads or tracking.
+            Download Kakehashi for free on iOS and Android. No ads or tracking.
           </p>
 
           {/* Store badges */}

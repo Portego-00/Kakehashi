@@ -89,7 +89,7 @@ export function Hero() {
               className="inline-flex items-center gap-2 px-4 py-2 rounded-full glass mb-8"
             >
               <Smartphone className="w-4 h-4 text-sakura-400" />
-              <span className="text-sm text-gray-300">WaniKani Companion App</span>
+              <span className="text-sm text-gray-300">Unofficial WaniKani Companion</span>
             </motion.div>
 
             <motion.h1
@@ -109,9 +109,9 @@ export function Hero() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.4 }}
             >
-              The ultimate WaniKani companion with listening practice,
-              speech recognition, and immersive learning through music
-              and real Japanese content.
+              Kakehashi is an unofficial WaniKani companion. Practice listening
+              with anime clips, check your pronunciation, and follow along
+              with Japanese song lyrics.
             </motion.p>
 
             {/* CTA Buttons */}

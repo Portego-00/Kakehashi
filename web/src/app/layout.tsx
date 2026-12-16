@@ -14,7 +14,7 @@ const reggaeOne = localFont({ src: "../../../assets/fonts/ReggaeOne-Regular.ttf"
 
 export const metadata: Metadata = {
   title: { default: "Kakehashi", template: "%s · Kakehashi" },
-  description: "A focused WaniKani study workspace for the web.",
+  description: "Kakehashi is an unofficial WaniKani companion for the web. Review kanji, practice vocabulary, and read Japanese in your browser.",
   applicationName: "Kakehashi",
 };
 

@@ -49,8 +49,7 @@ export function Footer() {
               <span className="text-xl font-bold text-white">Kakehashi</span>
             </motion.a>
             <p className="text-gray-400 mb-6 max-w-sm">
-              The ultimate WaniKani companion app. Master Japanese with listening practice,
-              speech recognition, and immersive learning.
+              An unofficial WaniKani companion app for practicing Japanese on iOS and Android.
             </p>
             <div className="flex gap-4">
               {socialLinks.map((social) => (

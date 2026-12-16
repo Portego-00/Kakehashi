@@ -3,7 +3,7 @@ import { PublicProgressSnapshot } from "@/features/progress/components/PublicPro
 
 export const metadata: Metadata = {
   title: "Shared Progress",
-  description: "A saved WaniKani progress snapshot shared with Kakehashi.",
+  description: "A snapshot of study progress shared with Kakehashi.",
   robots: { index: false, follow: false },
   referrer: "no-referrer",
 };

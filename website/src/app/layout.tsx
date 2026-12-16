@@ -1,21 +1,23 @@
 import type { Metadata } from 'next'
 import './globals.css'
 
+const description = 'Kakehashi is an unofficial WaniKani companion app for iOS and Android. Practice listening, check your pronunciation, and study Japanese with song lyrics.'
+
 export const metadata: Metadata = {
   title: 'Kakehashi - Your Japanese Learning Companion',
-  description: 'The ultimate WaniKani companion app. Master Japanese with listening practice, speech recognition, music lyrics, and more.',
-  keywords: ['Japanese', 'WaniKani', 'Kanji', 'Learning', 'App', 'iOS', 'Android', 'Study'],
+  description,
+  keywords: ['Japanese', 'unofficial WaniKani companion', 'Kanji', 'Learning', 'App', 'iOS', 'Android', 'Study'],
   authors: [{ name: 'Kakehashi' }],
   openGraph: {
     title: 'Kakehashi - Your Japanese Learning Companion',
-    description: 'The ultimate WaniKani companion app with immersive learning tools.',
+    description,
     type: 'website',
     locale: 'en_US',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Kakehashi - Your Japanese Learning Companion',
-    description: 'The ultimate WaniKani companion app with immersive learning tools.',
+    description,
   },
 }
 
