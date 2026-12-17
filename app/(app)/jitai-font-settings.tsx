@@ -33,11 +33,6 @@ import { useTheme } from "../../src/utils/theme";
 const FONT_PREVIEW_TEXT = "日本語の読み練習 こんにちは 漢字 カタカナ";
 const CUSTOM_FONT_IMPORT_ACTION_ID = "custom-font-import";
 
-function isFilePickerCancellation(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error || "");
-  return /cancel|canceled|cancelled|abort/i.test(message);
-}
-
 export default function JitaiFontSettingsScreen() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
@@ -154,17 +149,12 @@ export default function JitaiFontSettingsScreen() {
   const handleImportCustomJitaiFont = async () => {
     try {
       setJitaiFontActionId(CUSTOM_FONT_IMPORT_ACTION_ID);
-      const result = await File.pickFileAsync();
-      const pickedFile = Array.isArray(result) ? result[0] : result;
-      if (!pickedFile) {
+      const { canceled, result: pickedFile } = await File.pickFileAsync();
+      if (canceled) {
         return;
       }
 
-      const customFont = await importCustomJitaiFont({
-        uri: pickedFile.uri,
-        name: pickedFile.name,
-        size: pickedFile.size,
-      });
+      const customFont = await importCustomJitaiFont(pickedFile);
 
       setDownloadedJitaiFonts((previous) => [...previous, customFont]);
 
@@ -178,10 +168,6 @@ export default function JitaiFontSettingsScreen() {
         `${customFont.displayName} is now included in Jitai randomization.`,
       );
     } catch (error) {
-      if (isFilePickerCancellation(error)) {
-        return;
-      }
-
       console.error("Failed to import custom Jitai font:", error);
       Alert.alert(
         "Could not add font",
