@@ -274,7 +274,9 @@ export default function SubjectColorsSettings() {
           {
             backgroundColor: theme.cardBackground,
             borderBottomColor: theme.border,
-            paddingTop: Math.max(insets.top, 60),
+            paddingTop: insets.top > 0 ? Math.max(insets.top, 60) : 16,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -300,7 +302,11 @@ export default function SubjectColorsSettings() {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: Math.max(insets.bottom, 16) + 24 },
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: Math.max(insets.bottom, 16) + 24,
+          },
         ]}
       >
         <View

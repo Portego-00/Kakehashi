@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
+import React, { useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { fontStyles } from "../utils/fonts";
 import type { ReviewAnswerChoice } from "../utils/review-multiple-choice";
@@ -13,6 +13,7 @@ export default function ReviewAnswerChoices({
   isReading,
   fontSize,
   maxHeight,
+  compact = false,
   onSelect,
   onDontKnow,
   questionKey,
@@ -24,12 +25,23 @@ export default function ReviewAnswerChoices({
   isReading: boolean;
   fontSize: number;
   maxHeight: number;
+  compact?: boolean;
   onSelect: (choice: ReviewAnswerChoice) => void;
   onDontKnow: () => void;
   questionKey: string;
   keyboardEnabled: boolean;
 }) {
   const { theme } = useTheme();
+  const [contentHeight, setContentHeight] = useState(0);
+  const resolvedFontSize = compact ? Math.min(fontSize, 17) : fontSize;
+  const choiceMinHeight = compact ? 44 : 52;
+  const choicePaddingVertical = compact ? 8 : 12;
+  const choicePaddingHorizontal = compact ? 12 : 14;
+  const containerPadding = compact ? 10 : 12;
+  const choiceGap = compact ? 6 : 8;
+  const dontKnowMinHeight = compact ? 38 : 44;
+  const needsScroll = contentHeight > maxHeight + 1;
+
   return (
     <MultipleChoiceKeyboard
       questionKey={questionKey}
@@ -40,8 +52,16 @@ export default function ReviewAnswerChoices({
     >
       <ScrollView
         style={{ maxHeight, flexShrink: 1 }}
-        contentContainerStyle={{ gap: 8, padding: 12 }}
+        contentContainerStyle={{ gap: choiceGap, padding: containerPadding }}
+        scrollEnabled={needsScroll}
+        bounces={false}
         keyboardShouldPersistTaps="handled"
+        onContentSizeChange={(_width, nextHeight) => {
+          const roundedHeight = Math.ceil(nextHeight);
+          setContentHeight((current) =>
+            current === roundedHeight ? current : roundedHeight,
+          );
+        }}
       >
         {choices.map((choice, index) => {
           const selected = selectedAnswer === choice.text;
@@ -66,9 +86,9 @@ export default function ReviewAnswerChoices({
               disabled={disabled}
               onPress={() => onSelect(choice)}
               style={({ pressed }) => ({
-                minHeight: 52,
-                paddingVertical: 12,
-                paddingHorizontal: 14,
+                minHeight: choiceMinHeight,
+                paddingVertical: choicePaddingVertical,
+                paddingHorizontal: choicePaddingHorizontal,
                 borderRadius: 10,
                 borderCurve: "continuous",
                 borderWidth: 1,
@@ -84,14 +104,14 @@ export default function ReviewAnswerChoices({
                     : theme.cardBackground,
                 flexDirection: "row",
                 alignItems: "center",
-                gap: 14,
+                gap: compact ? 12 : 14,
                 opacity: pressed ? 0.7 : 1,
               })}
             >
               <Text
                 style={{
                   color: accent,
-                  fontSize: 14,
+                  fontSize: compact ? 13 : 14,
                   fontWeight: "600",
                   fontVariant: ["tabular-nums"],
                   minWidth: 16,
@@ -105,8 +125,8 @@ export default function ReviewAnswerChoices({
                   {
                     flex: 1,
                     color: theme.textColor,
-                    fontSize,
-                    lineHeight: fontSize * 1.4,
+                    fontSize: resolvedFontSize,
+                    lineHeight: Math.round(resolvedFontSize * (compact ? 1.3 : 1.4)),
                   },
                 ]}
               >
@@ -126,8 +146,8 @@ export default function ReviewAnswerChoices({
         })}
       </ScrollView>
       <Pressable accessibilityRole="button" accessibilityLabel="I don't know" disabled={disabled} onPress={onDontKnow}
-        style={({ pressed }) => ({ minHeight: 44, justifyContent: "center", alignItems: "center", opacity: disabled ? 0.5 : pressed ? 0.7 : 1 })}>
-        <Text style={{ color: theme.textSecondary, fontSize: 16 }}>{"I don't know"}</Text>
+        style={({ pressed }) => ({ minHeight: dontKnowMinHeight, justifyContent: "center", alignItems: "center", opacity: disabled ? 0.5 : pressed ? 0.7 : 1 })}>
+        <Text style={{ color: theme.textSecondary, fontSize: compact ? 15 : 16 }}>{"I don't know"}</Text>
       </Pressable>
     </MultipleChoiceKeyboard>
   );

@@ -21,7 +21,10 @@ import {
   CommonFilterModal,
   FilterSection,
 } from "../../src/components/CommonFilterModal";
-import { GlassButton } from "../../src/components/GlassButton";
+import {
+  GlassButton,
+  getHeaderGlassIconColor,
+} from "../../src/components/GlassButton";
 import { UnlockItem, WaniKaniItemType } from "../../src/types/wanikani";
 import {
   fetchAllPages,
@@ -32,6 +35,10 @@ import { fontStyles } from "../../src/utils/fonts";
 import { pickBestImage, useRemoteSvg } from "../../src/utils/radicalSvg";
 import { getSubjectTypeColor } from "../../src/utils/subjectColors";
 import { useAuthStore } from "../../src/utils/store";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useTheme } from "../../src/utils/theme";
 import { matchesVocabularyTypes } from "../../src/utils/vocabularyTypeFilter";
 
@@ -133,6 +140,7 @@ export default function UnlocksScreen() {
   const navigation = useNavigation();
   const router = useRouter();
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const itemMeaning = useItemMeaning();
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -151,7 +159,7 @@ export default function UnlocksScreen() {
     useState<StartedFilterOption>("all");
   const [isFilterModalVisible, setIsFilterModalVisible] = useState(false);
 
-  const headerIconColor = theme.isDark ? theme.headerText : "#000000";
+  const headerIconColor = getHeaderGlassIconColor(theme);
 
   // MAX_DAYS for initial fetch
   const MAX_DAYS = 90;
@@ -493,7 +501,15 @@ export default function UnlocksScreen() {
     >
       <StatusBar style={theme.statusBarStyle} />
       <View
-        style={[styles.header, { backgroundColor: theme.headerBackground }]}
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.headerBackground,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top, 60, 16),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
       >
         <View style={styles.headerLeft}>
           <TouchableOpacity
@@ -582,7 +598,10 @@ export default function UnlocksScreen() {
             }
           }}
           extraData={`${appliedFilter}-${appliedStartedFilter}`} // Re-render when filter changes
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingLeft: insets.left, paddingRight: insets.right },
+          ]}
         />
       )}
     </View>

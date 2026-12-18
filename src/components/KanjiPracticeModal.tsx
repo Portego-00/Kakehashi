@@ -9,7 +9,10 @@ import {
   View,
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  useCenteredSheetSafeArea,
+  useOptionalSafeAreaInsets,
+} from "../utils/safe-area";
 import { useSettingsStore } from "../utils/store";
 import { useTheme } from "../utils/theme";
 import KanjiWriterQuiz from "./KanjiWriterQuiz";
@@ -30,11 +33,21 @@ export default function KanjiPracticeModal({
   reading,
 }: KanjiPracticeModalProps) {
   const { theme } = useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useOptionalSafeAreaInsets();
+  const {
+    topInset,
+    horizontalInsetLeft,
+    horizontalInsetRight,
+    onLayout: handleModalLayout,
+  } = useCenteredSheetSafeArea(insets);
   const { strokeLeniency } = useSettingsStore();
 
-  // On Android, modals cover full screen so we need safe area padding
-  const topPadding = Platform.OS === "android" ? insets.top : 10;
+  // Keep Android full-screen behavior unchanged on the Duo branch; on iOS clear
+  // full-screen Duo Unfolded Portrait cutouts while keeping centered sheets compact.
+  const topPadding =
+    Platform.OS === "ios" ? (topInset > 0 ? topInset : 10) : insets.top;
+  const paddingLeft = Platform.OS === "ios" ? horizontalInsetLeft : insets.left;
+  const paddingRight = Platform.OS === "ios" ? horizontalInsetRight : insets.right;
   const [isComplete, setIsComplete] = useState(false);
   const [totalMistakes, setTotalMistakes] = useState(0);
   const [attemptKey, setAttemptKey] = useState(0);
@@ -68,11 +81,15 @@ export default function KanjiPracticeModal({
     >
       <GestureHandlerRootView style={{ flex: 1 }}>
         <View
+          onLayout={Platform.OS === "ios" ? handleModalLayout : undefined}
           style={[
             styles.container,
             {
               backgroundColor: theme.backgroundColor,
               paddingTop: topPadding,
+              paddingLeft,
+              paddingRight,
+              paddingBottom: insets.bottom,
             },
           ]}
         >

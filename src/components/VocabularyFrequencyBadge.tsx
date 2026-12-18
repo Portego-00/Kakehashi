@@ -8,11 +8,13 @@ import { useTheme } from "../utils/theme";
 interface VocabularyFrequencyBadgeProps {
   subject: VocabularyFrequencySubject;
   variant?: "review" | "details";
+  compact?: boolean;
 }
 
 export default function VocabularyFrequencyBadge({
   subject,
   variant = "review",
+  compact = false,
 }: VocabularyFrequencyBadgeProps) {
   const settingEnabled = useSettingsStore(
     (state) => state.showVocabularyFrequency,
@@ -22,12 +24,19 @@ export default function VocabularyFrequencyBadge({
     return null;
   }
 
-  return <EnabledVocabularyFrequencyBadge subject={subject} variant={variant} />;
+  return (
+    <EnabledVocabularyFrequencyBadge
+      subject={subject}
+      variant={variant}
+      compact={compact}
+    />
+  );
 }
 
 function EnabledVocabularyFrequencyBadge({
   subject,
   variant = "review",
+  compact = false,
 }: VocabularyFrequencyBadgeProps) {
   const { theme } = useTheme();
   const { result, isLoading } = useVocabularyFrequency(subject);
@@ -46,6 +55,7 @@ function EnabledVocabularyFrequencyBadge({
       selectable
       style={[
         isDetails ? styles.detailsText : styles.reviewText,
+        !isDetails && compact && styles.reviewTextCompact,
         isDetails && { color: theme.textColor },
       ]}
       accessibilityLabel={accessibilityLabel}
@@ -64,6 +74,9 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
+  },
+  reviewTextCompact: {
+    marginTop: 2,
   },
   detailsText: {
     fontSize: 16,

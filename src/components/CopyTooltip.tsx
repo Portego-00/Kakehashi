@@ -1,6 +1,7 @@
 import type { ViewInstance } from "react-native";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Clipboard, StyleSheet, Text, View } from "react-native";
+import { Animated, Clipboard, StyleSheet, Text, useWindowDimensions } from "react-native";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
 
 const TOOLTIP_SHOW_DURATION_MS = 1000;
 const TOOLTIP_ENTER_DURATION_MS = 150;
@@ -25,6 +26,8 @@ interface CopyTooltipProps {
 
 export function useCopyTooltip(displayMs = TOOLTIP_SHOW_DURATION_MS) {
   const containerRef = useRef<ViewInstance>(null);
+  const insets = useOptionalSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [tooltipVisible, setTooltipVisible] = useState(false);
   const [tooltipPosition, setTooltipPosition] = useState<TooltipPosition>({
     x: 0,
@@ -92,9 +95,15 @@ export function useCopyTooltip(displayMs = TOOLTIP_SHOW_DURATION_MS) {
 
       anchor.measureInWindow((anchorX, anchorY, anchorWidth) => {
         container.measureInWindow((containerX, containerY) => {
+          const minX = insets.left + 48 - containerX;
+          const maxX = Math.max(minX, windowWidth - insets.right - 48 - containerX);
+          const minY = Math.max(12, insets.top + 12) - containerY;
+          const maxY = Math.max(minY, windowHeight - insets.bottom - 44 - containerY);
+          const rawX = anchorX - containerX + anchorWidth / 2;
+          const rawY = anchorY - containerY - 10;
           setTooltipPosition({
-            x: anchorX - containerX + anchorWidth / 2,
-            y: anchorY - containerY - 10,
+            x: Math.max(minX, Math.min(rawX, maxX)),
+            y: Math.max(minY, Math.min(rawY, maxY)),
           });
           setTooltipVisible(true);
           animateTooltipIn();
@@ -106,7 +115,18 @@ export function useCopyTooltip(displayMs = TOOLTIP_SHOW_DURATION_MS) {
         });
       });
     },
-    [animateTooltipIn, animateTooltipOut, clearHideTimer, displayMs]
+    [
+      animateTooltipIn,
+      animateTooltipOut,
+      clearHideTimer,
+      displayMs,
+      insets.bottom,
+      insets.left,
+      insets.right,
+      insets.top,
+      windowHeight,
+      windowWidth,
+    ]
   );
 
   const copyText = useCallback(

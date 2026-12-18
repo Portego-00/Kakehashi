@@ -22,6 +22,10 @@ import {
 import { setPendingAnimeSelection } from "../../src/utils/animeSelectionBridge";
 import { getAvailableAnimes } from "../../src/services/immersionKitService";
 import { useSubjectColors, withAlpha } from "../../src/utils/subjectColors";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useTheme } from "../../src/utils/theme";
 
 interface AnimeItem {
@@ -32,6 +36,7 @@ interface AnimeItem {
 
 export default function ListeningAnimeSelector() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const subjectColors = useSubjectColors();
   const params = useLocalSearchParams();
 
@@ -263,7 +268,9 @@ export default function ListeningAnimeSelector() {
           styles.header,
           {
             backgroundColor: theme.headerBackground,
-            paddingTop: 60,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top, 60, 16),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -310,6 +317,8 @@ export default function ListeningAnimeSelector() {
                 {
                   backgroundColor: theme.cardBackground,
                   borderColor: theme.border,
+                  marginLeft: 16 + insets.left,
+                  marginRight: 16 + insets.right,
                 },
               ]}
             >
@@ -330,7 +339,15 @@ export default function ListeningAnimeSelector() {
             </View>
 
             {/* Actions */}
-            <View style={styles.actionsContainer}>
+            <View
+              style={[
+                styles.actionsContainer,
+                {
+                  paddingLeft: 16 + insets.left,
+                  paddingRight: 16 + insets.right,
+                },
+              ]}
+            >
               <TouchableOpacity
                 style={[
                   styles.chipButton,
@@ -363,7 +380,15 @@ export default function ListeningAnimeSelector() {
             </View>
 
             {/* Count */}
-            <View style={styles.countRow}>
+            <View
+              style={[
+                styles.countRow,
+                {
+                  paddingLeft: 16 + insets.left,
+                  paddingRight: 16 + insets.right,
+                },
+              ]}
+            >
               <Text style={[styles.countText, { color: theme.textSecondary }]}>
                 {selectedCount} of {filteredAnimes.length} selected
               </Text>
@@ -379,7 +404,10 @@ export default function ListeningAnimeSelector() {
               data={filteredAnimes}
               renderItem={renderItem}
               keyExtractor={(item) => item.id}
-              contentContainerStyle={styles.listContent}
+              contentContainerStyle={[
+                styles.listContent,
+                { paddingLeft: insets.left, paddingRight: insets.right },
+              ]}
               getItemLayout={(_, index) => ({
                 length: 88,
                 offset: 88 * index,

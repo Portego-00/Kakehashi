@@ -17,8 +17,7 @@ export function AnswerStopDetailsPreviewModal() {
   const {
     answerStopPreviewImageHeight,
     setShowAnswerStopDetailsPreview,
-    sheetBottomPadding,
-    sheetHorizontalPadding,
+    sheetOverlayInsetsStyle,
     showAnswerStopDetailsPreview,
     STOP_DETAILS_PREVIEW_IMAGE,
     theme,
@@ -38,10 +37,7 @@ export function AnswerStopDetailsPreviewModal() {
           <View
             style={[
               styles.voicePickerModalOverlay,
-              {
-                paddingHorizontal: sheetHorizontalPadding,
-                paddingBottom: sheetBottomPadding,
-              },
+              sheetOverlayInsetsStyle,
             ]}
           >
             <TouchableWithoutFeedback>

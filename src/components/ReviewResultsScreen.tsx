@@ -1,6 +1,7 @@
 import { useLearningDisplay } from "../features/translation-packages/display";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -13,7 +14,13 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  resolveBottomActionPadding,
+  useOptionalSafeAreaInsets,
+} from "../utils/safe-area";
+import { getIosDuoPosture } from "../utils/foldable-posture";
+import { useSystemOcclusion } from "../utils/system-occlusion";
 import { SvgXml } from "react-native-svg";
 import { Subject } from "../types/wanikani";
 import { fontStyles } from "../utils/fonts";
@@ -148,8 +155,11 @@ export default function ReviewResultsScreen({
 }: ReviewResultsProps) {
   const { theme } = useTheme();
   const display = useLearningDisplay();
-  const { width: windowWidth } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
+  const systemOcclusion = useSystemOcclusion(insets, windowWidth, windowHeight);
+  const duoPosture = getIosDuoPosture(insets, windowWidth, windowHeight, systemOcclusion);
+  const isCompactHeight = windowHeight <= 700;
   const [selectedTab, setSelectedTab] = useState<"mistakes" | "all">(
     "mistakes"
   );
@@ -159,9 +169,9 @@ export default function ReviewResultsScreen({
   );
   const [showAddMistakesToListModal, setShowAddMistakesToListModal] =
     useState(false);
-  const itemCardWidth = Math.max((windowWidth - 48) / 2, 0);
-  const bottomActionPadding =
-    Platform.OS === "android" ? Math.max(insets.bottom, 16) : 34;
+  const contentWidth = Math.max(0, windowWidth - insets.left - insets.right);
+  const itemCardWidth = Math.max((contentWidth - 48) / 2, 0);
+  const bottomActionPadding = resolveBottomActionPadding(insets.bottom, 16);
 
   const isMeaningApplicable = (item: ReviewItem) =>
     item.meaningApplicable ?? true;
@@ -597,16 +607,42 @@ export default function ReviewResultsScreen({
       edges={["top"]}
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
     >
+      <StatusBar style={theme.statusBarStyle} />
       <ScrollView
         style={styles.scrollView}
+        contentContainerStyle={{
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          paddingBottom: 16,
+        }}
         showsVerticalScrollIndicator={false}
       >
         {/* Header */}
-        <View style={styles.header}>
-          <Text style={[styles.title, { color: theme.textColor }]}>
+        <View
+          style={[
+            styles.header,
+            isCompactHeight && { paddingVertical: 6 },
+          ]}
+        >
+          <Text
+            style={[
+              styles.title,
+              isCompactHeight && {
+                fontSize: 20,
+                marginBottom: 2,
+              },
+              { color: theme.textColor },
+            ]}
+          >
             Review Complete!
           </Text>
-          <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+          <Text
+            style={[
+              styles.subtitle,
+              isCompactHeight && { fontSize: 13 },
+              { color: theme.textSecondary },
+            ]}
+          >
             Great job! Here&apos;s how you did:
           </Text>
         </View>
@@ -615,6 +651,10 @@ export default function ReviewResultsScreen({
         <View
           style={[
             styles.summaryContainer,
+            isCompactHeight && {
+              marginBottom: 8,
+              padding: 10,
+            },
             { backgroundColor: theme.cardBackground },
           ]}
         >
@@ -622,15 +662,21 @@ export default function ReviewResultsScreen({
             <View style={styles.progressSection}>
               <CircularProgress
                 percentage={overallAccuracy}
-                size={100}
-                strokeWidth={10}
+                size={isCompactHeight ? 66 : 100}
+                strokeWidth={isCompactHeight ? 7 : 10}
                 color={theme.secondary}
               />
             </View>
 
             <View style={styles.statsSection}>
               <View style={styles.statItem}>
-                <Text style={[styles.statNumber, { color: theme.textColor }]}>
+                <Text
+                  style={[
+                    styles.statNumber,
+                    isCompactHeight && { fontSize: 18 },
+                    { color: theme.textColor },
+                  ]}
+                >
                   {completedItems.length}
                 </Text>
                 <Text
@@ -641,7 +687,13 @@ export default function ReviewResultsScreen({
               </View>
 
               <View style={styles.statItem}>
-                <Text style={[styles.statNumber, { color: theme.textColor }]}>
+                <Text
+                  style={[
+                    styles.statNumber,
+                    isCompactHeight && { fontSize: 18 },
+                    { color: theme.textColor },
+                  ]}
+                >
                   {meaningAccuracyDisplay}
                 </Text>
                 <Text
@@ -652,7 +704,13 @@ export default function ReviewResultsScreen({
               </View>
 
               <View style={styles.statItem}>
-                <Text style={[styles.statNumber, { color: theme.textColor }]}>
+                <Text
+                  style={[
+                    styles.statNumber,
+                    isCompactHeight && { fontSize: 18 },
+                    { color: theme.textColor },
+                  ]}
+                >
                   {readingAccuracyDisplay}
                 </Text>
                 <Text
@@ -669,14 +727,27 @@ export default function ReviewResultsScreen({
         <View
           style={[
             styles.categoryContainer,
+            isCompactHeight && {
+              marginVertical: 6,
+              padding: 10,
+            },
             { backgroundColor: theme.cardBackground },
           ]}
         >
-          <Text style={[styles.sectionTitle, { color: theme.textColor }]}>
+          <Text
+            style={[
+              styles.sectionTitle,
+              isCompactHeight && {
+                marginBottom: 4,
+                fontSize: 15,
+              },
+              { color: theme.textColor },
+            ]}
+          >
             By Category
           </Text>
 
-          <View style={styles.categoryChartsContainer}>
+          <View style={[styles.categoryChartsContainer, isCompactHeight && { marginTop: 2 }]}>
             {["radical", "kanji", "vocabulary"].map((category) => {
               const stats =
                 categoryStats[category as keyof typeof categoryStats];
@@ -692,13 +763,14 @@ export default function ReviewResultsScreen({
                 <View key={category} style={styles.categoryChart}>
                   <CircularProgress
                     percentage={accuracy}
-                    size={70}
-                    strokeWidth={6}
+                    size={isCompactHeight ? 48 : 70}
+                    strokeWidth={isCompactHeight ? 5 : 6}
                     color={color}
                   />
                   <Text
                     style={[
                       styles.categoryChartTitle,
+                      isCompactHeight && { fontSize: 12, marginTop: 4 },
                       { color: theme.textColor },
                     ]}
                   >
@@ -707,6 +779,7 @@ export default function ReviewResultsScreen({
                   <Text
                     style={[
                       styles.categoryChartSubtitle,
+                      isCompactHeight && { fontSize: 11 },
                       { color: theme.textSecondary },
                     ]}
                   >
@@ -722,6 +795,7 @@ export default function ReviewResultsScreen({
         <View
           style={[
             styles.tabContainer,
+            isCompactHeight && { marginBottom: 6 },
             { backgroundColor: theme.cardBackground },
           ]}
         >
@@ -771,6 +845,10 @@ export default function ReviewResultsScreen({
         <View
           style={[
             styles.requizContainer,
+            isCompactHeight && {
+              paddingVertical: 8,
+              marginBottom: 8,
+            },
             { backgroundColor: theme.cardBackground },
           ]}
         >
@@ -812,11 +890,13 @@ export default function ReviewResultsScreen({
               </Text>
             </View>
           </TouchableOpacity>
-          <Text style={[styles.requizDescription, { color: theme.textSecondary }]}>
-            {hideAnswersForRequiz
-              ? "Tap cards to reveal meaning/reading."
-              : "Show meaning and reading directly on cards."}
-          </Text>
+          {!isCompactHeight ? (
+            <Text style={[styles.requizDescription, { color: theme.textSecondary }]}>
+              {hideAnswersForRequiz
+                ? "Tap cards to reveal meaning/reading."
+                : "Show meaning and reading directly on cards."}
+            </Text>
+          ) : null}
         </View>
 
         {/* Content based on selected tab */}
@@ -832,9 +912,24 @@ export default function ReviewResultsScreen({
               scrollEnabled={false}
             />
           ) : (
-            <View style={styles.emptyState}>
-              <Ionicons name="checkmark-circle" size={64} color="#4caf50" />
-              <Text style={[styles.emptyStateText, { color: theme.textColor }]}>
+            <View
+              style={[
+                styles.emptyState,
+                windowHeight <= 700 && { paddingVertical: 10, paddingHorizontal: 20 },
+              ]}
+            >
+              <Ionicons
+                name="checkmark-circle"
+                size={windowHeight <= 700 ? 32 : 64}
+                color="#4caf50"
+              />
+              <Text
+                style={[
+                  styles.emptyStateText,
+                  windowHeight <= 700 && { marginTop: 6, fontSize: 14 },
+                  { color: theme.textColor },
+                ]}
+              >
                 {selectedTab === "mistakes"
                   ? "Perfect! No mistakes found."
                   : "No items to display."}
@@ -848,8 +943,22 @@ export default function ReviewResultsScreen({
       <View
         style={[
           styles.bottomContainer,
-          { backgroundColor: theme.backgroundColor },
-          { paddingBottom: bottomActionPadding },
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingLeft: 16 + insets.left,
+            // Reclaim Duo top-right side-rail inset on the bottom action bar
+            // (it sits at the bottom edge, well below the top-right status rail).
+            // Never reclaim on Duo Cover Landscape-Right or standard landscape
+            // where insets.right protects bottom-right hardware cutouts.
+            paddingRight:
+              16 + (duoPosture.isTopRightRailPosture ? 0 : insets.right),
+            paddingTop: isCompactHeight ? 10 : 16,
+            paddingBottom: bottomActionPadding,
+          },
+          isCompactHeight && {
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderTopColor: theme.border,
+          },
         ]}
       >
         <View style={styles.mainActionsRow}>
@@ -861,8 +970,12 @@ export default function ReviewResultsScreen({
             <Text style={styles.backButtonText}>Back to Dashboard</Text>
           </TouchableOpacity>
           {onUndoLastAnswer && (
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Undo last answer"
-              style={[styles.iconOnlyActionButton, { borderColor: theme.secondary }]} onPress={onUndoLastAnswer}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Undo last answer"
+              style={[styles.iconOnlyActionButton, { borderColor: theme.secondary }]}
+              onPress={onUndoLastAnswer}
+            >
               <Ionicons name="arrow-undo-outline" size={20} color={theme.secondary} />
             </TouchableOpacity>
           )}
@@ -884,51 +997,47 @@ export default function ReviewResultsScreen({
         </View>
         {hasMistakeSubjects ? (
           <View style={styles.mistakesActionsRow}>
-            {hasMistakeSubjects ? (
-              <>
-                <TouchableOpacity
-                  style={[
-                    styles.practiceMistakesButton,
-                    { borderColor: "#f44336" },
-                  ]}
-                  onPress={handlePracticeMistakes}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.practiceMistakesButtonText}>
-                    {`Practice Mistakes • ${mistakeSubjectIds.length}`}
-                  </Text>
-                </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.practiceMistakesButton,
+                { borderColor: "#f44336" },
+              ]}
+              onPress={handlePracticeMistakes}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.practiceMistakesButtonText}>
+                {`Practice Mistakes • ${mistakeSubjectIds.length}`}
+              </Text>
+            </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={[
-                    styles.iconOnlyActionButton,
-                    { borderColor: theme.secondary },
-                  ]}
-                  onPress={handleAddMistakesToList}
-                  activeOpacity={0.8}
-                  accessibilityLabel="Add mistakes to lists"
-                >
-                  <Ionicons
-                    name="bookmark-outline"
-                    size={20}
-                    color={theme.secondary}
-                  />
-                </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.iconOnlyActionButton,
+                { borderColor: theme.secondary },
+              ]}
+              onPress={handleAddMistakesToList}
+              activeOpacity={0.8}
+              accessibilityLabel="Add mistakes to lists"
+            >
+              <Ionicons
+                name="bookmark-outline"
+                size={20}
+                color={theme.secondary}
+              />
+            </TouchableOpacity>
 
-                {hasSecondaryAction ? (
-                  <TouchableOpacity
-                    style={[
-                      styles.iconOnlyActionButton,
-                      { borderColor: theme.secondary },
-                    ]}
-                    onPress={onSecondaryAction}
-                    activeOpacity={0.8}
-                    accessibilityLabel={secondaryActionLabel}
-                  >
-                    <Ionicons name="refresh-outline" size={20} color={theme.secondary} />
-                  </TouchableOpacity>
-                ) : null}
-              </>
+            {hasSecondaryAction ? (
+              <TouchableOpacity
+                style={[
+                  styles.iconOnlyActionButton,
+                  { borderColor: theme.secondary },
+                ]}
+                onPress={onSecondaryAction}
+                activeOpacity={0.8}
+                accessibilityLabel={secondaryActionLabel}
+              >
+                <Ionicons name="refresh-outline" size={20} color={theme.secondary} />
+              </TouchableOpacity>
             ) : null}
           </View>
         ) : null}

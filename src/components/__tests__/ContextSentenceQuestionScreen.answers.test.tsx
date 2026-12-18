@@ -1,6 +1,15 @@
 import { act, fireEvent, render } from "@testing-library/react-native";
 import React from "react";
-import { Animated, Dimensions, StyleSheet, TouchableOpacity } from "react-native";
+import {
+  Animated,
+  Dimensions,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import type { ContextSentenceQuestion } from "../../types/contextSentencePractice";
 import { azureSpeechService } from "../../utils/azureSpeech";
 import ContextSentenceQuestionScreen from "../ContextSentenceQuestionScreen";
@@ -25,6 +34,7 @@ jest.mock("react-native-reanimated", () => {
   };
 });
 jest.mock("expo-router", () => ({ router: { push: jest.fn() } }));
+jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("../../utils/haptics", () => ({
   notificationAsync: jest.fn(),
   NotificationFeedbackType: { Success: "success", Error: "error" },
@@ -371,5 +381,45 @@ it("keeps the previous-answer chip below the header after the window changes", (
   } finally {
     screen.unmount();
     act(() => Dimensions.set({ window: originalWindow }));
+  }
+});
+
+it("lifts writing input wrapper once on Android edge-to-edge without double-lifting on adjustResize", () => {
+  const originalOS = Platform.OS;
+  const listeners: Record<string, ((event: { endCoordinates?: { height?: number } }) => void)[]> = {};
+  const addListenerSpy = jest
+    .spyOn(Keyboard, "addListener")
+    .mockImplementation((eventName: string, handler: any) => {
+      (listeners[eventName] ??= []).push(handler);
+      return { remove: jest.fn() } as any;
+    });
+  Object.defineProperty(Platform, "OS", { value: "android", configurable: true });
+  let screen: ReturnType<typeof renderQuestion> | null = null;
+  try {
+    screen = renderQuestion({ solutionMode: "writing" });
+    const kav = screen.UNSAFE_getByType(KeyboardAvoidingView);
+    expect(kav.props.behavior).toBeUndefined();
+
+    const rootSafeArea = screen.UNSAFE_getAllByType("SafeAreaView" as any)[0];
+    fireEvent(rootSafeArea, "layout", { nativeEvent: { layout: { width: 427, height: 952 } } });
+
+    act(() => {
+      for (const cb of listeners.keyboardDidShow ?? []) {
+        cb({ endCoordinates: { height: 312 } });
+      }
+    });
+    const findWritingWrapper = () =>
+      screen!.UNSAFE_getAllByType(View).find(
+        (v) => StyleSheet.flatten(v.props.style)?.paddingBottom === 328,
+      );
+    expect(findWritingWrapper()).toBeDefined();
+
+    // Older adjustResize Android shrinks the layout by 312 -> zero double-lift
+    fireEvent(rootSafeArea, "layout", { nativeEvent: { layout: { width: 427, height: 640 } } });
+    expect(findWritingWrapper()).toBeUndefined();
+  } finally {
+    screen?.unmount();
+    Object.defineProperty(Platform, "OS", { value: originalOS, configurable: true });
+    addListenerSpy.mockRestore();
   }
 });

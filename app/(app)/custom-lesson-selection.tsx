@@ -53,12 +53,17 @@ import {
   sortSubjectsByLevelAndType,
 } from "../../src/utils/subjectSearch";
 import { formatLevelWithSrsStage } from "../../src/utils/srsStageLabel";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useTheme } from "../../src/utils/theme";
 import { matchesVocabularyTypes } from "../../src/utils/vocabularyTypeFilter";
 
 export default function CustomLessonSelectionScreen() {
   const { apiToken } = useAuthStore();
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const display = useLearningDisplay();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSubjectIds, setSelectedSubjectIds] = useState<Set<number>>(
@@ -558,7 +563,17 @@ export default function CustomLessonSelectionScreen() {
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
     >
       {/* Header */}
-      <View style={[styles.header, { backgroundColor: theme.backgroundColor }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top, 60, 16),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <TouchableOpacity
           onPress={() => router.back()}
           style={styles.backButton}
@@ -574,7 +589,12 @@ export default function CustomLessonSelectionScreen() {
         </Text>
       </View>
 
-      <View style={styles.searchRow}>
+      <View
+        style={[
+          styles.searchRow,
+          { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+        ]}
+      >
         <View
           style={[
             styles.searchContainer,
@@ -630,7 +650,12 @@ export default function CustomLessonSelectionScreen() {
         </TouchableOpacity>
       </View>
 
-      <View style={styles.bulkActionsRow}>
+      <View
+        style={[
+          styles.bulkActionsRow,
+          { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+        ]}
+      >
         <TouchableOpacity
           style={[
             styles.bulkActionButton,
@@ -756,7 +781,10 @@ export default function CustomLessonSelectionScreen() {
           data={filteredSubjects}
           renderItem={renderSubjectItem}
           keyExtractor={(item) => item.id.toString()}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+          ]}
           extraData={selectedSubjectIds}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
@@ -781,7 +809,15 @@ export default function CustomLessonSelectionScreen() {
       {/* Start Lesson Button */}
       {selectedSubjectIds.size > 0 && (
         <TouchableOpacity
-          style={[styles.startButton, { backgroundColor: theme.primary }]}
+          style={[
+            styles.startButton,
+            {
+              backgroundColor: theme.primary,
+              left: 16 + insets.left,
+              right: 16 + insets.right,
+              bottom: Math.max(30, insets.bottom + 12),
+            },
+          ]}
           onPress={startCustomLesson}
           activeOpacity={0.8}
         >
@@ -799,7 +835,17 @@ export default function CustomLessonSelectionScreen() {
         animationType="fade"
         onRequestClose={() => setShowListFilterModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <View
+          style={[
+            styles.modalOverlay,
+            {
+              paddingLeft: 20 + insets.left,
+              paddingRight: 20 + insets.right,
+              paddingTop: Math.max(20, insets.top + 12),
+              paddingBottom: Math.max(20, insets.bottom + 12),
+            },
+          ]}
+        >
           <View
             style={[
               styles.modalCard,

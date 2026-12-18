@@ -38,6 +38,7 @@
 		F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748412D0307B40044C1D9 /* AppDelegate.swift */; };
 		F15800022D0307B40044C1D9 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F15800012D0307B40044C1D9 /* SceneDelegate.swift */; };
 		FA24C101981AF4C40F28B83A /* KeyboardManager.m in Sources */ = {isa = PBXBuildFile; fileRef = 37E9968EF1A2EBFD6F44B8A7 /* KeyboardManager.m */; };
+		FA24C102981AF4C40F28B83B /* SystemOcclusionObserver.m in Sources */ = {isa = PBXBuildFile; fileRef = 37E9968FF1A2EBFD6F44B8A8 /* SystemOcclusionObserver.m */; };
 		XX6A44985675A04437B8C4XX /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = XX4DFF38D47332D6BF0183XX /* SwiftUI.framework */; };
 		XX8E4863C19534EC7D4226XX /* WatchConnectivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = XX8ACBDF17A27E5D829A2CXX /* WatchConnectivity.framework */; };
 		XXC3B1D2D6754A0C41600AXX /* Kakehashi Watch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = XX5BE0F3A7C51B5CC862AFXX /* Kakehashi Watch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -108,6 +109,7 @@
 		367C1121B00FF446E80456B9 /* Pods-ExpoWidgetsTarget.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-ExpoWidgetsTarget.debug.xcconfig"; path = "Target Support Files/Pods-ExpoWidgetsTarget/Pods-ExpoWidgetsTarget.debug.xcconfig"; sourceTree = "<group>"; };
 		37C4EC76476DF06EE23D958C /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-ExpoWidgetsTarget/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		37E9968EF1A2EBFD6F44B8A7 /* KeyboardManager.m */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.c.objc; path = KeyboardManager.m; sourceTree = "<group>"; };
+		37E9968FF1A2EBFD6F44B8A8 /* SystemOcclusionObserver.m */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.c.objc; path = SystemOcclusionObserver.m; sourceTree = "<group>"; };
 		59B70E6D71551434E297CBE7 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-wanikani/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		64B9908AD61B4E58B09DD340 /* SourceHanSansJP-Regular.otf */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 9; includeInIndex = 0; lastKnownFileType = unknown; name = "SourceHanSansJP-Regular.otf"; path = "../assets/fonts/SourceHanSansJP-Regular.otf"; sourceTree = "<group>"; };
 		66966B10246549C1B139AECE /* index.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = index.swift; path = index.swift; sourceTree = "<group>"; };
@@ -228,6 +230,7 @@
 				D71EA7B22E3FEE0800E641DD /* AudioSessionManager.swift */,
 				99BC80A492BC59B3E10BA61C /* KeyboardManager.swift */,
 				37E9968EF1A2EBFD6F44B8A7 /* KeyboardManager.m */,
+				37E9968FF1A2EBFD6F44B8A8 /* SystemOcclusionObserver.m */,
 				F11748412D0307B40044C1D9 /* AppDelegate.swift */,
 				F15800012D0307B40044C1D9 /* SceneDelegate.swift */,
 				F11748442D0722820044C1D9 /* wanikani-Bridging-Header.h */,
@@ -845,6 +848,7 @@
 				D71EA7B32E3FEE0800E641DD /* AudioSessionManager.swift in Sources */,
 				DD2740CFD767AE4F8DFB13CA /* KeyboardManager.swift in Sources */,
 				FA24C101981AF4C40F28B83A /* KeyboardManager.m in Sources */,
+				FA24C102981AF4C40F28B83B /* SystemOcclusionObserver.m in Sources */,
 				D71EA7B42E3FEE0800E641DD /* AudioSessionManager.m in Sources */,
 				D7C105222E346B4100AC283B /* WebClientModule.m in Sources */,
 			);

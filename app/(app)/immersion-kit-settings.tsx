@@ -556,7 +556,9 @@ export default function ImmersionKitSettings() {
           styles.header,
           {
             backgroundColor: theme.backgroundColor,
-            paddingTop: insets.top,
+            paddingTop: insets.top > 0 ? insets.top : 12,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -587,6 +589,8 @@ export default function ImmersionKitSettings() {
                 {
                   backgroundColor: theme.cardBackground,
                   borderColor: theme.border,
+                  marginLeft: 16 + insets.left,
+                  marginRight: 16 + insets.right,
                 },
               ]}
             >
@@ -607,7 +611,15 @@ export default function ImmersionKitSettings() {
             </View>
 
             {/* Toolbar Row */}
-            <View style={styles.toolbarRow}>
+            <View
+              style={[
+                styles.toolbarRow,
+                {
+                  paddingLeft: 16 + insets.left,
+                  paddingRight: 16 + insets.right,
+                },
+              ]}
+            >
               {/* Selection count */}
               <View style={styles.countBadge}>
                 <Text style={[styles.countBadgeText, { color: theme.primary }]}>
@@ -667,7 +679,12 @@ export default function ImmersionKitSettings() {
               <View
                 style={[
                   styles.syncSectionCompact,
-                  { backgroundColor: theme.cardBackground, borderColor: "#2E51A2" },
+                  {
+                    backgroundColor: theme.cardBackground,
+                    borderColor: "#2E51A2",
+                    marginLeft: 16 + insets.left,
+                    marginRight: 16 + insets.right,
+                  },
                 ]}
               >
                 <MALIcon size={18} color="#2E51A2" />
@@ -708,7 +725,12 @@ export default function ImmersionKitSettings() {
               <View
                 style={[
                   styles.syncSectionCompact,
-                  { backgroundColor: theme.cardBackground, borderColor: "#02A9FF" },
+                  {
+                    backgroundColor: theme.cardBackground,
+                    borderColor: "#02A9FF",
+                    marginLeft: 16 + insets.left,
+                    marginRight: 16 + insets.right,
+                  },
                 ]}
               >
                 <AniListIcon size={18} color="#02A9FF" />
@@ -746,7 +768,15 @@ export default function ImmersionKitSettings() {
 
             {/* Info row */}
             {(searchQuery || infoFetchProgress) && (
-              <View style={styles.infoRow}>
+              <View
+                style={[
+                  styles.infoRow,
+                  {
+                    paddingLeft: 16 + insets.left,
+                    paddingRight: 16 + insets.right,
+                  },
+                ]}
+              >
                 {searchQuery && (
                   <Text style={[styles.infoText, { color: theme.textSecondary }]}>
                     {filteredAnimes.length} results
@@ -764,7 +794,13 @@ export default function ImmersionKitSettings() {
               data={filteredAnimes}
               renderItem={renderItem}
               keyExtractor={(item) => item.id}
-              contentContainerStyle={styles.listContent}
+              contentContainerStyle={[
+                styles.listContent,
+                {
+                  paddingLeft: insets.left,
+                  paddingRight: insets.right,
+                },
+              ]}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               onScrollBeginDrag={Keyboard.dismiss}

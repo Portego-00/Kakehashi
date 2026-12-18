@@ -7,7 +7,6 @@ import { StatusBar } from "expo-status-bar";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Dimensions,
   FlatList,
   LayoutChangeEvent,
   Modal,
@@ -20,10 +19,15 @@ import {
   Text,
   TouchableOpacity,
   UIManager,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  clampTooltipPosition,
+  clampTooltipVerticalPosition,
+} from "../../src/utils/safe-area";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -77,7 +81,6 @@ type ReaderSpreadItem = {
   pages: number[];
 };
 
-const SCREEN_WIDTH = Dimensions.get("window").width;
 const WIDE_SPREAD_MIN_WIDTH = 980;
 const WIDE_SPREAD_MIN_ASPECT = 1.18;
 const SPREAD_SIDE_PADDING = 14;
@@ -237,6 +240,7 @@ function ZoomableReaderPageTile({
   onRetry,
 }: ZoomableReaderPageTileProps) {
   const scale = useSharedValue(1);
+  const pageInsets = useSafeAreaInsets();
   const translateX = useSharedValue(0);
   const translateY = useSharedValue(0);
   const gestureStartScale = useSharedValue(1);
@@ -437,7 +441,16 @@ function ZoomableReaderPageTile({
       </GestureDetector>
 
       {pageError ? (
-        <View style={styles.pageErrorBadge}>
+        <View
+          style={[
+            styles.pageErrorBadge,
+            {
+              left: 16 + pageInsets.left,
+              right: 16 + pageInsets.right,
+              bottom: 22 + pageInsets.bottom,
+            },
+          ]}
+        >
           <Text style={styles.pageErrorText}>{pageError}</Text>
           <TouchableOpacity onPress={() => onRetry(page)}>
             <Text style={styles.pageRetryText}>Retry</Text>
@@ -446,7 +459,16 @@ function ZoomableReaderPageTile({
       ) : null}
 
       {isZoomed ? (
-        <TouchableOpacity style={styles.zoomResetButton} onPress={resetZoom}>
+        <TouchableOpacity
+          style={[
+            styles.zoomResetButton,
+            {
+              right: 12 + pageInsets.right,
+              bottom: 12 + pageInsets.bottom,
+            },
+          ]}
+          onPress={resetZoom}
+        >
           <Ionicons name="contract-outline" size={14} color="#8bd4ff" />
           <Text style={styles.zoomResetButtonText}>Reset Zoom</Text>
         </TouchableOpacity>
@@ -459,6 +481,7 @@ export default function MangaReaderScreen() {
   const { theme } = useTheme();
   const { userData } = useAuthStore();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const params = useLocalSearchParams<{ mangaId?: string }>();
   const mangaId = typeof params.mangaId === "string" ? params.mangaId : "";
   const canAccessManga = isPortegoUsername(userData?.username);
@@ -467,7 +490,7 @@ export default function MangaReaderScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageViewport, setPageViewport] = useState({ width: SCREEN_WIDTH, height: 1 });
+  const [pageViewport, setPageViewport] = useState({ width: windowWidth, height: 1 });
   const [chromeVisible, setChromeVisible] = useState(true);
   const [allSubjects, setAllSubjects] = useState<any[]>([]);
   const [pageDataByNumber, setPageDataByNumber] = useState<Record<number, MangaPageData>>({});
@@ -643,21 +666,16 @@ export default function MangaReaderScreen() {
 
     const measuredHeight = Math.max(120, height);
     tooltipMeasuredHeightRef.current = measuredHeight;
-    const tooltipMargin = 12;
     const { adjustedY, anchorHeight, screenHeight } = anchor;
-    const spaceBelow = screenHeight - (adjustedY + anchorHeight);
-    const spaceAbove = adjustedY;
-
-    let top: number;
-    if (spaceBelow >= measuredHeight || spaceBelow > spaceAbove) {
-      top = adjustedY + anchorHeight + 8;
-    } else {
-      top = adjustedY - measuredHeight - 8;
-    }
-
-    const minTop = tooltipMargin;
-    const maxTop = Math.max(minTop, screenHeight - measuredHeight - tooltipMargin);
-    const clampedTop = Math.max(minTop, Math.min(top, maxTop));
+    const clampedTop = clampTooltipVerticalPosition({
+      anchorTop: adjustedY,
+      anchorHeight,
+      tooltipHeight: measuredHeight,
+      windowHeight: screenHeight,
+      insets,
+      margin: 12,
+      gap: 8,
+    });
 
     setTooltipPosition((previousPosition) => {
       if (!previousPosition) {
@@ -671,7 +689,7 @@ export default function MangaReaderScreen() {
         y: clampedTop,
       };
     });
-  }, []);
+  }, [insets]);
 
   const handleTokenPress = useCallback(
     (match: ReaderMatch, text: string, event: any, tokenKey?: string) => {
@@ -687,20 +705,23 @@ export default function MangaReaderScreen() {
             ? (NativeStatusBar.currentHeight || 0)
             : 0;
         const adjustedY = y + statusBarOffset;
-        const screenWidth = Dimensions.get("window").width;
-        const screenHeight = Dimensions.get("window").height;
+        const screenWidth = windowWidth;
+        const screenHeight = windowHeight;
         const tooltipWidth = 280;
         const tooltipEstimatedHeight = tooltipMeasuredHeightRef.current || 180;
 
-        let left = x + width / 2 - tooltipWidth / 2;
-        left = Math.max(16, Math.min(left, screenWidth - tooltipWidth - 16));
-
-        const spaceBelow = screenHeight - (adjustedY + height);
-        const spaceAbove = adjustedY;
-        const top =
-          spaceBelow >= tooltipEstimatedHeight || spaceBelow > spaceAbove
-            ? adjustedY + height + 8
-            : adjustedY - tooltipEstimatedHeight - 8;
+        const { left, top } = clampTooltipPosition({
+          anchorX: x + width / 2,
+          anchorY: adjustedY + height / 2,
+          tooltipWidth,
+          tooltipHeight: tooltipEstimatedHeight,
+          windowWidth: screenWidth,
+          windowHeight: screenHeight,
+          insets,
+          margin: 16,
+          anchorOffset: height / 2 + 8,
+          preferBelow: true,
+        });
 
         tooltipAnchorRef.current = {
           adjustedY,
@@ -778,7 +799,7 @@ export default function MangaReaderScreen() {
         openTooltipAtAnchor(pageX - 12, pageY - 12, 24, 24, "page");
       }
     },
-    [tooltipOpacity]
+    [insets, tooltipOpacity, windowHeight, windowWidth]
   );
 
   const refreshJpdbKeyState = useCallback(async () => {
@@ -1451,7 +1472,7 @@ export default function MangaReaderScreen() {
 
   const handlePageChange = useCallback((event: any) => {
     const offsetX = Number(event?.nativeEvent?.contentOffset?.x || 0);
-    const pageWidth = Number(event?.nativeEvent?.layoutMeasurement?.width || pageViewport.width || SCREEN_WIDTH);
+    const pageWidth = Number(event?.nativeEvent?.layoutMeasurement?.width || pageViewport.width || windowWidth);
     const maxVisualIndex = Math.max(0, readerSpreads.length - 1);
     const visualIndex = clamp(Math.round(offsetX / Math.max(1, pageWidth)), 0, maxVisualIndex);
     const spread = readerSpreads[visualIndex];
@@ -1465,7 +1486,7 @@ export default function MangaReaderScreen() {
     setCurrentPage((previousPage) =>
       spread.pages.includes(previousPage) ? previousPage : spread.pages[0]
     );
-  }, [getPrimaryPageFromVisualIndex, pageViewport.width, readerSpreads]);
+  }, [getPrimaryPageFromVisualIndex, pageViewport.width, readerSpreads, windowWidth]);
 
   const goToPage = useCallback((page: number) => {
     const nextPage = clamp(page, 1, totalPages);
@@ -1715,6 +1736,8 @@ export default function MangaReaderScreen() {
             styles.topChrome,
             {
               paddingTop: Math.max(insets.top + 6, 12),
+              paddingLeft: 14 + insets.left,
+              paddingRight: 14 + insets.right,
             },
           ]}
           pointerEvents="box-none"
@@ -1772,6 +1795,8 @@ export default function MangaReaderScreen() {
           style={[
             styles.bottomChrome,
             {
+              paddingLeft: 14 + insets.left,
+              paddingRight: 14 + insets.right,
               paddingBottom: Math.max(insets.bottom + 12, 18),
             },
           ]}
@@ -1818,6 +1843,8 @@ export default function MangaReaderScreen() {
             {
               backgroundColor: theme.cardBackground,
               borderColor: withAlpha(theme.border, 0.75),
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
               paddingBottom: Math.max(insets.bottom + 12, 18),
             },
           ]}

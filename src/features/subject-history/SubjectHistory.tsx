@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCenteredSheetSafeArea, useOptionalSafeAreaInsets } from '../../utils/safe-area';
 import { useAuthStore, useSettingsStore } from '../../utils/store';
 import { useTheme } from '../../utils/theme';
 import { fieldLabel, type HistoryPage, type HistoryEntry } from '../../../shared/subject-history/model';
@@ -44,7 +44,17 @@ export function SubjectHistoryButton({ subjectId, label, meaning, subjectType = 
 }
 function HistoryContent({ subjectId, label, meaning, subjectType, onClose, token }: { subjectId: number; label: string; meaning?: string; subjectType: string; onClose: () => void; token: string | null }) {
   const { theme } = useTheme();
-  const insets = useSafeAreaInsets();
+  const insets = useOptionalSafeAreaInsets();
+  const {
+    topInset: modalTopInset,
+    horizontalInsetLeft,
+    horizontalInsetRight,
+    onLayout: handleModalLayout,
+  } = useCenteredSheetSafeArea(insets);
+  const heroPaddingTop =
+    Platform.OS === 'ios' && modalTopInset > 0 ? modalTopInset + 8 : 16;
+  const contentInsetLeft = Platform.OS === 'ios' ? horizontalInsetLeft : insets.left;
+  const contentInsetRight = Platform.OS === 'ios' ? horizontalInsetRight : insets.right;
   const colors = useSubjectColors();
   const hero = subjectType === "radical" ? colors.radical : subjectType === "kanji" ? colors.kanji : colors.vocabulary;
   const heroInk = getReadableTextColor(hero);
@@ -69,13 +79,13 @@ function HistoryContent({ subjectId, label, meaning, subjectType, onClose, token
   const entries = pages.flatMap(page => page.entries);
   const next = pages.at(-1)?.cursor;
   const baseline = pages[0]?.baselineAt;
-  return <View style={[styles.screen, { backgroundColor: theme.backgroundColor, paddingTop: 0 }]}>
-    <View style={{ backgroundColor: hero, paddingTop: 16, paddingBottom: 24 }}>
+  return <View style={[styles.screen, { backgroundColor: theme.backgroundColor, paddingTop: 0 }]} onLayout={Platform.OS === 'ios' ? handleModalLayout : undefined}>
+    <View style={{ backgroundColor: hero, paddingTop: heroPaddingTop, paddingBottom: 24, paddingLeft: contentInsetLeft, paddingRight: contentInsetRight }}>
       <View style={styles.header}><Text accessibilityRole="header" style={{ fontSize: 15, fontWeight: '600', color: heroInk }}>Change history</Text><Pressable accessibilityRole="button" accessibilityLabel="Close change history" onPress={onClose} style={styles.close}><Ionicons name="close" size={24} color={heroInk} /></Pressable></View>
       <Text style={{ color: heroInk, fontSize: label.length > 6 ? 30 : 48, textAlign: 'center', marginTop: 8 }}>{label}</Text>
       {meaning ? <Text style={{ color: heroInk, fontSize: 20, fontWeight: '600', textAlign: 'center', marginTop: 6 }}>{meaning}</Text> : null}
     </View>
-    <ScrollView contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 24 }]}>
+    <ScrollView contentContainerStyle={[styles.body, { paddingLeft: 20 + contentInsetLeft, paddingRight: 20 + contentInsetRight, paddingBottom: insets.bottom + 24 }]}>
       {entries.map((entry, index) => <HistoryItem key={entry.id} entry={entry} subjectType={subjectType} initiallyOpen={index === 0} />)}
       {loading ? <ActivityIndicator style={styles.status} color={theme.textColor} accessibilityLabel="Loading history" /> : null}
       {error ? <View style={styles.status}><Text style={text}>History could not be loaded.</Text><Pressable accessibilityRole="button" onPress={() => setRetry(value => value + 1)} style={styles.retry}><Text style={text}>Try again</Text></Pressable></View> : null}

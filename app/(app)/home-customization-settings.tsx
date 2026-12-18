@@ -26,6 +26,7 @@ import Animated, {
   Layout,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { resolveBottomActionPadding } from "../../src/utils/safe-area";
 import { useShallow } from "zustand/react/shallow";
 import { GlassButton } from "../../src/components/GlassButton";
 import HomeDashboardWidget from "../../src/components/HomeDashboardWidget";
@@ -246,7 +247,8 @@ export default function HomeCustomizationSettings() {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const isIPadLandscape = width > 768 && width > height;
+  const safeWidth = Math.max(240, width - insets.left - insets.right);
+  const isIPadLandscape = safeWidth > 768 && safeWidth > height;
   const listRef = useRef<FlatListInstance>(null);
   const { dashboardData } = useDashboardData();
   const { userData } = useAuthStore();
@@ -962,7 +964,9 @@ export default function HomeCustomizationSettings() {
           {
             backgroundColor: theme.cardBackground,
             borderBottomColor: theme.border,
-            paddingTop: Math.max(insets.top, 56),
+            paddingTop: insets.top > 0 ? Math.max(insets.top, 56) : 16,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -1021,7 +1025,11 @@ export default function HomeCustomizationSettings() {
         }}
         contentContainerStyle={[
           styles.listContent,
-          { paddingBottom: Math.max(insets.bottom, 16) + 320 },
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: Math.max(insets.bottom, 16) + 320,
+          },
         ]}
         renderItem={({ item, index }: ListRenderItemInfo<HomeWidgetId>) => {
           const definition = widgetDefinitionMap.get(item);
@@ -1820,14 +1828,24 @@ export default function HomeCustomizationSettings() {
         animationType="fade"
         onRequestClose={closeSheet}
       >
-        <Pressable style={styles.sheetBackdrop} onPress={closeSheet}>
+        <Pressable
+          style={[
+            styles.sheetBackdrop,
+            {
+              paddingTop: Math.max(16, insets.top + 8),
+              paddingLeft: insets.left,
+              paddingRight: insets.right,
+            },
+          ]}
+          onPress={closeSheet}
+        >
           <Pressable
             style={[
               styles.sheetCard,
               {
                 backgroundColor: theme.cardBackground,
                 borderColor: theme.border,
-                paddingBottom: Math.max(insets.bottom, 14),
+                paddingBottom: resolveBottomActionPadding(insets.bottom, 14),
               },
             ]}
             onPress={() => {}}

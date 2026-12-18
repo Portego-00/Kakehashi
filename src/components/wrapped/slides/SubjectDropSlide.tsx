@@ -14,6 +14,10 @@ import Animated, {
 import { SvgXml } from "react-native-svg";
 import { WrappedLevelSubject } from "../../../hooks/useWrappedData";
 import { pickBestImage, useRemoteSvg } from "../../../utils/radicalSvg";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../../utils/safe-area";
 import { getSubjectTypeColor } from "../../../utils/subjectColors";
 
 const BOTTOM_PADDING = 140; // space for footer text
@@ -199,9 +203,11 @@ export function SubjectDropSlide({
   level,
 }: SubjectDropSlideProps) {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
+  const safeWidth = Math.max(240, screenWidth - insets.left - insets.right);
 
   // Determine if iPad (larger screen) and if in landscape
-  const isTablet = Math.min(screenWidth, screenHeight) >= 600;
+  const isTablet = Math.min(safeWidth, screenHeight) >= 600;
   const isLandscape = screenWidth > screenHeight;
 
   // Scale up item size for iPad
@@ -209,14 +215,14 @@ export function SubjectDropSlide({
   const itemGap = isTablet ? 8 : 5;
 
   // Adjust bottom padding for landscape mode (less vertical space)
-  const bottomPadding = isLandscape ? 100 : BOTTOM_PADDING;
+  const bottomPadding = Math.max(isLandscape ? 100 : BOTTOM_PADDING, insets.bottom + 96);
 
   // Pre-calculate grid landing positions
   const { positions, items } = useMemo(() => {
-    const availableWidth = screenWidth - SIDE_PADDING * 2;
-    const numColumns = Math.floor(availableWidth / (itemSize + itemGap));
+    const availableWidth = safeWidth - SIDE_PADDING * 2;
+    const numColumns = Math.max(1, Math.floor(availableWidth / (itemSize + itemGap)));
     const gridWidth = numColumns * (itemSize + itemGap) - itemGap;
-    const startX = (screenWidth - gridWidth) / 2;
+    const startX = insets.left + (safeWidth - gridWidth) / 2;
 
     // Shuffle items for a more natural look
     const shuffled = [...levelUpSubjects].sort((a, b) =>
@@ -265,7 +271,7 @@ export function SubjectDropSlide({
     });
 
     return { positions: calculated, items: shuffled };
-  }, [levelUpSubjects, level, screenWidth, screenHeight, itemSize, itemGap, bottomPadding, isLandscape]);
+  }, [levelUpSubjects, level, safeWidth, insets.left, screenHeight, itemSize, itemGap, bottomPadding, isLandscape]);
 
   // Footer text fade
   const footerOpacity = useSharedValue(0);
@@ -291,9 +297,18 @@ export function SubjectDropSlide({
   const radCount = levelUpSubjects.filter((s) => s.type === "radical").length;
   const kanCount = levelUpSubjects.filter((s) => s.type === "kanji").length;
 
-  // Adjust header/footer positions for landscape
-  const headerTop = isLandscape ? 40 : 100;
-  const footerBottom = isLandscape ? 30 : 60;
+  // Adjust header/footer positions for landscape while staying clear of close button and safe areas
+  const wrappedProgressTop = resolveFixedHeaderTopPadding(insets.top, 58, 18);
+  const wrappedCloseButtonBottom =
+    Math.max(
+      resolveFixedHeaderTopPadding(insets.top, 70, 30),
+      wrappedProgressTop + 14,
+    ) + 36;
+  const headerTop = Math.max(
+    isLandscape ? 68 : 100,
+    wrappedCloseButtonBottom + (isLandscape ? 6 : 10),
+  );
+  const footerBottom = Math.max(isLandscape ? 30 : 60, insets.bottom + 16);
 
   return (
     <LinearGradient
@@ -303,7 +318,12 @@ export function SubjectDropSlide({
       style={styles.container}
     >
       {/* Header */}
-      <View style={[styles.header, { top: headerTop }]}>
+      <View
+        style={[
+          styles.header,
+          { top: headerTop, left: insets.left, right: insets.right },
+        ]}
+      >
         <Text style={[styles.headerText, isTablet && styles.headerTextTablet]}>
           Level {level} foundations
         </Text>
@@ -327,7 +347,13 @@ export function SubjectDropSlide({
       </View>
 
       {/* Footer */}
-      <Animated.View style={[styles.footer, { bottom: footerBottom }, footerStyle]}>
+      <Animated.View
+        style={[
+          styles.footer,
+          { bottom: footerBottom, left: insets.left, right: insets.right },
+          footerStyle,
+        ]}
+      >
         <Text style={[styles.footerText, isTablet && styles.footerTextTablet]}>
           {radCount} radical{radCount !== 1 ? "s" : ""} and{" "}
           {kanCount} kanji mastered

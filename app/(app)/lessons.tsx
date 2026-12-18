@@ -9,11 +9,16 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import AddToSubjectListsModal from "../../src/components/AddToSubjectListsModal";
 import LessonDetailScreen from "../../src/components/LessonDetailScreen";
 import ReviewQuestionScreen from "../../src/components/ReviewQuestionScreen";
+import {
+  resolveReviewOverlayTopAnchor,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useSession } from "../../src/contexts/AuthContext";
 import { useActivityTracking } from "../../src/hooks/useActivityTracking";
 import { useDashboardData } from "../../src/hooks/useDashboardData";
@@ -212,6 +217,8 @@ export default function LessonsScreen() {
     type: "meaning" | "reading";
     itemId: number;
   } | null>(null);
+  const insets = useOptionalSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [sessionCompleting, setSessionCompleting] = useState(false);
 
   // Queue configuration
@@ -1444,8 +1451,29 @@ export default function LessonsScreen() {
       return null;
     }
 
+    const { floatingTop, isDuoUnfoldedPortraitInlineHeader } =
+      resolveReviewOverlayTopAnchor(insets, windowWidth, windowHeight);
+    const badgeTop =
+      mode === LessonsMode.REVIEW
+        ? floatingTop
+        : isDuoUnfoldedPortraitInlineHeader
+          ? Math.max(insets.top + 8, 78)
+          : insets.top <= 0
+            ? 74
+            : Math.max(52, insets.top + 8);
+
     return (
-      <View style={styles.pendingSyncBadgeContainer} pointerEvents="none">
+      <View
+        style={[
+          styles.pendingSyncBadgeContainer,
+          {
+            top: badgeTop,
+            left: 16 + insets.left,
+            right: 16 + insets.right,
+          },
+        ]}
+        pointerEvents="none"
+      >
         <View
           style={[
             styles.pendingSyncBadge,

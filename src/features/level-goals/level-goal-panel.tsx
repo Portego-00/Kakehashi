@@ -13,6 +13,7 @@ import Animated, {
   ZoomIn,
 } from "react-native-reanimated";
 import { useTheme } from "../../utils/theme";
+import { useOptionalSafeAreaInsets } from "../../utils/safe-area";
 import * as Haptics from "../../utils/haptics";
 import { useLevelGoals } from "./use-level-goals";
 import { LevelGoalEditor } from "./level-goal-editor";
@@ -40,6 +41,7 @@ export function LevelGoalPanel({
   paused?: boolean;
 }) {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const focused = useIsFocused();
   const goals = useLevelGoals(currentLevel, progressions);
   const update = goals.update;
@@ -567,7 +569,9 @@ export function LevelGoalPanel({
                 borderTopLeftRadius: 28,
                 borderTopRightRadius: 28,
                 overflow: "hidden",
-                paddingBottom: 30,
+                paddingLeft: insets.left,
+                paddingRight: insets.right,
+                paddingBottom: Math.max(30, insets.bottom + 12),
               }}
             >
               <View

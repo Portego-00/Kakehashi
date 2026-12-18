@@ -7,6 +7,7 @@ import { StatusBar } from "expo-status-bar";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -137,6 +138,8 @@ export default function AnimeTranscriptDevSettingsScreen() {
             styles.header,
             {
               paddingTop: Math.max(insets.top + 8, 20),
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
             },
           ]}
         >
@@ -168,6 +171,8 @@ export default function AnimeTranscriptDevSettingsScreen() {
           styles.header,
           {
             paddingTop: Math.max(insets.top + 8, 20),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -186,7 +191,12 @@ export default function AnimeTranscriptDevSettingsScreen() {
       <ScrollView
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: Math.max(insets.bottom + 24, 24) },
+          {
+            paddingLeft: 14 + insets.left,
+            paddingRight: 14 + insets.right,
+            paddingBottom:
+              Platform.OS === "ios" ? 24 : Math.max(insets.bottom + 24, 24),
+          },
         ]}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}

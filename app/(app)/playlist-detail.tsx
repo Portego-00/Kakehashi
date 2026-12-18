@@ -15,9 +15,11 @@ import {
   type NativeSyntheticEvent,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import Animated, {
@@ -48,6 +50,7 @@ export default function PlaylistDetailScreen() {
   useActivityTracking("songs", { mode: "focus" });
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const params = useLocalSearchParams();
   const playlistId = getParam(params.playlistId);
   const playlistName = getParam(params.playlistName) || "Playlist";
@@ -298,11 +301,29 @@ export default function PlaylistDetailScreen() {
   );
 
   const renderHeader = useCallback(
-    () => (
+    () => {
+      const isCompactViewport = windowHeight <= 700;
+      const heroTopPadding =
+        insets.top > 70
+          ? insets.top + 8
+          : insets.top === 0
+            ? 16
+            : Platform.OS === "ios"
+              ? 64
+              : 42;
+      return (
       <View>
         <LinearGradient
           colors={[theme.isDark ? "#1f7a4d" : "#58d184", theme.backgroundColor]}
-          style={styles.hero}
+          style={[
+            styles.hero,
+            {
+              paddingTop: heroTopPadding,
+              paddingLeft: 24 + insets.left,
+              paddingRight: 24 + insets.right,
+              paddingBottom: isCompactViewport ? 14 : 28,
+            },
+          ]}
         >
           <Pressable
             style={styles.backButton}
@@ -315,11 +336,24 @@ export default function PlaylistDetailScreen() {
           {playlistImageUrl ? (
             <Image
               source={{ uri: playlistImageUrl }}
-              style={styles.playlistArtwork}
+              style={[
+                styles.playlistArtwork,
+                isCompactViewport && { width: 108, height: 108, marginBottom: 12 },
+              ]}
             />
           ) : (
-            <View style={[styles.playlistArtwork, styles.playlistFallback]}>
-              <Ionicons name="musical-notes" size={56} color="#fff" />
+            <View
+              style={[
+                styles.playlistArtwork,
+                styles.playlistFallback,
+                isCompactViewport && { width: 108, height: 108, marginBottom: 12 },
+              ]}
+            >
+              <Ionicons
+                name="musical-notes"
+                size={isCompactViewport ? 40 : 56}
+                color="#fff"
+              />
             </View>
           )}
 
@@ -337,7 +371,15 @@ export default function PlaylistDetailScreen() {
           </View>
         </LinearGradient>
 
-        <View style={styles.actionRow}>
+        <View
+          style={[
+            styles.actionRow,
+            {
+              paddingLeft: 20 + insets.left,
+              paddingRight: 20 + insets.right,
+            },
+          ]}
+        >
           <Text style={[styles.loadedCount, { color: theme.textSecondary }]}>
             {isLoading
               ? "Loading songs..."
@@ -363,9 +405,13 @@ export default function PlaylistDetailScreen() {
           </TouchableOpacity>
         </View>
       </View>
-    ),
+      );
+    },
     [
       detailsLine,
+      insets.left,
+      insets.right,
+      insets.top,
       isLoading,
       playlistDescription,
       playlistImageUrl,
@@ -377,6 +423,7 @@ export default function PlaylistDetailScreen() {
       theme.textSecondary,
       handleSongPress,
       tracks,
+      windowHeight,
     ],
   );
 
@@ -397,12 +444,29 @@ export default function PlaylistDetailScreen() {
           </View>
         </View>
       ) : error ? (
-        <View style={styles.loadingShell}>
+        <ScrollView
+          style={styles.loadingShell}
+          contentContainerStyle={{
+            flexGrow: 1,
+            paddingBottom:
+              windowHeight <= 700 ? Math.max(24, insets.bottom + 16) : 0,
+          }}
+          showsVerticalScrollIndicator={false}
+        >
           {renderHeader()}
-          <View style={styles.centerContent}>
+          <View
+            style={[
+              styles.centerContent,
+              {
+                paddingLeft: 32 + insets.left,
+                paddingRight: 32 + insets.right,
+                paddingVertical: windowHeight <= 700 ? 16 : 48,
+              },
+            ]}
+          >
             <Ionicons
               name="alert-circle-outline"
-              size={56}
+              size={windowHeight <= 700 ? 44 : 56}
               color={theme.error}
             />
             <Text style={[styles.errorTitle, { color: theme.error }]}>
@@ -419,7 +483,7 @@ export default function PlaylistDetailScreen() {
               <Text style={styles.retryText}>Retry</Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </ScrollView>
       ) : (
         <FlashList
           ref={listRef}
@@ -442,7 +506,10 @@ export default function PlaylistDetailScreen() {
               </Text>
             </View>
           }
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingLeft: insets.left, paddingRight: insets.right },
+          ]}
           showsVerticalScrollIndicator={false}
           onScroll={handleScroll}
           scrollEventThrottle={16}
@@ -457,6 +524,8 @@ export default function PlaylistDetailScreen() {
             backgroundColor: theme.cardBackground,
             borderBottomColor: theme.border,
             paddingTop: insets.top + 8,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
             height: insets.top + 72,
           },
           stickyHeaderStyle,

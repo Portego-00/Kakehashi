@@ -85,7 +85,7 @@ export function LyricsQuizResultsModal({
       onRequestClose={onClose}
     >
       <SafeAreaView
-        edges={["top", "bottom"]}
+        edges={["top", "left", "right", "bottom"]}
         style={[styles.container, { backgroundColor: theme.backgroundColor }]}
       >
         <View style={[styles.header, { borderBottomColor: theme.border }]}>

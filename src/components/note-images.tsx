@@ -152,7 +152,7 @@ function NoteImageViewer({ url, onClose, onRemove }: { url: string; onClose: () 
   }));
 
   return <Modal visible animationType="fade" onRequestClose={() => { if (!removing) onClose(); }} presentationStyle="fullScreen">
-    <View accessibilityViewIsModal style={{ flex: 1, backgroundColor: "#111", paddingTop: insets.top, paddingBottom: insets.bottom }}>
+    <View accessibilityViewIsModal style={{ flex: 1, backgroundColor: "#111", paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>
       <View style={styles.viewerToolbar}>
         <Text style={{ color: "white", fontWeight: "600" }}>Note image</Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Close image" disabled={removing} onPress={onClose} style={styles.action}><Text style={styles.viewerText}>Close</Text></Pressable>

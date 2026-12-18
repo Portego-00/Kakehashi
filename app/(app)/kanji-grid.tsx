@@ -320,8 +320,9 @@ export default function KanjiGridScreen() {
     };
   }, [kanjiItems]);
 
-  const availableWidth = Math.max(220, width - GRID_SIDE_PADDING * 2);
-  const minCellSize = width >= 900 ? 19 : width >= 700 ? 21 : 24;
+  const safeWidth = Math.max(220, width - insets.left - insets.right);
+  const availableWidth = Math.max(220, safeWidth - GRID_SIDE_PADDING * 2);
+  const minCellSize = safeWidth >= 900 ? 19 : safeWidth >= 700 ? 21 : 24;
   const numColumns = Math.max(
     8,
     Math.floor((availableWidth + GRID_GAP) / (minCellSize + GRID_GAP))
@@ -405,7 +406,13 @@ export default function KanjiGridScreen() {
     <View
       style={[
         styles.container,
-        { backgroundColor: theme.backgroundColor, paddingTop: insets.top + 4 },
+        {
+          backgroundColor: theme.backgroundColor,
+          paddingTop: Math.max(12, insets.top + 4),
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom,
+        },
       ]}
     >
       {shouldShowSpinner ? (

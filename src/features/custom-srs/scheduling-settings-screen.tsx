@@ -2,7 +2,7 @@ import SegmentedControl from "@react-native-segmented-control/segmented-control"
 import { randomUUID } from "expo-crypto";
 import { Stack } from "expo-router";
 import React, { useState } from "react";
-import { ScrollView, Switch, Text, View } from "react-native";
+import { Platform, ScrollView, Switch, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { customSrsSettingsError, DEFAULT_CUSTOM_SRS_SETTINGS, settingsForPolicy, settingsRevision, stepMinutes } from "../../../web/src/features/custom-srs/srs-settings";
 import { useTheme } from "../../utils/theme";
@@ -60,7 +60,7 @@ function SchedulingSettingsAccount({ srs }: { srs: ReturnType<typeof useCustomSr
   return <View style={{ flex: 1, backgroundColor: theme.backgroundColor }}>
     <Stack.Screen options={{ title: "Scheduling settings", headerShown: false }} />
     <CustomVocabularyHeader title="Scheduling settings" onBack={() => goBackFromCustomVocabulary()} />
-    <ScrollView keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 18 }}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingTop: 16, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: Platform.OS === "ios" ? 24 : insets.bottom + 24, gap: 18 }}>
       <VocabularyMessage>One schedule for your custom vocabulary across all packs, personal decks, web, and mobile. Your WaniKani reviews keep their own schedule.</VocabularyMessage>
       {srs.loading ? <VocabularyMessage>Loading your saved schedule…</VocabularyMessage> : null}
       {srs.error ? <><VocabularyMessage error>{srs.error}</VocabularyMessage><VocabularyButton label="Retry sync" busy={saving} onPress={() => { void reload(); }} /></> : null}

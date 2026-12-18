@@ -5,6 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import React, { useCallback, useMemo, useState } from "react";
 import {
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,7 +14,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuthStore } from "../../utils/store";
 import { withAlpha } from "../../utils/subjectColors";
 import { useTheme } from "../../utils/theme";
@@ -69,13 +70,15 @@ function statusLabel(session: JlptSession) {
 
 export function JlptHubScreen() {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const userData = useAuthStore((state) => state.userData);
   const scope = userData?.id ?? userData?.username ?? "anonymous";
   const [selectedLevel, setSelectedLevel] = useState<JlptLevel>("N5");
   const [immediateFeedback, setImmediateFeedback] = useState(true);
   const [savedSession, setSavedSession] = useState<JlptSession | null>(null);
-  const compact = width < 400;
+  const safeWidth = Math.max(240, width - insets.left - insets.right);
+  const compact = safeWidth < 400;
 
   useFocusEffect(
     useCallback(() => {
@@ -161,7 +164,16 @@ export function JlptHubScreen() {
       <StatusBar style={theme.statusBarStyle} />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingTop: insets.top === 0 ? 12 : 0,
+            paddingLeft: 18 + insets.left,
+            paddingRight: 18 + insets.right,
+            paddingBottom:
+              Platform.OS === "ios" ? 24 : Math.max(36, insets.bottom + 24),
+          },
+        ]}
         style={styles.scroll}
         testID="jlpt-hub"
       >

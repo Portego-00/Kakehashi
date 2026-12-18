@@ -31,6 +31,10 @@ import {
 } from "../../src/utils/extraStudySessionPersistence";
 import { parseSelectedListIds } from "../../src/utils/extraStudySubjectLists";
 import type { SimilarKanjiSource } from "../../src/utils/similarKanjiQuiz";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useAuthStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 
@@ -138,6 +142,7 @@ const sanitizeConfig = (
 
 export default function SimilarKanjiConfigScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const { userData } = useAuthStore();
   const params = useLocalSearchParams<{
     selectedListIds?: string | string[];
@@ -335,7 +340,17 @@ export default function SimilarKanjiConfigScreen() {
     <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
       <StatusBar style={theme.statusBarStyle} />
 
-      <View style={[styles.header, { backgroundColor: theme.backgroundColor }]}>
+      <View
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <TouchableOpacity
           onPress={() => router.back()}
           style={styles.backButton}
@@ -350,7 +365,14 @@ export default function SimilarKanjiConfigScreen() {
 
       <ScrollView
         style={styles.content}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: Math.max(32, insets.bottom + 24),
+          },
+        ]}
       >
         <View style={[styles.section, { backgroundColor: theme.cardBackground }]}>
           <Text style={[styles.sectionTitle, { color: theme.textColor }]}>
@@ -687,7 +709,13 @@ export default function SimilarKanjiConfigScreen() {
       <View
         style={[
           styles.stickyFooter,
-          { backgroundColor: theme.cardBackground, shadowColor: "#000" },
+          {
+            backgroundColor: theme.cardBackground,
+            shadowColor: "#000",
+            paddingLeft: 22 + insets.left,
+            paddingRight: 22 + insets.right,
+            paddingBottom: Math.max(insets.bottom + 12, 28),
+          },
         ]}
       >
         <TouchableOpacity

@@ -35,6 +35,10 @@ import {
   sanitizeJLPTLevels,
   type JLPTLevel,
 } from "../../src/utils/jlptClassification";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useAuthStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 
@@ -189,6 +193,7 @@ const sanitizeConfig = (
 
 export default function CrosswordConfigScreen() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const { userData } = useAuthStore();
   const userLevel = userData?.level ?? 60;
 
@@ -389,7 +394,15 @@ export default function CrosswordConfigScreen() {
       <StatusBar style={theme.statusBarStyle} />
 
       <View
-        style={[styles.header, { backgroundColor: theme.backgroundColor }]}
+        style={[
+          styles.header,
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
       >
         <TouchableOpacity
           onPress={() => router.back()}
@@ -405,7 +418,14 @@ export default function CrosswordConfigScreen() {
 
       <ScrollView
         style={styles.content}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: Math.max(32, insets.bottom + 24),
+          },
+        ]}
       >
         <View
           style={[styles.section, { backgroundColor: theme.cardBackground }]}
@@ -967,7 +987,13 @@ export default function CrosswordConfigScreen() {
       <View
         style={[
           styles.stickyFooter,
-          { backgroundColor: theme.cardBackground, shadowColor: "#000" },
+          {
+            backgroundColor: theme.cardBackground,
+            shadowColor: "#000",
+            paddingLeft: 22 + insets.left,
+            paddingRight: 22 + insets.right,
+            paddingBottom: Math.max(insets.bottom + 12, 28),
+          },
         ]}
       >
         <TouchableOpacity

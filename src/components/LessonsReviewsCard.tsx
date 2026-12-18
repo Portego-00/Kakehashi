@@ -11,6 +11,10 @@ import {
   View,
 } from "react-native";
 import { withAlpha } from "../utils/subjectColors";
+import {
+  useOptionalSafeAreaInsets,
+  useSafeViewportMeasuredWidth,
+} from "../utils/safe-area";
 import { useSettingsStore } from "../utils/store";
 import { useTheme } from "../utils/theme";
 import {
@@ -38,6 +42,7 @@ type LessonsReviewsCardProps = {
   currentLevel?: number;
   subjects?: any[];
   assignments?: any[];
+  isHorizontal?: boolean;
 };
 
 export default function LessonsReviewsCard({
@@ -56,11 +61,17 @@ export default function LessonsReviewsCard({
   currentLevel,
   subjects,
   assignments,
+  isHorizontal = false,
 }: LessonsReviewsCardProps) {
   const { theme, themeMode } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
-  const [cardWidth, setCardWidth] = React.useState<number | null>(null);
-  const isCompactCard = (cardWidth ?? windowWidth) < 600;
+  const insets = useOptionalSafeAreaInsets();
+  const safeViewportWidth = Math.max(0, windowWidth - insets.left - insets.right);
+  const { width: effectiveCardWidth, onLayout: handleCardLayout } =
+    useSafeViewportMeasuredWidth(safeViewportWidth, {
+      fallbackWidth: safeViewportWidth,
+    });
+  const isCompactCard = effectiveCardWidth < 600;
   const reviewBatchSizeEnabled = useSettingsStore((state) => state.reviewBatchSizeEnabled);
   const reviewBatchSize = useSettingsStore((state) => state.reviewBatchSize);
   const reviewPresetsEnabled = useSettingsStore((state) => state.reviewPresetsEnabled);
@@ -309,9 +320,10 @@ export default function LessonsReviewsCard({
 
   return (
     <TouchableOpacity
-      onLayout={({ nativeEvent }) => setCardWidth(nativeEvent.layout.width)}
+      onLayout={handleCardLayout}
       style={[
         styles.container,
+        isHorizontal && styles.containerHorizontal,
         { shadowColor: theme.isDark ? "#000000" : "#000000" },
       ]}
       onPress={() => onPress(selectedPreset ?? undefined)}
@@ -574,6 +586,7 @@ export function LessonsReviewsCardPair({
         isDailyLimitReached={isLessonDailyLimitReached}
         lessonSrsThresholdStatus={lessonSrsThresholdStatus}
         nextLessonTime={nextLessonTime}
+        isHorizontal={isIPadLandscape}
       />
       <LessonsReviewsCard
         type="reviews"
@@ -584,6 +597,7 @@ export function LessonsReviewsCardPair({
         currentLevel={currentLevel}
         subjects={subjects}
         assignments={assignments}
+        isHorizontal={isIPadLandscape}
       />
     </View>
   );
@@ -620,7 +634,6 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   container: {
-    flex: 1,
     borderRadius: 12,
     minHeight: 150,
     marginHorizontal: 4,
@@ -631,12 +644,15 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     overflow: "hidden",
   },
-  gradient: {
+  containerHorizontal: {
     flex: 1,
+  },
+  gradient: {
+    flexGrow: 1,
     borderRadius: 12,
   },
   contentContainer: {
-    flex: 1,
+    flexGrow: 1,
     padding: 16,
     paddingRight: 166,
     justifyContent: "space-between",

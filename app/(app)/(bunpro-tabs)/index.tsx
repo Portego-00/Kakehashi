@@ -13,7 +13,11 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { GlassButton } from "../../../src/components/GlassButton";
+import { useInlineTopRightStatusHeaderPadding, useOptionalSafeAreaInsets } from "@/src/utils/safe-area";
+import {
+  getHeaderGlassIconColor,
+  GlassButton,
+} from "../../../src/components/GlassButton";
 import { WanikaniSwitchIcon } from "../../../src/components/SwitchModeIcons";
 import BunproActivityCard from "../../../src/components/bunpro/BunproActivityCard";
 import BunproForecastCard from "../../../src/components/bunpro/BunproForecastCard";
@@ -221,7 +225,13 @@ function findNumericField(
 
 export default function BunproTab() {
   const { theme, isDark } = useTheme();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
+  const inlineHeaderPadding = useInlineTopRightStatusHeaderPadding(
+    insets,
+    width,
+    height,
+  );
   const { userData } = useAuthStore();
   const isPortegoUser = isPortegoUsername(userData?.username);
   const shouldUseNativeTabsPadding = supportsNativeTabs();
@@ -427,8 +437,9 @@ export default function BunproTab() {
     }));
   }, [dashboardData]);
 
-  const compactLayout = width < 390;
-  const activityChartWidth = Math.max(200, Math.round(width - 96));
+  const safeWidth = Math.max(240, width - insets.left - insets.right);
+  const compactLayout = safeWidth < 390;
+  const activityChartWidth = Math.max(200, Math.round(safeWidth - 96));
   const activityChartHeight = 180;
 
   const activityChart = useMemo(() => {
@@ -685,11 +696,20 @@ export default function BunproTab() {
       params: nextLessonDeck?.deckId ? { deckId: String(nextLessonDeck.deckId) } : {},
     });
   }, [nextLessonDeck?.deckId]);
-  const headerIconColor = theme.isDark ? theme.headerText : "#000000";
+  const headerIconColor = getHeaderGlassIconColor(theme);
 
   if (!isPortegoUser) {
     return (
-      <View style={[styles.gatedContainer, { backgroundColor: theme.backgroundColor }]}> 
+      <View
+        style={[
+          styles.gatedContainer,
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingLeft: 24 + insets.left,
+            paddingRight: 24 + insets.right,
+          },
+        ]}
+      >
         <StatusBar style={theme.statusBarStyle} />
         <Ionicons name="lock-closed-outline" size={24} color={theme.textSecondary} />
         <Text style={[styles.gatedTitle, { color: theme.textColor }]}>Bunpro Beta Is Portego-Only</Text>
@@ -707,6 +727,8 @@ export default function BunproTab() {
           styles.header,
           {
             backgroundColor: theme.headerBackground,
+            paddingLeft: 16 + insets.left,
+            ...inlineHeaderPadding,
           },
         ]}
       >
@@ -766,6 +788,7 @@ export default function BunproTab() {
         contentContainerStyle={[
           styles.contentContainer,
           shouldUseNativeTabsPadding && styles.nativeTabsPadding,
+          { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
         ]}
         refreshControl={
           <RefreshControl

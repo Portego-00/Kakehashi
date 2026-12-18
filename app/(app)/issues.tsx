@@ -15,6 +15,10 @@ import { usePatreonSupporterUsernames } from "../../src/hooks/usePatreonSupporte
 import { Issue, issueService } from "../../src/services/issueService";
 import { rankByFuzzyQuery } from "../../src/utils/fuzzyText";
 import { useAuthStore } from "../../src/utils/store";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useTheme } from "../../src/utils/theme";
 
 import { useIssueActivity } from "../../src/hooks/useIssueActivity";
@@ -31,6 +35,7 @@ export default function CommunityTab() {
 
   const router = useRouter();
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const { apiToken, userData } = useAuthStore();
   const { isLoading: isAuthLoading } = useSession();
 
@@ -356,12 +361,17 @@ export default function CommunityTab() {
           styles.header,
           {
             backgroundColor: theme.headerBackground,
-            paddingTop: 60,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top, 60, 16),
             borderBottomColor: theme.border,
           },
         ]}
       >
-        <View style={styles.headerContent}>
+        <View
+          style={[
+            styles.headerContent,
+            { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+          ]}
+        >
           <TouchableOpacity
             onPress={() => router.back()}
             style={{ marginRight: 12 }}
@@ -375,7 +385,12 @@ export default function CommunityTab() {
         </View>
 
         {/* Search and community views */}
-        <View style={styles.searchRow}>
+        <View
+          style={[
+            styles.searchRow,
+            { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+          ]}
+        >
         <View
           style={[
             styles.searchBar,
@@ -423,7 +438,12 @@ export default function CommunityTab() {
       </View>
 
       {/* Main List */}
-      <View style={styles.content}>
+      <View
+        style={[
+          styles.content,
+          { paddingLeft: insets.left, paddingRight: insets.right },
+        ]}
+      >
         {view === "activity" ? <IssueActivityList activity={activity} query={searchQuery} onOpen={openActivity} /> : hasError && issues.length === 0 ? (
           <View style={styles.offlineContainer}>
             <Ionicons
@@ -476,7 +496,11 @@ export default function CommunityTab() {
       <TouchableOpacity
         style={[
           styles.fab,
-          { backgroundColor: theme.primary, bottom: 30 },
+          {
+            backgroundColor: theme.primary,
+            bottom: Math.max(30, insets.bottom + 16),
+            right: 20 + insets.right,
+          },
         ]}
         onPress={() => router.push("/issue/new")}
       >

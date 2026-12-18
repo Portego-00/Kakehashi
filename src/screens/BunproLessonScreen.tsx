@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import type { BunproLearnContentItem, BunproReviewQuizIndexResponse } from "../types/bunpro";
 import { getBunproLearnIndex, getBunproLearnQuiz, getBunproQueue } from "../utils/bunproApi";
@@ -16,6 +16,7 @@ const tuple = (item: BunproLearnContentItem): ["GrammarPoint" | "Vocab", number]
 
 export default function BunproLessonScreen() {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const { userData } = useAuthStore();
   const router = useRouter();
   const params = useLocalSearchParams<{ deckId?: string }>();
@@ -96,19 +97,19 @@ export default function BunproLessonScreen() {
     deckId={deck?.id}
     onBack={() => router.back()}
     footer={<>
-      {error ? <Text accessibilityRole="alert" style={{ padding: 12, color: theme.error }}>{error}</Text> : null}
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 12 }}>
+      {error ? <Text accessibilityRole="alert" style={{ paddingVertical: 12, paddingLeft: 12 + insets.left, paddingRight: 12 + insets.right, color: theme.error }}>{error}</Text> : null}
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 12 + insets.left, paddingRight: 12 + insets.right }}>
         {button("Previous", () => setIndex(value => value - 1), index === 0)}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="Lesson batch" style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", flexDirection: "row" }}>{items.map((item, i) => <Pressable key={item.data.id} accessibilityRole="button" accessibilityLabel={`Lesson ${i + 1}: ${String(item.data.attributes.title)}`} accessibilityState={{ selected: i === index }} onPress={() => setIndex(i)} style={{ minWidth: 28, minHeight: 44, alignItems: "center", justifyContent: "center" }}><View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: i === index ? "#cc5b5d" : theme.border }} /></Pressable>)}</ScrollView>
         {button(index + 1 < items.length ? "Next" : "Start Quiz", () => { if (index + 1 < items.length) setIndex(value => value + 1); else void startQuiz(); })}
       </View>
     </>}
   />;
-  return <SafeAreaView style={{ flex: 1, backgroundColor: theme.backgroundColor }}>
+  return <SafeAreaView edges={["top", "bottom"]} style={{ flex: 1, backgroundColor: theme.backgroundColor }}>
     <StatusBar style={theme.statusBarStyle} />
-    <View style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: theme.border, paddingHorizontal: 12 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: theme.border, paddingTop: insets.top === 0 ? 12 : 0, paddingLeft: 12 + insets.left, paddingRight: 12 + insets.right }}>
       {button("Back", () => router.back())}<View style={{ flex: 1 }}><Text style={{ color: theme.textColor, fontWeight: "600" }}>Bunpro lessons</Text><Text style={{ color: theme.textSecondary }}>{deck?.title ?? ""} · Batch {batchNumber}{items.length ? ` · ${index + 1}/${items.length}` : ""}</Text></View>
     </View>
-    {phase === "loading" || phase === "quiz-loading" ? <View style={{ flex: 1, justifyContent: "center", gap: 16 }}><ActivityIndicator color={theme.textColor} /><Text style={{ color: theme.textSecondary, textAlign: "center" }}>{phase === "loading" ? "Loading Bunpro lessons…" : "Preparing quiz…"}</Text></View> : phase === "error" ? <View style={{ padding: 24 }}><Text accessibilityRole="alert" style={{ color: theme.error }}>{error}</Text>{button("Retry lessons", () => { void load(requestedDeck); })}</View> : phase === "done" || !current ? <View style={{ padding: 24 }}><Text style={{ color: theme.textColor, fontSize: 24 }}>Lessons complete</Text><Text style={{ color: theme.textSecondary }}>No more lessons are available in your learn queue.</Text>{button("Back to home", goHome)}</View> : null}
+    {phase === "loading" || phase === "quiz-loading" ? <View style={{ flex: 1, justifyContent: "center", gap: 16 }}><ActivityIndicator color={theme.textColor} /><Text style={{ color: theme.textSecondary, textAlign: "center" }}>{phase === "loading" ? "Loading Bunpro lessons…" : "Preparing quiz…"}</Text></View> : phase === "error" ? <View style={{ paddingVertical: 24, paddingLeft: 24 + insets.left, paddingRight: 24 + insets.right }}><Text accessibilityRole="alert" style={{ color: theme.error }}>{error}</Text>{button("Retry lessons", () => { void load(requestedDeck); })}</View> : phase === "done" || !current ? <View style={{ paddingVertical: 24, paddingLeft: 24 + insets.left, paddingRight: 24 + insets.right }}><Text style={{ color: theme.textColor, fontSize: 24 }}>Lessons complete</Text><Text style={{ color: theme.textSecondary }}>No more lessons are available in your learn queue.</Text>{button("Back to home", goHome)}</View> : null}
   </SafeAreaView>;
 }

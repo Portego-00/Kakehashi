@@ -29,6 +29,7 @@ import { featureFlagsService } from '../services/featureFlagsService';
 export type FeatureFlagName =
   | 'show_songs_tab'
   | 'cache_management'
+  | 'adaptive_duo_review_layout'
   | string; // Allow unknown flags for flexibility
 
 /**

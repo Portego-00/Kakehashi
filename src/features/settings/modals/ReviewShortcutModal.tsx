@@ -34,8 +34,7 @@ export function ReviewShortcutModal() {
     setCapturingReviewShortcutKey,
     setDisableAutoProgressOnCorrect,
     setDisableAutoProgressOnWrong,
-    sheetBottomPadding,
-    sheetHorizontalPadding,
+    sheetOverlayInsetsStyle,
     showReviewShortcutModal,
     StyleSheet,
     theme,
@@ -53,11 +52,8 @@ export function ReviewShortcutModal() {
           <View
             style={[
               styles.voicePickerModalOverlay,
-              {
-                paddingHorizontal: sheetHorizontalPadding,
-                paddingTop: reviewShortcutSheetTopPadding,
-                paddingBottom: sheetBottomPadding,
-              },
+              sheetOverlayInsetsStyle,
+              { paddingTop: reviewShortcutSheetTopPadding },
             ]}
           >
             <TouchableWithoutFeedback>

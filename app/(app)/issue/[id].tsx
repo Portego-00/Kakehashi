@@ -1,3 +1,4 @@
+import { resolveFixedHeaderTopPadding } from "@/src/utils/safe-area";
 import type { ScrollViewInstance, TextInputInstance } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { formatDistanceToNow } from "date-fns";
@@ -7,10 +8,10 @@ import { StatusBar } from "expo-status-bar";
 import { VideoView, useVideoPlayer } from "expo-video";
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  KeyboardAvoidingView,
   ActivityIndicator,
   Alert,
   Image,
-  KeyboardAvoidingView,
   Platform,
   ScrollView,
   StyleSheet,
@@ -301,12 +302,15 @@ export default function IssueDetailScreen() {
 
       {/* Custom Header */}
       <View
+        testID="issue-detail-header"
         style={[
           styles.header,
           {
             backgroundColor: theme.headerBackground,
             borderBottomColor: theme.border,
-            paddingTop: 60,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
           },
         ]}
       >
@@ -341,7 +345,10 @@ export default function IssueDetailScreen() {
         onContentSizeChange={readTracking.onContentSizeChange}
         onLayout={readTracking.onLayout}
         scrollEventThrottle={100}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
+        ]}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
       >
@@ -691,6 +698,8 @@ export default function IssueDetailScreen() {
 
       <CommentComposer
         insetsBottom={insets.bottom}
+        insetsLeft={insets.left}
+        insetsRight={insets.right}
         theme={theme}
         replyingTo={replyingTo}
         textInputRef={textInputRef}
@@ -703,6 +712,8 @@ export default function IssueDetailScreen() {
 
 type CommentComposerProps = {
   insetsBottom: number;
+  insetsLeft: number;
+  insetsRight: number;
   theme: AppTheme;
   replyingTo: IssueComment | null;
   textInputRef: React.RefObject<TextInputInstance | null>;
@@ -715,6 +726,8 @@ type CommentComposerProps = {
 
 function CommentComposer({
   insetsBottom,
+  insetsLeft,
+  insetsRight,
   theme,
   replyingTo,
   textInputRef,
@@ -827,6 +840,8 @@ function CommentComposer({
         {
           backgroundColor: theme.isDark ? theme.cardBackground : "#F8F8F8",
           borderTopColor: theme.border,
+          paddingLeft: 12 + insetsLeft,
+          paddingRight: 12 + insetsRight,
           paddingBottom: Math.max(insetsBottom, 10),
         },
       ]}
@@ -1025,7 +1040,7 @@ const styles = StyleSheet.create({
     minWidth: 32,
   },
   scrollContent: {
-    padding: 16,
+    paddingTop: 16,
     paddingBottom: 40,
   },
   section: {

@@ -1,13 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useState } from "react";
 import {
-  Dimensions,
   StyleSheet,
   Text,
   TouchableOpacity,
   TouchableWithoutFeedback,
+  useWindowDimensions,
   View,
 } from "react-native";
+import { resolveFixedHeaderTopPadding, useOptionalSafeAreaInsets } from "../utils/safe-area";
 import Animated, {
   Easing,
   interpolate,
@@ -53,7 +54,6 @@ interface CoachMarksProps {
   allowSkip?: boolean;
 }
 
-const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
 const TOOLTIP_WIDTH = 280;
 const SPOTLIGHT_PADDING = 8;
 const TOOLTIP_MARGIN = 16;
@@ -67,6 +67,8 @@ export function CoachMarks({
   allowSkip = true,
 }: CoachMarksProps) {
   const { theme } = useTheme();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [isAnimatingOut, setIsAnimatingOut] = useState(false);
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -232,11 +234,16 @@ export function CoachMarks({
 
   // Calculate tooltip position
   const getTooltipPosition = () => {
+    const minLeft = TOOLTIP_MARGIN + insets.left;
+    const maxLeft = Math.max(
+      minLeft,
+      screenWidth - insets.right - TOOLTIP_WIDTH - TOOLTIP_MARGIN,
+    );
     if (!currentStep?.target) {
       // Center on screen if no target
       return {
-        top: SCREEN_HEIGHT / 2 - 100,
-        left: (SCREEN_WIDTH - TOOLTIP_WIDTH) / 2,
+        top: Math.max(insets.top + 16, screenHeight / 2 - 100),
+        left: Math.max(minLeft, Math.min((screenWidth - TOOLTIP_WIDTH) / 2, maxLeft)),
       };
     }
 
@@ -244,35 +251,37 @@ export function CoachMarks({
     const position = currentStep.position;
 
     let top = 0;
-    let left = (SCREEN_WIDTH - TOOLTIP_WIDTH) / 2;
+    let left = Math.max(minLeft, Math.min((screenWidth - TOOLTIP_WIDTH) / 2, maxLeft));
 
     switch (position) {
       case "top":
         top = y - TOOLTIP_MARGIN - 120; // Approximate tooltip height
         left = Math.max(
-          TOOLTIP_MARGIN,
-          Math.min(x + width / 2 - TOOLTIP_WIDTH / 2, SCREEN_WIDTH - TOOLTIP_WIDTH - TOOLTIP_MARGIN)
+          minLeft,
+          Math.min(x + width / 2 - TOOLTIP_WIDTH / 2, maxLeft)
         );
         break;
       case "bottom":
         top = y + height + TOOLTIP_MARGIN;
         left = Math.max(
-          TOOLTIP_MARGIN,
-          Math.min(x + width / 2 - TOOLTIP_WIDTH / 2, SCREEN_WIDTH - TOOLTIP_WIDTH - TOOLTIP_MARGIN)
+          minLeft,
+          Math.min(x + width / 2 - TOOLTIP_WIDTH / 2, maxLeft)
         );
         break;
       case "left":
         top = y + height / 2 - 60;
-        left = Math.max(TOOLTIP_MARGIN, x - TOOLTIP_WIDTH - TOOLTIP_MARGIN);
+        left = Math.max(minLeft, x - TOOLTIP_WIDTH - TOOLTIP_MARGIN);
         break;
       case "right":
         top = y + height / 2 - 60;
-        left = Math.min(x + width + TOOLTIP_MARGIN, SCREEN_WIDTH - TOOLTIP_WIDTH - TOOLTIP_MARGIN);
+        left = Math.min(x + width + TOOLTIP_MARGIN, maxLeft);
         break;
     }
 
     // Ensure tooltip stays within screen bounds
-    top = Math.max(60, Math.min(top, SCREEN_HEIGHT - 200));
+    const minTop = resolveFixedHeaderTopPadding(insets.top, 60, 16);
+    const maxTop = Math.max(minTop, screenHeight - insets.bottom - 200);
+    top = Math.max(minTop, Math.min(top, maxTop));
 
     return { top, left };
   };
@@ -289,44 +298,50 @@ export function CoachMarks({
     if (pointerPos === "none") return null;
 
     const { x, y, width, height } = currentStep.target;
+    const minHandLeft = insets.left + 8;
+    const maxHandLeft = Math.max(minHandLeft, screenWidth - insets.right - 38);
+    const clampHandLeft = (value: number) =>
+      Math.max(minHandLeft, Math.min(value, maxHandLeft));
+    const clampHandTop = (value: number) =>
+      Math.max(insets.top + 8, Math.min(value, Math.max(insets.top + 8, screenHeight - insets.bottom - 38)));
 
     switch (pointerPos) {
       case "left":
         // Hand on left side, pointing right
         return {
-          top: y + height / 2 - 15,
-          left: x - 45,
+          top: clampHandTop(y + height / 2 - 15),
+          left: clampHandLeft(x - 45),
           icon: "hand-right",
           rotation: 0,
         };
       case "right":
         // Hand on right side, pointing left
         return {
-          top: y + height / 2 - 15,
-          left: x + width + 15,
+          top: clampHandTop(y + height / 2 - 15),
+          left: clampHandLeft(x + width + 15),
           icon: "hand-left",
           rotation: 0,
         };
       case "top":
         // Hand above, pointing down
         return {
-          top: y - 45,
-          left: x + width / 2 - 15,
+          top: clampHandTop(y - 45),
+          left: clampHandLeft(x + width / 2 - 15),
           icon: "hand-left",
           rotation: -90,
         };
       case "bottom":
         // Hand below, pointing up
         return {
-          top: y + height + 15,
-          left: x + width / 2 - 15,
+          top: clampHandTop(y + height + 15),
+          left: clampHandLeft(x + width / 2 - 15),
           icon: "hand-left",
           rotation: 90,
         };
       default:
         return {
-          top: y + height / 2 - 15,
-          left: x + width + 15,
+          top: clampHandTop(y + height / 2 - 15),
+          left: clampHandLeft(x + width + 15),
           icon: "hand-left",
           rotation: 0,
         };

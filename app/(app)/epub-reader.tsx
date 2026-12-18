@@ -9,6 +9,7 @@ import {
   AppState,
   type LayoutChangeEvent,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -143,6 +144,7 @@ export default function EpubReaderScreen() {
   ));
   const chromeHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const revealReaderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const restoreFallbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const readingFlushTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const sessionStartedAtRef = useRef<number | null>(null);
   const pendingReadingSecondsRef = useRef(0);
@@ -530,6 +532,22 @@ export default function EpubReaderScreen() {
           // Android may deliver the before-load injection too late. Restore over the
           // ready bridge as well, without saving the temporary opening page.
           restoringPageRef.current = targetPage;
+          if (Platform.OS === "ios") {
+            // On iOS (including Duo fold/unfold reflows), WKWebView can clamp totalPages
+            // below targetPage or drop the follow-up page event; ensure the reveal curtain
+            // cannot stay stuck hidden indefinitely.
+            if (restoreFallbackTimerRef.current) {
+              clearTimeout(restoreFallbackTimerRef.current);
+            }
+            restoreFallbackTimerRef.current = setTimeout(() => {
+              restoreFallbackTimerRef.current = null;
+              if (restoringPageRef.current !== null) {
+                restoringPageRef.current = null;
+                scheduleReaderReveal(0);
+                scheduleChromeAutoHide();
+              }
+            }, 900);
+          }
           runReaderCommand(`window.__WK_EPUB__?.goTo?.(${targetPage}, false)`);
           return;
         }
@@ -538,8 +556,21 @@ export default function EpubReaderScreen() {
       if (parsedMessage.type === "ready" || (parsedMessage.type === "page" && readerReadyRef.current)) {
         const page = Math.max(1, Math.floor(parsedMessage.payload?.page || 1));
         const pages = Math.max(1, Math.floor(parsedMessage.payload?.totalPages || 1));
-        if (restoringPageRef.current !== null && page !== restoringPageRef.current) return;
+        if (restoringPageRef.current !== null) {
+          // A wider unfolded viewport reduces totalPages, so accept the clamped last page.
+          const expectedPage =
+            Platform.OS === "ios"
+              ? Math.min(pages, restoringPageRef.current)
+              : restoringPageRef.current;
+          if (page !== expectedPage) {
+            return;
+          }
+        }
         restoringPageRef.current = null;
+        if (restoreFallbackTimerRef.current) {
+          clearTimeout(restoreFallbackTimerRef.current);
+          restoreFallbackTimerRef.current = null;
+        }
         setCurrentPage(page);
         setTotalPages(pages);
         queueProgressSave(page, pages);
@@ -584,6 +615,10 @@ export default function EpubReaderScreen() {
     if (revealReaderTimerRef.current) {
       clearTimeout(revealReaderTimerRef.current);
       revealReaderTimerRef.current = null;
+    }
+    if (restoreFallbackTimerRef.current) {
+      clearTimeout(restoreFallbackTimerRef.current);
+      restoreFallbackTimerRef.current = null;
     }
 
     try {
@@ -781,6 +816,9 @@ export default function EpubReaderScreen() {
       if (revealReaderTimerRef.current) {
         clearTimeout(revealReaderTimerRef.current);
       }
+      if (restoreFallbackTimerRef.current) {
+        clearTimeout(restoreFallbackTimerRef.current);
+      }
       if (readingFlushTimerRef.current) {
         clearInterval(readingFlushTimerRef.current);
       }
@@ -884,6 +922,8 @@ export default function EpubReaderScreen() {
           {
             marginTop: readerTopInset,
             marginBottom: readerBottomInset,
+            marginLeft: insets.left,
+            marginRight: insets.right,
             opacity: isReaderPositioning ? 0 : 1,
           },
         ]}
@@ -932,6 +972,8 @@ export default function EpubReaderScreen() {
             styles.topBar,
             {
               paddingTop: insets.top + 6,
+              paddingLeft: 12 + insets.left,
+              paddingRight: 12 + insets.right,
               backgroundColor: theme.isDark ? "rgba(0, 0, 0, 0.38)" : "rgba(255, 255, 255, 0.66)",
               borderBottomColor: theme.border,
             },
@@ -984,7 +1026,18 @@ export default function EpubReaderScreen() {
       ) : null}
 
       {selection && !isLookupModalVisible && !isSavedPassagesVisible ? (
-        <View style={[styles.selectionActions, { bottom: readerBottomInset + 12, backgroundColor: theme.cardBackground, borderColor: theme.border }]}>
+        <View
+          style={[
+            styles.selectionActions,
+            {
+              bottom: readerBottomInset + 12,
+              marginLeft: insets.left,
+              marginRight: insets.right,
+              backgroundColor: theme.cardBackground,
+              borderColor: theme.border,
+            },
+          ]}
+        >
           {annotationError ? <Text style={{ color: theme.error, flexShrink: 1 }}>{annotationError}</Text> : null}
           <Pressable accessibilityRole="button" accessibilityLabel="Highlight selected passage" disabled={isSavingAnnotation || !annotationsLoadedRef.current} onPress={saveHighlight} style={styles.highlightAction}>
             <Ionicons name="pencil-outline" size={18} color={theme.primary} />
@@ -1000,7 +1053,18 @@ export default function EpubReaderScreen() {
       ) : null}
 
       {annotationError && !selection && !isSavedPassagesVisible && isTopBarVisible ? (
-        <Pressable onPress={() => setIsSavedPassagesVisible(true)} style={[styles.annotationError, { top: readerTopInset, backgroundColor: theme.cardBackground }]}>
+        <Pressable
+          onPress={() => setIsSavedPassagesVisible(true)}
+          style={[
+            styles.annotationError,
+            {
+              top: readerTopInset,
+              left: insets.left,
+              right: insets.right,
+              backgroundColor: theme.cardBackground,
+            },
+          ]}
+        >
           <Text style={{ color: theme.error, fontSize: 13 }}>{annotationError}</Text>
         </Pressable>
       ) : null}
@@ -1049,6 +1113,8 @@ export default function EpubReaderScreen() {
                 styles.lookupSheet,
                 {
                   backgroundColor: theme.cardBackground,
+                  paddingLeft: insets.left,
+                  paddingRight: insets.right,
                 },
               ]}
             >

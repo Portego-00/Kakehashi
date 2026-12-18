@@ -7,6 +7,10 @@ import { useFocusEffect } from "expo-router/react-navigation";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  clampTooltipPosition,
+  clampTooltipVerticalPosition,
+} from "../../../src/utils/safe-area";
 import React, {
   ReactElement,
   useCallback,
@@ -40,7 +44,10 @@ import {
   View,
 } from "react-native";
 import { WebView } from "react-native-webview";
-import { GlassButton } from "../../../src/components/GlassButton";
+import {
+  GlassButton,
+  getHeaderGlassIconColor,
+} from "../../../src/components/GlassButton";
 import { NewsAudioPlayer } from "../../../src/components/news/NewsAudioPlayer";
 import { readCachedNews } from "../../../src/services/NhkNewsCacheService";
 import {
@@ -1064,24 +1071,16 @@ export default function NewsDetailScreen() {
 
     const measuredHeight = Math.max(120, event.nativeEvent.layout.height);
     tooltipMeasuredHeightRef.current = measuredHeight;
-    const tooltipMargin = 12;
     const { adjustedY, anchorHeight, screenHeight } = anchor;
-    const spaceBelow = screenHeight - (adjustedY + anchorHeight);
-    const spaceAbove = adjustedY;
-
-    let top: number;
-    if (spaceBelow >= measuredHeight || spaceBelow > spaceAbove) {
-      top = adjustedY + anchorHeight + 8;
-    } else {
-      top = adjustedY - measuredHeight - 8;
-    }
-
-    const minTop = tooltipMargin;
-    const maxTop = Math.max(
-      minTop,
-      screenHeight - measuredHeight - tooltipMargin,
-    );
-    const clampedTop = Math.max(minTop, Math.min(top, maxTop));
+    const clampedTop = clampTooltipVerticalPosition({
+      anchorTop: adjustedY,
+      anchorHeight,
+      tooltipHeight: measuredHeight,
+      windowHeight: screenHeight,
+      insets,
+      margin: 12,
+      gap: 8,
+    });
 
     setTooltipPosition((previousPosition) => {
       if (!previousPosition) {
@@ -1095,7 +1094,7 @@ export default function NewsDetailScreen() {
         y: clampedTop,
       };
     });
-  }, []);
+  }, [insets]);
 
   const handleVocabularyPress = useCallback(
     (
@@ -1131,26 +1130,23 @@ export default function NewsDetailScreen() {
         const tooltipMargin = 12;
         const tooltipEstimatedHeight = tooltipMeasuredHeightRef.current;
 
-        let left = x + width / 2 - tooltipWidth / 2;
-        left = Math.max(16, Math.min(left, screenWidth - tooltipWidth - 16));
-
         tooltipAnchorRef.current = {
           adjustedY,
           anchorHeight: height,
           screenHeight,
         };
-        const spaceBelow = screenHeight - (adjustedY + height);
-        const spaceAbove = adjustedY;
-        let top =
-          spaceBelow >= tooltipEstimatedHeight || spaceBelow > spaceAbove
-            ? adjustedY + height + 8
-            : adjustedY - tooltipEstimatedHeight - 8;
-        const minTop = tooltipMargin;
-        const maxTop = Math.max(
-          minTop,
-          screenHeight - tooltipEstimatedHeight - tooltipMargin,
-        );
-        top = Math.max(minTop, Math.min(top, maxTop));
+        const { left, top } = clampTooltipPosition({
+          anchorX: x + width / 2,
+          anchorY: adjustedY + height / 2,
+          tooltipWidth,
+          tooltipHeight: tooltipEstimatedHeight,
+          windowWidth: screenWidth,
+          windowHeight: screenHeight,
+          insets,
+          margin: tooltipMargin,
+          anchorOffset: height / 2 + 8,
+          preferBelow: true,
+        });
 
         setTooltipPosition({ x: left, y: top, width });
         setSelectedItem(item);
@@ -1259,7 +1255,7 @@ export default function NewsDetailScreen() {
         openTooltipAtAnchor(pageX - 12, pageY - 12, 24, 24, "page");
       }
     },
-    [vocabularyMatches, kanjiMatches, tooltipOpacity],
+    [insets, vocabularyMatches, kanjiMatches, tooltipOpacity],
   );
 
   const handleCloseTooltip = useCallback(() => {
@@ -1882,6 +1878,8 @@ export default function NewsDetailScreen() {
             {
               backgroundColor: theme.headerBackground,
               paddingTop: headerTopPadding,
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
               height: headerHeight,
             },
           ]}
@@ -1890,7 +1888,7 @@ export default function NewsDetailScreen() {
             iconName="arrow-back"
             accessibilityLabel="Back"
             onPress={() => router.back()}
-            iconColor={theme.headerText}
+            iconColor={getHeaderGlassIconColor(theme)}
             style={styles.headerButtonBase}
             variant={theme.isDark ? "colored" : "light"}
           />
@@ -1924,6 +1922,8 @@ export default function NewsDetailScreen() {
       background-color: ${theme.backgroundColor};
       padding: 16px;
       padding-top: ${headerHeight}px;
+      padding-left: ${16 + Math.round(insets.left)}px;
+      padding-right: ${16 + Math.round(insets.right)}px;
       margin: 0;
     }
     img {
@@ -1978,7 +1978,7 @@ export default function NewsDetailScreen() {
   `;
 
   const isSaved = savedArticles.some((article) => newsReadKey(article) === newsReadKey(item));
-  const headerIconColor = theme.isDark ? theme.headerText : "#000000";
+  const headerIconColor = getHeaderGlassIconColor(theme);
 
   return (
     <View
@@ -1993,6 +1993,8 @@ export default function NewsDetailScreen() {
           {
             backgroundColor: theme.headerBackground,
             paddingTop: headerTopPadding,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
             height: headerHeight,
           },
         ]}
@@ -2144,7 +2146,14 @@ export default function NewsDetailScreen() {
       {isRegularSummary ? (
         <ScrollView
           style={styles.scrollView}
-          contentContainerStyle={[styles.regularSummaryContent, { paddingTop: headerHeight + 16 }]}
+          contentContainerStyle={[
+            styles.regularSummaryContent,
+            {
+              paddingTop: headerHeight + 16,
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+            },
+          ]}
         >
           {item.imageUrl ? (
             <Image
@@ -2201,7 +2210,12 @@ export default function NewsDetailScreen() {
           style={styles.scrollView}
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingTop: headerHeight + 16, paddingBottom: isPlayerVisible ? 160 : 30 },
+            {
+              paddingTop: headerHeight + 16,
+              paddingLeft: 16 + insets.left,
+              paddingRight: 16 + insets.right,
+              paddingBottom: isPlayerVisible ? 160 : 30,
+            },
           ]}
         >
           {contentBlocks.map((block, index) => {
@@ -2297,7 +2311,16 @@ export default function NewsDetailScreen() {
           onRequestClose={() => setShowSettingsMenu(false)}
         >
           <TouchableWithoutFeedback onPress={() => setShowSettingsMenu(false)}>
-            <View style={styles.settingsModalOverlay}>
+            <View
+              style={[
+                styles.settingsModalOverlay,
+                {
+                  paddingLeft: 16 + insets.left,
+                  paddingRight: 16 + insets.right,
+                  paddingBottom: Math.max(24, insets.bottom + 16),
+                },
+              ]}
+            >
               <TouchableWithoutFeedback>
                 <View
                   style={[

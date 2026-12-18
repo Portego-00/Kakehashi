@@ -4,11 +4,11 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Dimensions,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { Assignment } from "../utils/api";
@@ -20,6 +20,7 @@ import {
   DEFAULT_ANALYTICS_WIDGET_STYLE_COLORS,
   normalizeAnalyticsWidgetColor,
 } from "../utils/analyticsWidgetStyles";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
 import { useSettingsStore } from "../utils/store";
 import { useTheme } from "../utils/theme";
 
@@ -214,8 +215,10 @@ const ReviewHeatmap: React.FC<ReviewHeatmapProps> = ({
   }, [heatmapData]);
 
   /* Responsive Layout Constants */
-  const { width } = Dimensions.get("window");
-  const isTablet = width > 768;
+  const { width } = useWindowDimensions();
+  const insets = useOptionalSafeAreaInsets();
+  const safeWidth = Math.max(240, width - insets.left - insets.right);
+  const isTablet = safeWidth > 768;
 
   // Scale up for tablet
   const CELL_SIZE = isTablet ? 20 : 12;

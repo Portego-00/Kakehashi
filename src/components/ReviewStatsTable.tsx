@@ -17,6 +17,7 @@ import {
   normalizeAnalyticsWidgetColor,
 } from "../utils/analyticsWidgetStyles";
 import { useSettingsStore } from "../utils/store";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
 import { useTheme } from "../utils/theme";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -202,6 +203,7 @@ export default function ReviewStatsTable({
   currentLevel = null,
 }: ReviewStatsTableProps) {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const [selectedLevel, setSelectedLevel] = useState<number | null>(null);
   const [showLevelPickerModal, setShowLevelPickerModal] = useState(false);
   const [draftLevelValue, setDraftLevelValue] = useState(0);
@@ -654,7 +656,17 @@ export default function ReviewStatsTable({
         onRequestClose={() => setShowLevelPickerModal(false)}
       >
         <TouchableWithoutFeedback onPress={() => setShowLevelPickerModal(false)}>
-          <View style={styles.pickerModalOverlay}>
+          <View
+            style={[
+              styles.pickerModalOverlay,
+              {
+                paddingLeft: 20 + insets.left,
+                paddingRight: 20 + insets.right,
+                paddingTop: Math.max(20, insets.top + 12),
+                paddingBottom: Math.max(20, insets.bottom + 12),
+              },
+            ]}
+          >
             <TouchableWithoutFeedback>
               <View
                 style={[

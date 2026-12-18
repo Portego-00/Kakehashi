@@ -15,6 +15,10 @@ import {
 import { useFeatureFlag } from "../../src/hooks/useFeatureFlags";
 import { supportsNativeTabs } from "../../src/utils/nativeTabs";
 import { isPortegoUsername } from "../../src/utils/portegoAccess";
+import {
+  resolveFixedHeaderTopPadding,
+  useOptionalSafeAreaInsets,
+} from "../../src/utils/safe-area";
 import { useAuthStore, useSettingsStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 
@@ -22,6 +26,7 @@ import { TAB_INFO, getMaxTabsForDevice, partitionTabs, type TabId } from "../../
 
 export default function TabSettings() {
   const { theme } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const { userData } = useAuthStore();
   const { customTabOrder, setCustomTabOrder, gravatarEmail } = useSettingsStore();
   const showSongsTabFlag = useFeatureFlag("show_songs_tab");
@@ -127,7 +132,9 @@ export default function TabSettings() {
           styles.header,
           {
             backgroundColor: theme.backgroundColor,
-            paddingTop: 60,
+            paddingTop: resolveFixedHeaderTopPadding(insets.top),
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
           },
         ]}
       >
@@ -140,7 +147,17 @@ export default function TabSettings() {
         <View style={styles.headerSpacer} />
       </View>
 
-      <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
+      <ScrollView
+        style={styles.content}
+        contentContainerStyle={[
+          styles.contentContainer,
+          {
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+            paddingBottom: Math.max(40, insets.bottom + 20),
+          },
+        ]}
+      >
         {/* Preview Section */}
         <View style={[styles.section, { backgroundColor: theme.cardBackground, borderColor: theme.border }]}>
           <Text style={[styles.sectionTitle, { color: theme.textColor }]}>

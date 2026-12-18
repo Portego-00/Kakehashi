@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import Svg, { Line } from "react-native-svg";
 import { type CharacterData, loadKanjiWriterData } from "../utils/kanjiWriterDataLoader";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
 import { useSubjectColors, withAlpha } from "../utils/subjectColors";
 import { useTheme } from "../utils/theme";
 import { useStrokePlayback } from "../hooks/useStrokePlayback";
@@ -77,7 +78,9 @@ function StrokeOrderPlayer({ character, onPractice }: StrokeOrderAnimationProps)
   const { theme } = useTheme();
   const subjectColors = useSubjectColors();
   const { width: screenWidth } = useWindowDimensions();
-  const svgSize = Math.min(screenWidth - 64, 320);
+  const insets = useOptionalSafeAreaInsets();
+  const safeWidth = Math.max(200, screenWidth - insets.left - insets.right);
+  const svgSize = Math.min(safeWidth - 64, 320);
 
   const [speedIndex, setSpeedIndex] = useState(1); // Default to 1x speed
   const [data, setData] = useState<CharacterData | null>(null);

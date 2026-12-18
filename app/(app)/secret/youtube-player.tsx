@@ -3,10 +3,10 @@ import { useActivityTracking } from "../../../src/hooks/useActivityTracking";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback } from "react";
 import {
-  Dimensions,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,8 +24,8 @@ export default function YouTubePlayerScreen() {
     channelTitle: string;
   }>();
 
-  const { width } = Dimensions.get("window");
-  const videoHeight = (width * 9) / 16;
+  const { width } = useWindowDimensions();
+  const videoHeight = (Math.max(0, width - insets.left - insets.right) * 9) / 16;
 
   const handleBack = useCallback(() => {
     router.back();
@@ -42,7 +42,16 @@ export default function YouTubePlayerScreen() {
       ]}
     >
       {/* Header */}
-      <View style={styles.header}>
+      <View
+        style={[
+          styles.header,
+          {
+            paddingTop: insets.top === 0 ? 16 : 12,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
         <TouchableOpacity
           style={[styles.backButton, { backgroundColor: theme.cardBackground }]}
           onPress={handleBack}
@@ -61,7 +70,16 @@ export default function YouTubePlayerScreen() {
       </View>
 
       {/* Video Player */}
-      <View style={styles.playerContainer}>
+      <View
+        style={[
+          styles.playerContainer,
+          {
+            width: undefined,
+            marginLeft: insets.left,
+            marginRight: insets.right,
+          },
+        ]}
+      >
         <YoutubePlayer
           height={videoHeight}
           videoId={params.videoId}

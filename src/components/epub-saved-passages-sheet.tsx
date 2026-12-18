@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { resolveBottomActionPadding } from "../utils/safe-area";
 import type { EpubAnnotation } from "../services/epub/annotations";
 import { useTheme } from "../utils/theme";
 
@@ -25,7 +26,7 @@ export function EpubSavedPassagesSheet({ visible, annotations, isSaving, error, 
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={styles.root}>
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close saved passages" />
-        <View style={[styles.sheet, { backgroundColor: theme.cardBackground, paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <View style={[styles.sheet, { backgroundColor: theme.cardBackground, paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: resolveBottomActionPadding(insets.bottom, 16) }]}>
           <View style={styles.header}>
             <Text style={[styles.title, { color: theme.textColor }]}>Saved passages</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Close saved passages" onPress={onClose} style={styles.iconButton}>

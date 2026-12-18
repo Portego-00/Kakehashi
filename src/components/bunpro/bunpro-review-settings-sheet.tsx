@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSettingsStore } from "../../utils/store";
+import { useOptionalSafeAreaInsets } from "../../utils/safe-area";
 import { useTheme } from "../../utils/theme";
 import { DEFAULT_STUDY_SHORTCUTS, STUDY_SHORTCUT_LABELS, type StudyShortcutAction } from "../../utils/bunpro-study-shortcuts";
 import type { ReviewOrderSetting } from "../../utils/reviewOrdering";
@@ -23,6 +24,7 @@ function Choice<T extends string | number>({ label, value, options, onChange }: 
 export function BunproReviewSettingsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const hasBunproApiKey = useBunproApiKeyAdded(visible);
   const { theme, themeMode, setThemeMode } = useTheme();
+  const insets = useOptionalSafeAreaInsets();
   const settings = useSettingsStore(state => state);
   if (!visible) return null;
   const toggle = (key: keyof typeof settings, setter: keyof typeof settings, label: string, disabled = false) => <View key={key} style={[styles.row, { borderBottomColor: theme.border }]}>
@@ -30,7 +32,7 @@ export function BunproReviewSettingsSheet({ visible, onClose }: { visible: boole
   </View>;
   const heading = (title: string) => <Text accessibilityRole="header" style={[styles.heading, { color: theme.textColor }]}>{title}</Text>;
   return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-    <View style={styles.overlay}>
+    <View style={[styles.overlay, { paddingLeft: 20 + insets.left, paddingRight: 20 + insets.right, paddingTop: Math.max(20, insets.top + 12), paddingBottom: Math.max(20, insets.bottom + 12) }]}>
       <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close Bunpro review settings" onPress={onClose} />
       <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: theme.cardBackground || theme.backgroundColor, borderColor: theme.border }]}>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.textColor }]}>Bunpro review settings</Text>
