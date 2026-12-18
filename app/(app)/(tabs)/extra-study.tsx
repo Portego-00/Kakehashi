@@ -93,7 +93,7 @@ export default function ExtraStudyTab() {
         }}
       >
         <ExtraStudyCards
-          layout="grid"
+          layout="list"
           recentLessonsWindow={recentLessonsWindow}
           recentLessonCountForWindow={count}
         />

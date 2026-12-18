@@ -46,7 +46,7 @@ export const TAB_INFO: TabInfo[] = [
   {
     id: "extra-study",
     label: "Extra Study",
-    description: "Move practice modes from Home to a grid in their own tab",
+    description: "Move practice modes from Home to a tab grouped by skill",
     icon: "grid",
     sfIcon: "square.grid.2x2.fill",
   },

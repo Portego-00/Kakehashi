@@ -45,7 +45,8 @@ import {
 } from "../../src/utils/analyticsWidgetStyles";
 import {
   getAvailableExtraStudyModes,
-  normalizeHomeExtraStudyModeOrder,
+  getOrderedExtraStudyModes,
+  groupExtraStudyModes,
   type ExtraStudyModeId,
 } from "../../src/utils/extraStudyModes";
 import {
@@ -404,13 +405,9 @@ export default function HomeCustomizationSettings() {
     () => getAvailableExtraStudyModes(userData?.username),
     [userData?.username],
   );
-  const availableExtraStudyModeMap = useMemo(
-    () => new Map(availableExtraStudyModes.map((mode) => [mode.id, mode])),
-    [availableExtraStudyModes],
-  );
-  const activeExtraStudyModeOrder = useMemo(
+  const activeModes = useMemo(
     () =>
-      normalizeHomeExtraStudyModeOrder(
+      getOrderedExtraStudyModes(
         homeExtraStudyModeOrder,
         availableExtraStudyModes,
         homeExtraStudyHiddenModeIds,
@@ -421,12 +418,15 @@ export default function HomeCustomizationSettings() {
       homeExtraStudyModeOrder,
     ],
   );
+  const studySections = extraStudyTabEnabled
+    ? groupExtraStudyModes(activeModes)
+    : [{ section: null, modes: activeModes }];
   const hiddenExtraStudyModes = useMemo(
     () =>
       availableExtraStudyModes.filter(
-        (mode) => !activeExtraStudyModeOrder.includes(mode.id),
+        (mode) => !activeModes.includes(mode),
       ),
-    [activeExtraStudyModeOrder, availableExtraStudyModes],
+    [activeModes, availableExtraStudyModes],
   );
   const canAddWidgets = availableWidgets.length > 0;
   const canAddExtraStudyModes = hiddenExtraStudyModes.length > 0;
@@ -720,8 +720,8 @@ export default function HomeCustomizationSettings() {
       "Add Extra Study Mode",
       hiddenExtraStudyModes.map((mode) => ({
         id: mode.id,
-        title: mode.title,
-        subtitle: mode.subtitle,
+        title: extraStudyTabEnabled ? mode.tab.title : mode.title,
+        subtitle: extraStudyTabEnabled ? mode.tab.subtitle : mode.subtitle,
         onPress: () => addHomeExtraStudyMode(mode.id),
       })),
     );
@@ -755,22 +755,12 @@ export default function HomeCustomizationSettings() {
     );
   };
 
-  const moveExtraStudyMode = (modeId: ExtraStudyModeId, direction: -1 | 1) => {
-    const currentIndex = activeExtraStudyModeOrder.indexOf(modeId);
-    if (currentIndex < 0) {
-      return;
-    }
-
-    const targetIndex = currentIndex + direction;
-    if (targetIndex < 0 || targetIndex >= activeExtraStudyModeOrder.length) {
-      return;
-    }
-
-    const reordered = [...activeExtraStudyModeOrder];
-    [reordered[currentIndex], reordered[targetIndex]] = [
-      reordered[targetIndex],
-      reordered[currentIndex],
-    ];
+  const moveExtraStudyMode = (modeId: ExtraStudyModeId, neighborId: ExtraStudyModeId) => {
+    // Swap only these two slots in the saved carousel, even when other sections sit between them.
+    const reordered = activeModes.map((mode) => mode.id);
+    const from = reordered.indexOf(modeId);
+    const to = reordered.indexOf(neighborId);
+    [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
     setHomeExtraStudyModeOrder(reordered);
   };
 
@@ -1048,145 +1038,150 @@ export default function HomeCustomizationSettings() {
           ) : null}
 
           <View style={styles.modeRowsWrap}>
-            {activeExtraStudyModeOrder.map((modeId, modeIndex) => {
-              const mode = availableExtraStudyModeMap.get(modeId);
-              if (!mode) {
-                return null;
-              }
-
-              return (
-                <View
-                  key={mode.id}
-                  style={[
-                    styles.modeRow,
-                    {
-                      borderColor: theme.border,
-                      backgroundColor: theme.isDark
-                        ? "rgba(255,255,255,0.03)"
-                        : "rgba(0,0,0,0.02)",
-                    },
-                  ]}
-                >
-                  <View style={styles.modeInfo}>
-                    <Text style={[styles.modeTitle, { color: theme.textColor }]}>
-                      {mode.title}
-                    </Text>
-                    <Text
+            {studySections.map(({ section, modes }) => (
+              <React.Fragment key={section ?? "carousel"}>
+                {section && (
+                  <Text accessibilityRole="header" style={[styles.modeTitle, { color: theme.textColor }]}>
+                    {section}
+                  </Text>
+                )}
+                {modes.map((mode, modeIndex) => {
+                  const { title, subtitle } = extraStudyTabEnabled ? mode.tab : mode;
+                  return (
+                    <View
+                      key={mode.id}
                       style={[
-                        styles.modeSubtitle,
-                        { color: theme.textSecondary },
-                      ]}
-                    >
-                      {mode.subtitle}
-                    </Text>
-                  </View>
-
-                  <View style={styles.modeActions}>
-                    {mode.id === "recent-lessons" && (
-                      <TouchableOpacity
-                        style={[
-                          styles.modeActionIconButton,
-                          {
-                            borderColor: theme.border,
-                            backgroundColor: theme.isDark
-                              ? "rgba(255,255,255,0.06)"
-                              : "rgba(0,0,0,0.04)",
-                          },
-                        ]}
-                        accessibilityRole="button"
-                        accessibilityLabel="Change Recent Lessons range"
-                        onPress={openRecentLessonsSettings}
-                      >
-                        <Ionicons
-                          name="settings-outline"
-                          size={16}
-                          color={theme.textColor}
-                        />
-                      </TouchableOpacity>
-                    )}
-
-                    <TouchableOpacity
-                      style={[
-                        styles.modeActionIconButton,
+                        styles.modeRow,
                         {
                           borderColor: theme.border,
                           backgroundColor: theme.isDark
-                            ? "rgba(255,255,255,0.06)"
-                            : "rgba(0,0,0,0.04)",
-                          opacity: modeIndex === 0 ? 0.4 : 1,
+                            ? "rgba(255,255,255,0.03)"
+                            : "rgba(0,0,0,0.02)",
                         },
                       ]}
-                      disabled={modeIndex === 0}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Move ${mode.title} up`}
-                      onPress={() => moveExtraStudyMode(mode.id, -1)}
                     >
-                      <Ionicons
-                        name="chevron-up"
-                        size={16}
-                        color={theme.textColor}
-                      />
-                    </TouchableOpacity>
+                      <View style={styles.modeInfo}>
+                        <Text style={[styles.modeTitle, { color: theme.textColor }]}>
+                          {title}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.modeSubtitle,
+                            { color: theme.textSecondary },
+                          ]}
+                        >
+                          {subtitle}
+                        </Text>
+                      </View>
 
-                    <TouchableOpacity
-                      style={[
-                        styles.modeActionIconButton,
-                        {
-                          borderColor: theme.border,
-                          backgroundColor: theme.isDark
-                            ? "rgba(255,255,255,0.06)"
-                            : "rgba(0,0,0,0.04)",
-                          opacity:
-                            modeIndex === activeExtraStudyModeOrder.length - 1
-                              ? 0.4
-                              : 1,
-                        },
-                      ]}
-                      disabled={
-                        modeIndex === activeExtraStudyModeOrder.length - 1
-                      }
-                      accessibilityRole="button"
-                      accessibilityLabel={`Move ${mode.title} down`}
-                      onPress={() => moveExtraStudyMode(mode.id, 1)}
-                    >
-                      <Ionicons
-                        name="chevron-down"
-                        size={16}
-                        color={theme.textColor}
-                      />
-                    </TouchableOpacity>
+                      <View style={styles.modeActions}>
+                        {mode.id === "recent-lessons" && (
+                          <TouchableOpacity
+                            style={[
+                              styles.modeActionIconButton,
+                              {
+                                borderColor: theme.border,
+                                backgroundColor: theme.isDark
+                                  ? "rgba(255,255,255,0.06)"
+                                  : "rgba(0,0,0,0.04)",
+                              },
+                            ]}
+                            accessibilityRole="button"
+                            accessibilityLabel="Change Recent Lessons range"
+                            onPress={openRecentLessonsSettings}
+                          >
+                            <Ionicons
+                              name="settings-outline"
+                              size={16}
+                              color={theme.textColor}
+                            />
+                          </TouchableOpacity>
+                        )}
 
-                    <TouchableOpacity
-                      style={[
-                        styles.modeActionIconButton,
-                        {
-                          borderColor: theme.border,
-                          backgroundColor: theme.isDark
-                            ? "rgba(255,255,255,0.06)"
-                            : "rgba(0,0,0,0.04)",
-                          opacity:
-                            activeExtraStudyModeOrder.length <= 1 ? 0.4 : 1,
-                        },
-                      ]}
-                      disabled={activeExtraStudyModeOrder.length <= 1}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Hide ${mode.title}`}
-                      onPress={() => removeHomeExtraStudyMode(mode.id)}
-                    >
-                      <Ionicons
-                        name="close"
-                        size={16}
-                        color={
-                          activeExtraStudyModeOrder.length <= 1
-                            ? theme.textSecondary
-                            : theme.error
-                        }
-                      />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              );
-            })}
+                        <TouchableOpacity
+                          style={[
+                            styles.modeActionIconButton,
+                            {
+                              borderColor: theme.border,
+                              backgroundColor: theme.isDark
+                                ? "rgba(255,255,255,0.06)"
+                                : "rgba(0,0,0,0.04)",
+                              opacity: modeIndex === 0 ? 0.4 : 1,
+                            },
+                          ]}
+                          disabled={modeIndex === 0}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Move ${title} up`}
+                          onPress={() => moveExtraStudyMode(mode.id, modes[modeIndex - 1].id)}
+                        >
+                          <Ionicons
+                            name="chevron-up"
+                            size={16}
+                            color={theme.textColor}
+                          />
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={[
+                            styles.modeActionIconButton,
+                            {
+                              borderColor: theme.border,
+                              backgroundColor: theme.isDark
+                                ? "rgba(255,255,255,0.06)"
+                                : "rgba(0,0,0,0.04)",
+                              opacity:
+                                modeIndex === modes.length - 1
+                                  ? 0.4
+                                  : 1,
+                            },
+                          ]}
+                          disabled={
+                            modeIndex === modes.length - 1
+                          }
+                          accessibilityRole="button"
+                          accessibilityLabel={`Move ${title} down`}
+                          onPress={() => moveExtraStudyMode(mode.id, modes[modeIndex + 1].id)}
+                        >
+                          <Ionicons
+                            name="chevron-down"
+                            size={16}
+                            color={theme.textColor}
+                          />
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          style={[
+                            styles.modeActionIconButton,
+                            {
+                              borderColor: theme.border,
+                              backgroundColor: theme.isDark
+                                ? "rgba(255,255,255,0.06)"
+                                : "rgba(0,0,0,0.04)",
+                              opacity:
+                                activeModes.length <= 1 ? 0.4 : 1,
+                            },
+                          ]}
+                          disabled={activeModes.length <= 1}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Hide ${title}`}
+                          onPress={() => removeHomeExtraStudyMode(mode.id)}
+                        >
+                          <Ionicons
+                            name="close"
+                            size={16}
+                            color={
+                              activeModes.length <= 1
+                                ? theme.textSecondary
+                                : theme.error
+                            }
+                          />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                })}
+              </React.Fragment>
+            ))}
           </View>
         </Animated.View>
       ) : null}

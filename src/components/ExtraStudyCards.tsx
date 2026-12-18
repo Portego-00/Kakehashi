@@ -1,19 +1,19 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, type Href } from "expo-router";
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import {
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
-  useWindowDimensions,
 } from "react-native";
 import { useExtraStudySessions } from "../hooks/useExtraStudySessions";
 import {
   getAvailableExtraStudyModes,
-  normalizeHomeExtraStudyModeOrder,
+  getOrderedExtraStudyModes,
+  type ExtraStudyModeDefinition,
 } from "../utils/extraStudyModes";
 import * as Haptics from "../utils/haptics";
 import {
@@ -23,11 +23,10 @@ import {
 import { useAuthStore, useSettingsStore } from "../utils/store";
 import { getReadableTextColor, withAlpha } from "../utils/subjectColors";
 import { useTheme } from "../utils/theme";
-
-const GAP = 12;
+import ExtraStudyList from "./ExtraStudyList";
 
 type Props = {
-  layout: "carousel" | "grid";
+  layout: "carousel" | "list";
   recentLessonsWindow: RecentLessonsWindow;
   recentLessonCountForWindow: number;
   previewMode?: boolean;
@@ -46,16 +45,6 @@ export default function ExtraStudyCards({
     user?.username,
     previewMode,
   );
-  const [gridWidth, setGridWidth] = useState(0);
-  const { fontScale } = useWindowDimensions();
-  const grid = layout === "grid";
-  const minCardWidth = Math.max(145, 130 * fontScale);
-  const columns = Math.max(
-    1,
-    Math.floor((gridWidth + GAP) / (minCardWidth + GAP)),
-  );
-  const cardWidth = Math.floor((gridWidth + GAP) / columns) - GAP;
-
   const homeExtraStudyModeOrder = useSettingsStore(
     (state) => state.homeExtraStudyModeOrder,
   );
@@ -66,13 +55,9 @@ export default function ExtraStudyCards({
     () => getAvailableExtraStudyModes(user?.username),
     [user?.username],
   );
-  const availableExtraStudyModeMap = useMemo(
-    () => new Map(availableExtraStudyModes.map((mode) => [mode.id, mode])),
-    [availableExtraStudyModes],
-  );
-  const orderedExtraStudyModeIds = useMemo(
+  const orderedModes = useMemo(
     () =>
-      normalizeHomeExtraStudyModeOrder(
+      getOrderedExtraStudyModes(
         homeExtraStudyModeOrder,
         availableExtraStudyModes,
         homeExtraStudyHiddenModeIds,
@@ -83,6 +68,30 @@ export default function ExtraStudyCards({
       homeExtraStudyModeOrder,
     ],
   );
+  const openMode = (mode: ExtraStudyModeDefinition) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    if (mode.id === "recent-lessons") {
+      router.push({
+        pathname: "/recent-lessons-review",
+        params: { window: recentLessonsWindow },
+      });
+    } else {
+      router.push(mode.route as Href);
+    }
+  };
+
+  if (layout === "list") {
+    return (
+      <ExtraStudyList
+        modes={orderedModes}
+        activeModes={activeModes}
+        recentLessonsWindow={recentLessonsWindow}
+        recentLessonCount={recentLessonCountForWindow}
+        onPress={openMode}
+      />
+    );
+  }
+
   const getExtraStudyModeGradient = (modeId: string): [string, string] => {
     switch (modeId) {
       case "recent-lessons":
@@ -146,9 +155,8 @@ export default function ExtraStudyCards({
     }
   };
 
-  const cards = orderedExtraStudyModeIds.map((id) => {
-    const mode = availableExtraStudyModeMap.get(id);
-    if (!mode) return null;
+  const cards = orderedModes.map((mode) => {
+    const { id } = mode;
     const gradient = getExtraStudyModeGradient(id);
     const hasActiveSession = activeModes.includes(id);
     const subtitle =
@@ -168,26 +176,13 @@ export default function ExtraStudyCards({
             : subtitle
         }
         disabled={previewMode}
-        style={grid ? { width: cardWidth } : styles.extraStudyCardContainer}
-        onPress={() => {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-
-          if (mode.id === "recent-lessons") {
-            router.push({
-              pathname: "/recent-lessons-review",
-              params: { window: recentLessonsWindow },
-            });
-            return;
-          }
-
-          router.push(mode.route as Href);
-        }}
+        style={styles.extraStudyCardContainer}
+        onPress={() => openMode(mode)}
         activeOpacity={previewMode ? 1 : 0.7}
       >
         <View
           style={[
             styles.extraStudyCard,
-            grid && styles.gridCard,
             {
               backgroundColor: theme.cardBackground,
               borderColor: theme.border,
@@ -224,17 +219,16 @@ export default function ExtraStudyCards({
           <View style={styles.cardInfo}>
             <Text
               style={[styles.extraStudyCardTitle, { color: theme.textColor }]}
-              numberOfLines={grid ? undefined : 1}
+              numberOfLines={1}
             >
               {mode.title}
             </Text>
             <Text
               style={[
                 styles.extraStudyCardSubtitle,
-                grid && styles.gridSubtitle,
                 { color: theme.textSecondary },
               ]}
-              numberOfLines={grid ? undefined : 2}
+              numberOfLines={2}
             >
               {subtitle}
             </Text>
@@ -281,18 +275,6 @@ export default function ExtraStudyCards({
     );
   });
 
-  if (grid) {
-    return (
-      <View
-        testID="extra-study-grid"
-        style={styles.grid}
-        onLayout={({ nativeEvent }) => setGridWidth(nativeEvent.layout.width)}
-      >
-        {gridWidth > 0 && cards}
-      </View>
-    );
-  }
-
   return (
     <ScrollView
       horizontal
@@ -308,14 +290,6 @@ export default function ExtraStudyCards({
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
-  gridCard: {
-    padding: 14,
-    minHeight: 138,
-    borderRadius: 16,
-    justifyContent: "flex-start",
-  },
-  gridSubtitle: { fontSize: 12, lineHeight: 16, opacity: 1 },
   extraStudyHorizontalScroll: {
     paddingHorizontal: 16,
     paddingBottom: 8,
