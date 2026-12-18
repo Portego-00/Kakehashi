@@ -1138,6 +1138,14 @@ export const settingsArtwork = {
       "M5 10h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z"
     ]
   },
+  "pencilAndRuler": {
+    "fill": "",
+    "line": "",
+    "paths": [
+      "M4 17V4a2 2 0 0 1 4 0v13l-2 5zM4 6h4",
+      "M13 2h7v20h-7zM13 6h3M13 10h2M13 14h3M13 18h2"
+    ]
+  },
   "grid": {
     "fill": "",
     "line": "",

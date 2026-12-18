@@ -19,7 +19,7 @@ interface TabInfo {
   id: TabId;
   label: string;
   description: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: keyof typeof Ionicons.glyphMap | "pencilAndRuler";
   sfIcon?: string;
   isRequired?: boolean;
   isClusterable?: boolean; // Can be clustered inside progress
@@ -47,8 +47,8 @@ export const TAB_INFO: TabInfo[] = [
     id: "extra-study",
     label: "Extra Study",
     description: "Move practice modes from Home to a tab grouped by skill",
-    icon: "grid",
-    sfIcon: "square.grid.2x2.fill",
+    icon: "pencilAndRuler",
+    sfIcon: "pencil.and.ruler.fill",
   },
   {
     id: "items",
