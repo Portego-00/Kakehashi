@@ -59,6 +59,24 @@ export const getCurrentPatchNotesVersion = (): string => {
 // Patch notes data - add new entries at the TOP of this array
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "1.6.7",
+    date: "2026-12-18",
+    changes: [
+      {
+        type: "fix",
+        title: "Anki SRS Feedback",
+        description:
+          "With Undo on, the previous card’s SRS popup no longer appears after a wrong answer.",
+      },
+      {
+        type: "fix",
+        title: "Buttonless Anki Mode",
+        description:
+          "Undo now sits in the top-right corner, away from both grading areas.",
+      },
+    ],
+  },
+  {
     version: "1.6.6",
     date: "2026-12-14",
     changes: [

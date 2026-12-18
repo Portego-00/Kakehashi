@@ -2424,6 +2424,7 @@ describe("ReviewQuestionScreen question occurrences", () => {
     />);
     const actions = screen.getAllByRole("button", { name: /^(Undo last answer|Skip this card)$/ });
     expect(actions.map(action => action.props.accessibilityLabel)).toEqual(["Undo last answer", "Skip this card"]);
+    expect(within(screen.getByLabelText("Reveal anki answer")).getByLabelText("Undo last answer")).toBe(actions[0]);
     fireEvent.press(actions[0]);
     expect(onUndoLastAnswer).toHaveBeenCalledTimes(1);
     expect(onAnswer).not.toHaveBeenCalled();
@@ -2433,8 +2434,40 @@ describe("ReviewQuestionScreen question occurrences", () => {
     expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", true, false, false);
   });
 
+  it.each([false, true])("keeps Undo outside both buttonless tap zones before and after reveal (left-handed: %s)", (leftHanded) => {
+    mockSettings.ankiCardMode = true;
+    mockSettings.ankiButtonlessMode = true;
+    mockSettings.reviewLeftHandedMode = leftHanded;
+    mockSettings.allowSkippingReviews = true;
+    const onUndoLastAnswer = jest.fn();
+    const onAnswer = jest.fn();
+    const props = { item: radicalItem, questionType: "meaning" as const, onAnswer, onSkip: jest.fn(), ankiUndoEnabled: true };
+    const screen = render(<ReviewQuestionScreen {...props} />);
+    expect(screen.queryByLabelText("Undo last answer")).toBeNull();
+    screen.rerender(<ReviewQuestionScreen {...props} onUndoLastAnswer={onUndoLastAnswer} />);
+    const revealPane = within(screen.getByLabelText("Reveal anki answer"));
+    expect(revealPane.queryByLabelText("Undo last answer")).toBeNull();
+    expect(revealPane.getByLabelText("Skip this card")).toBeTruthy();
+    const undo = screen.getByRole("button", { name: "Undo last answer" });
+    fireEvent.press(screen.getByText("Tap anywhere to see the answer"));
+    const pane = screen.getByLabelText("Buttonless anki controls");
+    expect(within(pane).queryByLabelText("Undo last answer")).toBeNull();
+    expect(screen.getByRole("button", { name: "Undo last answer" })).toBe(undo);
+    fireEvent.press(undo);
+    expect(onUndoLastAnswer).toHaveBeenCalledTimes(1);
+    expect(onAnswer).not.toHaveBeenCalled();
+
+    fireEvent(pane, "layout", { nativeEvent: { layout: { width: 400, height: 800 } } });
+    const tap = { nativeEvent: { pageX: leftHanded ? 60 : 340, pageY: 500 } };
+    fireEvent(pane, "responderGrant", tap);
+    fireEvent(pane, "responderRelease", tap);
+    expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", true, false, false);
+    expect(onUndoLastAnswer).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps the previous Anki grade undoable above the input on a typed question", () => {
     mockSettings.ankiCardMode = true;
+    mockSettings.ankiButtonlessMode = true;
     const undo = jest.fn();
     const screen = render(<ReviewQuestionScreen
       item={radicalItem} questionType="meaning" onAnswer={jest.fn()}
