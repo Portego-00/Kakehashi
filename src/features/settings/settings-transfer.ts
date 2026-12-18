@@ -52,6 +52,7 @@ type Decoder<T> = (value: unknown) => T | undefined;
 // stay on the device. Only the preferences declared here can be transferred.
 const booleanSettings = [
   "singlePageLessonView",
+  "limitLessonCardSwipes",
   "lessonSearchButtonEnabled",
   "showLessonVocabularyUnlockCounts",
   "skipCustomLessonQuiz",

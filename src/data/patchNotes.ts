@@ -63,6 +63,24 @@ export const PATCH_NOTES: PatchNote[] = [
     date: "2026-12-18",
     changes: [
       {
+        type: "feature",
+        title: "Extra Study Tab",
+        description:
+          "Move Extra Study from Home to its own tab to browse exercises grouped by skill.",
+        link: { route: "/tab-settings", label: "Customize Tabs" },
+      },
+      {
+        type: "improvement",
+        title: "Lesson Card Swipes",
+        description:
+          "Turn on “Limit Lesson Card Swipes” under Advanced lesson preferences to keep swipes on the current card until you reach the last tab.",
+        link: {
+          route: "/settings",
+          params: { category: "lessons" },
+          label: "Open Lesson Settings",
+        },
+      },
+      {
         type: "improvement",
         title: "iPhone Duo and Other Foldables",
         description:

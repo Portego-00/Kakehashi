@@ -4765,6 +4765,7 @@ export default function LessonDetailScreen({
   const {
     appTextSizeScale,
     singlePageLessonView,
+    limitLessonCardSwipes,
     showJLPTLevel,
     lessonSearchButtonEnabled,
     autoplayLessonReadingAudio,
@@ -5180,62 +5181,58 @@ export default function LessonDetailScreen({
     [onBatchItemPress, setIndex]
   );
 
-  const isLastSubjectAndLastTab = useCallback(() => {
-    const lastSubjectIndex = (batchItems?.length || 1) - 1;
-    if ((currentBatchIndex ?? 0) !== lastSubjectIndex) {
-      return false;
-    }
+  // Get tab routes for a specific subject
+  const getTabRoutesForSubject = (subject: any) => {
+    const subjectType = subject.object;
+    const subjectRoutes = [];
 
-    if (singlePageLessonView) {
-      return true;
-    }
-
-    const currentSubject =
-      batchItems?.[currentBatchIndex ?? 0]?.subject ?? item.subject;
-    let tabCount = 1;
-
-    switch (currentSubject.object) {
+    switch (subjectType) {
       case "radical":
-        tabCount = 2;
+        subjectRoutes.push({ key: "name", title: "Name & Mnemonic" });
+        subjectRoutes.push({ key: "kanji", title: "Found in Kanji" });
         break;
       case "kanji":
-        tabCount = 4;
+        subjectRoutes.push({ key: "radicals", title: "Radicals" });
+        subjectRoutes.push({ key: "meaning", title: "Meaning" });
+        subjectRoutes.push({ key: "readings", title: "Readings" });
+        subjectRoutes.push({ key: "examples", title: "Examples" });
         break;
       case "vocabulary":
-        tabCount = 4;
+        subjectRoutes.push({ key: "kanji", title: "Kanji" });
+        subjectRoutes.push({ key: "meaning", title: "Meaning" });
+        subjectRoutes.push({ key: "reading", title: "Reading" });
+        subjectRoutes.push({ key: "context", title: "Context" });
         break;
       case "kana_vocabulary":
-        tabCount = 2;
+        subjectRoutes.push({ key: "meaning", title: "Meaning" });
+        subjectRoutes.push({ key: "context", title: "Context" });
         break;
       default:
-        tabCount = 1;
+        subjectRoutes.push({ key: "info", title: "Info" });
     }
 
-    return index >= tabCount - 1;
-  }, [
-    batchItems,
-    currentBatchIndex,
-    index,
-    item.subject,
-    singlePageLessonView,
-  ]);
+    return subjectRoutes;
+  };
+
+  const lastSubjectIndex = (batchItems.length || 1) - 1;
+  const isLastTab =
+    singlePageLessonView || index >= getTabRoutesForSubject(activeLessonSubject).length - 1;
+  const isLastSubjectAndLastTab = (currentBatchIndex ?? 0) === lastSubjectIndex && isLastTab;
 
   const onPageScroll = useCallback(
     (e: { nativeEvent: { position: number; offset: number } }) => {
       const { position, offset } = e.nativeEvent;
-      const lastIndex = (batchItems?.length || 1) - 1;
-      const canTriggerQuizSwipe = isLastSubjectAndLastTab();
 
       if (
         swipeAttemptFromLastEndRef.current &&
-        position < lastIndex
+        position < lastSubjectIndex
       ) {
         // User dragged toward previous subject; don't treat this as "finish lesson" swipe.
         draggedTowardPreviousRef.current = true;
       }
 
       // On the final subject + final tab, swiping forward should start quiz.
-      if (position === lastIndex && canTriggerQuizSwipe) {
+      if (position === lastSubjectIndex && isLastSubjectAndLastTab) {
         lastScrollOffsetRef.current = offset;
         // offset > 0 means trying to go to next (non-existent) page
         if (offset > 0.02 && !overscrollTriggeredRef.current) {
@@ -5245,14 +5242,13 @@ export default function LessonDetailScreen({
         overscrollTriggeredRef.current = false;
       }
     },
-    [batchItems?.length, isLastSubjectAndLastTab]
+    [lastSubjectIndex, isLastSubjectAndLastTab]
   );
 
   const onPageScrollStateChanged = useCallback(
     (e: { nativeEvent: { pageScrollState: string } }) => {
       if (e.nativeEvent.pageScrollState === "dragging") {
-        const shouldArmAttempt = isLastSubjectAndLastTab();
-        swipeAttemptFromLastEndRef.current = shouldArmAttempt;
+        swipeAttemptFromLastEndRef.current = isLastSubjectAndLastTab;
         pageChangedDuringSwipeAttemptRef.current = false;
         draggedTowardPreviousRef.current = false;
         return;
@@ -5260,7 +5256,7 @@ export default function LessonDetailScreen({
 
       if (
         e.nativeEvent.pageScrollState === "idle" &&
-        isLastSubjectAndLastTab() &&
+        isLastSubjectAndLastTab &&
         (
           overscrollTriggeredRef.current ||
           (
@@ -5295,39 +5291,6 @@ export default function LessonDetailScreen({
       params: { id: subjectId, rootId: subjectId, constellationDepth: "1" },
     });
   }, []);
-
-  // Get tab routes for a specific subject
-  const getTabRoutesForSubject = (subject: any) => {
-    const subjectType = subject.object;
-    const subjectRoutes = [];
-
-    switch (subjectType) {
-      case "radical":
-        subjectRoutes.push({ key: "name", title: "Name & Mnemonic" });
-        subjectRoutes.push({ key: "kanji", title: "Found in Kanji" });
-        break;
-      case "kanji":
-        subjectRoutes.push({ key: "radicals", title: "Radicals" });
-        subjectRoutes.push({ key: "meaning", title: "Meaning" });
-        subjectRoutes.push({ key: "readings", title: "Readings" });
-        subjectRoutes.push({ key: "examples", title: "Examples" });
-        break;
-      case "vocabulary":
-        subjectRoutes.push({ key: "kanji", title: "Kanji" });
-        subjectRoutes.push({ key: "meaning", title: "Meaning" });
-        subjectRoutes.push({ key: "reading", title: "Reading" });
-        subjectRoutes.push({ key: "context", title: "Context" });
-        break;
-      case "kana_vocabulary":
-        subjectRoutes.push({ key: "meaning", title: "Meaning" });
-        subjectRoutes.push({ key: "context", title: "Context" });
-        break;
-      default:
-        subjectRoutes.push({ key: "info", title: "Info" });
-    }
-
-    return subjectRoutes;
-  };
 
   const lessonShortcutsEnabled = isScreenFocused && !noteSubjectPreviewOpen && !editingNote;
   const handleLessonShortcutKeyDown = (event: OnKeyPress) => {
@@ -5513,6 +5476,7 @@ export default function LessonDetailScreen({
         ref={pagerRef}
         style={styles.pagerContainer}
         initialPage={currentBatchIndex || 0}
+        scrollEnabled={!limitLessonCardSwipes || isLastTab}
         onPageSelected={onPageSelected}
         onPageScroll={onPageScroll}
         onPageScrollStateChanged={onPageScrollStateChanged}

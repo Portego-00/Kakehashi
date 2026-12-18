@@ -83,3 +83,16 @@ it("keeps vocabulary unlock counts inside advanced lesson preferences and saves 
   fireEvent.press(screen.getByLabelText("Collapse advanced settings"));
   expect(screen.queryByLabelText("Lesson Unlock Counts")).toBeNull();
 });
+
+it("saves the opt-in card swipe limit under advanced lesson preferences", () => {
+  const screen = render(<LessonSettingsSection />);
+  const label = "Limit Lesson Card Swipes";
+  expect(screen.queryByLabelText(label)).toBeNull();
+  fireEvent.press(screen.getByLabelText("Advanced settings"));
+  expect(screen.getByLabelText(label).props.value).toBe(false);
+  fireEvent(screen.getByLabelText(label), "valueChange", true);
+  expect(screen.getByLabelText(label).props.value).toBe(true);
+  expect(JSON.parse(permanentStorage.getString("wanikani-settings")!).state.limitLessonCardSwipes).toBe(true);
+  fireEvent(screen.getByLabelText(label), "valueChange", false);
+  expect(useSettingsStore.getState().limitLessonCardSwipes).toBe(false);
+});

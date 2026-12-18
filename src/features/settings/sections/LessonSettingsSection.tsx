@@ -81,6 +81,8 @@ export function LessonSettingsSection() {
   const setShowLessonVocabularyUnlockCounts = useSettingsStore(
     (state) => state.setShowLessonVocabularyUnlockCounts,
   );
+  const limitLessonCardSwipes = useSettingsStore((state) => state.limitLessonCardSwipes);
+  const setLimitLessonCardSwipes = useSettingsStore((state) => state.setLimitLessonCardSwipes);
   const lessonSearchButtonEnabled = useSettingsStore(
     (state) => state.lessonSearchButtonEnabled,
   );
@@ -509,10 +511,30 @@ export function LessonSettingsSection() {
           </SettingsDisclosure>
           <SettingsDisclosure
             title="Advanced lesson preferences"
-            description="Content filters, quizzes and reminders"
+            description="Card swipes, filters, quizzes and reminders"
             icon="settings"
             accessibilityLabel="Advanced settings"
           >
+            <AdvancedSetting>
+              <View style={[styles.settingItem, { borderBottomColor: theme.border }]}>
+                <SettingsRowIcon setting="lesson-card-swipes" color={theme.primary} />
+                <View style={styles.settingTextContainer}>
+                  <SettingsLabel style={[styles.settingText, { color: theme.textColor }]}>
+                    Limit Lesson Card Swipes
+                  </SettingsLabel>
+                  <Text style={[styles.settingSubtext, { color: theme.textSecondary }]}>
+                    In the Tabs layout, you can swipe between lesson cards only from the last tab.
+                  </Text>
+                </View>
+                <Switch
+                  accessibilityLabel="Limit Lesson Card Swipes"
+                  value={limitLessonCardSwipes}
+                  onValueChange={setLimitLessonCardSwipes}
+                  trackColor={{ false: "#767577", true: theme.primary }}
+                  thumbColor="#f4f3f4"
+                />
+              </View>
+            </AdvancedSetting>
             <AdvancedSetting>
               <View style={[styles.settingItem, { borderBottomColor: theme.border }]}>
                 <SettingsRowIcon setting="lesson-count" color={theme.primary} />

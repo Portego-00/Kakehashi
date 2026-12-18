@@ -566,6 +566,7 @@ type SettingsState = {
   guruLessonThreshold: number; // Block home-page lessons above this Guru count (0 = disabled)
   lessonPickerViewMode: LessonPickerViewMode; // Default visual style for lesson picker subject selection
   singlePageLessonView: boolean; // Show all lesson content in a single scrollable page instead of tabs
+  limitLessonCardSwipes: boolean;
   lessonSearchButtonEnabled: boolean; // Show quick search on lesson details cards
   showLessonVocabularyUnlockCounts: boolean; // Saved key retained for radical and kanji lesson unlock badges
   skipCustomLessonQuiz: boolean; // Skip custom lesson quiz and jump straight to batch completion
@@ -798,6 +799,7 @@ type SettingsState = {
   setGuruLessonThreshold: (threshold: number) => void;
   setLessonPickerViewMode: (mode: LessonPickerViewMode) => void;
   setSinglePageLessonView: (enabled: boolean) => void;
+  setLimitLessonCardSwipes: (enabled: boolean) => void;
   setLessonSearchButtonEnabled: (enabled: boolean) => void;
   setShowLessonVocabularyUnlockCounts: (enabled: boolean) => void;
   setSkipCustomLessonQuiz: (enabled: boolean) => void;
@@ -1005,6 +1007,7 @@ export const useSettingsStore = create<SettingsState>()(
       guruLessonThreshold: 0, // 0 means no Guru threshold
       lessonPickerViewMode: "cards", // Default to card grid selection in lesson picker
       singlePageLessonView: false, // Default to tab-based view
+      limitLessonCardSwipes: false,
       lessonSearchButtonEnabled: false,
       showLessonVocabularyUnlockCounts: false,
       skipCustomLessonQuiz: false, // Default to false - keep custom lesson review quiz enabled
@@ -1249,6 +1252,7 @@ export const useSettingsStore = create<SettingsState>()(
       setLessonPickerViewMode: (mode) =>
         set({ lessonPickerViewMode: normalizeLessonPickerViewMode(mode) }),
       setSinglePageLessonView: (enabled) => set({ singlePageLessonView: enabled }),
+      setLimitLessonCardSwipes: (enabled) => set({ limitLessonCardSwipes: enabled }),
       setLessonSearchButtonEnabled: (enabled) =>
         set({ lessonSearchButtonEnabled: enabled }),
       setShowLessonVocabularyUnlockCounts: (enabled) =>
@@ -1632,6 +1636,7 @@ export const useSettingsStore = create<SettingsState>()(
           showYouGlishContext: persisted.showYouGlishContext === true,
           reviewPromptTextColor: normalizeReviewPromptTextColor(persisted.reviewPromptTextColor),
           bunproReviewPromptTextColor: normalizeReviewPromptTextColor(persisted.bunproReviewPromptTextColor),
+          limitLessonCardSwipes: persisted.limitLessonCardSwipes === true,
           showLessonVocabularyUnlockCounts: persisted.showLessonVocabularyUnlockCounts === true,
           ankiUndoEnabled: persisted.ankiUndoEnabled === true,
           requireTypingBeforeBurn: persisted.requireTypingBeforeBurn === true,
