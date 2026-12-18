@@ -8,7 +8,7 @@ import {
   normalizeTitle as normalizeAnimeTitle,
 } from "./myAnimeListService";
 import { getSubjectTypeColor } from "../utils/subjectColors";
-import { immersionKitDecks, immersionKitMediaUrl, immersionKitSingleDeckQuery, migrateImmersionKitMediaUrl } from "../../shared/immersion-kit-media";
+import { createImmersionKitSearch, immersionKitDecks, immersionKitMediaUrl, immersionKitSingleDeckQuery, migrateImmersionKitMediaUrl } from "../../shared/immersion-kit-media";
 
 export interface ImmersionKitSentence {
   id: string;
@@ -153,7 +153,8 @@ export async function searchImmersionKit(
       acceptExample,
     } = options;
 
-    if (maxResults <= 0) {
+    const search = createImmersionKitSearch(query, exactMatch);
+    if (!search.term || maxResults <= 0) {
       return { results: [], nextOffset: skip };
     }
 
@@ -201,16 +202,15 @@ export async function searchImmersionKit(
       ((manualAnimeSet && manualAnimeSet.size > 0) ||
         (watchedAnimeSet && watchedAnimeSet.size > 0));
 
-    // Strip WaniKani affix markers before asking for an exact match.
-    const searchQuery = query.trim().replace(/^[〜～~]+|[〜～~]+$/gu, "");
-    if (!searchQuery) return { results: [], nextOffset: skip };
+    const prepareExamples = (examples: ImmersionKitSentence[]) => examples
+      .filter(({ sentence }) => typeof sentence === "string" && search.matches(sentence))
+      .map((sentence) => withMediaUrls(sentence, indexMeta))
+      .filter((sentence) => !category || sentence.category === category);
 
     // Keep fetching batches until we have enough results or hit the limit
     for (let page = 0; page < MAX_PAGES && allFilteredResults.length < maxResults; page++) {
       // Build URL with proper encoding and offset for pagination
-      const url = `${API_BASE_URL}/search?q=${encodeURIComponent(
-        searchQuery
-      )}&exactMatch=${exactMatch}&limit=${BATCH_SIZE}&offset=${offset}${categoryQuery}${deckQuery}`;
+      const url = `${API_BASE_URL}/search?${search.params}&limit=${BATCH_SIZE}&offset=${offset}${categoryQuery}${deckQuery}`;
 
       const response = await fetchSearch(url).catch((error) => {
         if (allFilteredResults.length) return null;
@@ -239,12 +239,7 @@ export async function searchImmersionKit(
         break;
       }
 
-      const sentences = result.examples.map((sentence) => withMediaUrls(sentence, indexMeta));
-
-      // Apply category filter
-      const categoryFiltered = category
-        ? sentences.filter((sentence) => sentence.category === category)
-        : sentences;
+      const categoryFiltered = prepareExamples(result.examples);
 
       // Apply watched anime filter if needed
       const filteredBatch = effectiveShouldFilter
@@ -292,8 +287,8 @@ export async function searchImmersionKit(
         break;
       }
 
-      // If not filtering, we can stop after first batch since all results are valid
-      if (!effectiveShouldFilter && (!acceptExample || allFilteredResults.length > 0)) {
+      // A full page can consist entirely of reading-only or otherwise unusable hits.
+      if (!effectiveShouldFilter && allFilteredResults.length > 0) {
         break;
       }
     }
@@ -309,9 +304,7 @@ export async function searchImmersionKit(
         "[ImmersionKit] No anime matches user watch list, falling back to full results."
       );
       // Make one more simple fetch without filtering
-      const url = `${API_BASE_URL}/search?q=${encodeURIComponent(
-        searchQuery
-      )}&exactMatch=${exactMatch}&limit=${maxResults * 2}${categoryQuery}`;
+      const url = `${API_BASE_URL}/search?${search.params}&limit=${maxResults * 2}${categoryQuery}`;
       const response = await fetchSearch(url);
 
       if (!response.ok && response.status === 429) {
@@ -323,14 +316,8 @@ export async function searchImmersionKit(
       if (response.ok) {
         const result: ImmersionKitResponse = await response.json();
         if (result.examples && Array.isArray(result.examples)) {
-          allFilteredResults = result.examples.map((sentence) => withMediaUrls(sentence, indexMeta));
-
+          allFilteredResults = prepareExamples(result.examples);
           if (acceptExample) allFilteredResults = allFilteredResults.filter(acceptExample);
-          if (category) {
-            allFilteredResults = allFilteredResults.filter(
-              (sentence) => sentence.category === category
-            );
-          }
         }
       } else {
         throw new Error(`ImmersionKit returned ${response.status}.`);
