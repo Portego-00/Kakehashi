@@ -4,6 +4,7 @@ import { router, Tabs, useSegments } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
 import { useEffect, useState } from "react";
 import { Appearance, DynamicColorIOS, Platform } from "react-native";
+import { TabIcon } from "../../../src/components/TabIcon";
 import { TabBarVisibilityProvider, useTabBarHidden } from "../../../src/contexts/TabBarVisibilityContext";
 import { NativeSearchProvider, useNativeSearch } from "../../../src/contexts/NativeSearchContext";
 import { supportsNativeTabs } from "../../../src/utils/nativeTabs";
@@ -55,6 +56,7 @@ function TabsContent() {
   const nativeIcons = {
     home: { default: "house", selected: "house.fill" },
     progress: { default: "chart.line.text.clipboard", selected: "chart.line.text.clipboard.fill" },
+    "extra-study": { default: "pencil.and.ruler", selected: "pencil.and.ruler.fill" },
     items: { default: "square.stack.3d.up", selected: "square.stack.3d.up.fill" },
     analytics: { default: "chart.bar", selected: "chart.bar.fill" },
     news: { default: "newspaper", selected: "newspaper.fill" },
@@ -103,7 +105,7 @@ function TabsContent() {
         {TAB_INFO.map(tab => <Tabs.Screen key={tab.id} name={routeName(tab.id)} options={{
           title: tab.label,
           href: isTabVisible(tab.id) ? undefined : null,
-          tabBarIcon: ({ color, size }) => <Ionicons name={tab.id === "progress" ? "stats-chart" : tab.icon} size={size} color={color ?? undefined} />,
+          tabBarIcon: ({ color, size }) => <TabIcon name={tab.id === "progress" ? "stats-chart" : tab.icon} size={size} color={color ?? undefined} />,
         }} />)}
 
         <Tabs.Screen name="more" options={{ title: "More", href: overflow.length ? undefined : null,

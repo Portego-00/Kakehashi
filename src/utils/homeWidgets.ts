@@ -180,3 +180,8 @@ export function normalizeHomeWidgetOrder(
 
   return unique;
 }
+
+export function getVisibleHomeWidgetOrder(order: HomeWidgetId[], extraStudyTabEnabled: boolean) {
+  const widgets = normalizeHomeWidgetOrder(order);
+  return extraStudyTabEnabled ? widgets.filter((id) => id !== "extraStudy") : widgets;
+}

@@ -122,3 +122,12 @@ export const filterRecentLessonAssignments = (
     return startedAtMs >= cutoffMs && startedAtMs <= nowMs;
   });
 };
+
+export function getRecentLessonCountForWindow(
+  data: { assignments: Assignment[]; recentLessonCount: number },
+  window: RecentLessonsWindow,
+): number {
+  return window === "apprentice"
+    ? data.recentLessonCount
+    : filterRecentLessonAssignments(data.assignments, window).length;
+}

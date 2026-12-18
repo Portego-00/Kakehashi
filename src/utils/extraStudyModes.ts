@@ -22,7 +22,26 @@ export type ExtraStudyModeId =
   | "subject-lists"
   | "asr-reading-debug";
 
+const STUDY_SECTIONS = [
+  "Vocabulary",
+  "Kanji",
+  "Listening",
+  "Sentences",
+  "Review & tests",
+  "Word games",
+  "Custom study",
+] as const;
+
+export type StudySection = (typeof STUDY_SECTIONS)[number];
+
 export type ExtraStudyModeDefinition = {
+  tab: {
+    section: StudySection;
+    title: string;
+    subtitle: string;
+    iconText?: string;
+    icon?: keyof typeof Ionicons.glyphMap;
+  };
   id: ExtraStudyModeId;
   title: string;
   subtitle: string;
@@ -36,6 +55,12 @@ export type ExtraStudyModeDefinition = {
 export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   {
     id: "recent-lessons",
+    tab: {
+      section: "Review & tests",
+      title: "Review recent lessons",
+      subtitle: "Revisit items you recently learned",
+      icon: "time-outline",
+    },
     title: "Recent Lessons",
     subtitle: "Practice your recently unlocked items",
     icon: "time",
@@ -43,6 +68,12 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "random-test",
+    tab: {
+      section: "Review & tests",
+      title: "Take a random test",
+      subtitle: "Quiz yourself on learned items",
+      icon: "dice-outline",
+    },
     title: "Random Test",
     subtitle: "Test yourself on any learned items",
     icon: "dice",
@@ -50,6 +81,12 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "reading-test",
+    tab: {
+      section: "Vocabulary",
+      title: "Recall the reading",
+      subtitle: "English word → kana reading",
+      iconText: "あ",
+    },
     title: "Vocab Reading",
     subtitle: "English to Kana reading practice",
     icon: "language",
@@ -57,6 +94,12 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "hiragana-vocab-meaning",
+    tab: {
+      section: "Vocabulary",
+      title: "Recall the meaning",
+      subtitle: "Hiragana → English meaning",
+      iconText: "A",
+    },
     title: "Hiragana Vocab",
     subtitle: "Read hiragana prompts and answer in English",
     icon: "text",
@@ -65,6 +108,12 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "similar-kanji",
+    tab: {
+      section: "Kanji",
+      title: "Tell kanji apart",
+      subtitle: "Match similar kanji to meanings",
+      iconText: "比",
+    },
     title: "Similar Kanji",
     subtitle: "Match lookalike kanji to their meanings",
     icon: "git-compare",
@@ -72,6 +121,12 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "kana-kanji-test",
+    tab: {
+      section: "Kanji",
+      title: "Type the kanji",
+      subtitle: "Turn a kana reading into kanji",
+      iconText: "水",
+    },
     title: "Kana to Kanji",
     subtitle: "Read kana prompts and answer in kanji",
     icon: "swap-horizontal",
@@ -79,6 +134,12 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "audio-vocab",
+    tab: {
+      section: "Listening",
+      title: "Identify a word",
+      subtitle: "Hear a word and give its meaning",
+      icon: "volume-high-outline",
+    },
     title: "Audio Vocab",
     subtitle: "Listen to a word and recall its English meaning",
     icon: "volume-high",
@@ -86,6 +147,12 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "listening-practice",
+    tab: {
+      section: "Listening",
+      title: "Listen to anime",
+      subtitle: "Catch words in dialogue",
+      icon: "film-outline",
+    },
     title: "Listening Practice",
     subtitle: "Learn from anime context with audio",
     icon: "headset",
@@ -93,6 +160,12 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "context-sentence-practice",
+    tab: {
+      section: "Sentences",
+      title: "Fill in the blank",
+      subtitle: "Choose the word that fits",
+      icon: "chatbox-ellipses-outline",
+    },
     title: "Context Sentences",
     subtitle: "Fill the missing vocab from sentence context",
     icon: "chatbubble-ellipses",
@@ -100,6 +173,12 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "jlpt-quiz",
+    tab: {
+      section: "Review & tests",
+      title: "Practice for the JLPT",
+      subtitle: "Try a quiz or timed exam, N5–N1",
+      icon: "school-outline",
+    },
     title: "JLPT Quiz",
     subtitle: "Quick quizzes and timed N5–N1 mock exams",
     icon: "school",
@@ -107,6 +186,12 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "text-analysis",
+    tab: {
+      section: "Sentences",
+      title: "Analyze text",
+      subtitle: "Explore grammar and vocabulary",
+      icon: "document-text-outline",
+    },
     title: "Japanese Text",
     subtitle: "Analyze pasted grammar and vocabulary",
     icon: "document-text",
@@ -114,6 +199,12 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "writing-practice",
+    tab: {
+      section: "Kanji",
+      title: "Practice stroke order",
+      subtitle: "Draw kanji one stroke at a time",
+      icon: "pencil-outline",
+    },
     title: "Kanji Writing",
     subtitle: "Practice stroke order by drawing",
     icon: "brush",
@@ -121,6 +212,12 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "crossword",
+    tab: {
+      section: "Word games",
+      title: "Crossword",
+      subtitle: "Solve English clues in hiragana",
+      icon: "extension-puzzle-outline",
+    },
     title: "Crossword",
     subtitle: "Solve a hiragana crossword from English clues",
     icon: "grid",
@@ -128,6 +225,11 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "word-search",
+    tab: {
+      section: "Word games",
+      title: "Word search",
+      subtitle: "Find hidden kana or kanji",
+    },
     title: "Word Search",
     subtitle: "Find kana readings or kanji from vocabulary clues",
     icon: "search",
@@ -135,6 +237,11 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "wordle",
+    tab: {
+      section: "Word games",
+      title: "Kana Wordle",
+      subtitle: "Guess a reading in limited tries",
+    },
     title: "Kana Wordle",
     subtitle: "Guess the target reading in limited tries",
     icon: "game-controller",
@@ -143,6 +250,11 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "custom-review",
+    tab: {
+      section: "Custom study",
+      title: "Build a review",
+      subtitle: "Choose specific items to practice",
+    },
     title: "Custom Review",
     subtitle: "Study specific items of your choice",
     icon: "options",
@@ -150,6 +262,12 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "custom-lessons",
+    tab: {
+      section: "Custom study",
+      title: "Choose lessons",
+      subtitle: "Pick which items to learn next",
+      icon: "book-outline",
+    },
     title: "Custom Lessons",
     subtitle: "Learn specific items of your choice",
     icon: "book",
@@ -157,6 +275,11 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "subject-lists",
+    tab: {
+      section: "Custom study",
+      title: "Manage lists",
+      subtitle: "Organize your saved study items",
+    },
     title: "Subject Lists",
     subtitle: "Manage saved collections for custom study",
     icon: "list",
@@ -164,6 +287,11 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
   },
   {
     id: "asr-reading-debug",
+    tab: {
+      section: "Listening",
+      title: "ASR Reading Debug",
+      subtitle: "Inspect Japanese ASR alternatives",
+    },
     title: "ASR Reading Debug",
     subtitle: "Inspect Japanese ASR alternatives",
     icon: "mic",
@@ -285,4 +413,22 @@ export function normalizeHomeExtraStudyModeOrder(
   });
 
   return unique;
+}
+
+// Group only the visible modes, preserving the user's relative order within each section.
+export function groupExtraStudyModes(modes: ExtraStudyModeDefinition[]) {
+  return STUDY_SECTIONS.map((section) => ({
+    section,
+    modes: modes.filter((mode) => mode.tab.section === section),
+  })).filter((group) => group.modes.length > 0);
+}
+
+export function getOrderedExtraStudyModes(
+  order: ExtraStudyModeId[],
+  availableModes: ExtraStudyModeDefinition[],
+  hidden: ExtraStudyModeId[],
+) {
+  const byId = new Map(availableModes.map((mode) => [mode.id, mode]));
+  return normalizeHomeExtraStudyModeOrder(order, availableModes, hidden)
+    .flatMap((id) => byId.get(id) ?? []);
 }

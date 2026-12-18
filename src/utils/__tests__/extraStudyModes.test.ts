@@ -1,6 +1,8 @@
 import {
   EXTRA_STUDY_MODE_DEFINITIONS,
   getAvailableExtraStudyModes,
+  getOrderedExtraStudyModes,
+  groupExtraStudyModes,
   normalizeHomeExtraStudyModeOrder,
   RESUMABLE_EXTRA_STUDY_MODE_SESSION_KEYS,
 } from "../extraStudyModes";
@@ -58,4 +60,18 @@ describe("extraStudyModes", () => {
     expect(portegoModeIds).toContain("word-search");
     expect(portegoModeIds).toContain("jlpt-quiz");
   });
+});
+
+it("preserves order within each skill and omits empty sections", () => {
+  const available = getAvailableExtraStudyModes("learner");
+  const order = getOrderedExtraStudyModes(
+    ["writing-practice", "audio-vocab", "similar-kanji"],
+    available,
+    ["word-search", "crossword"],
+  );
+  const sections = groupExtraStudyModes(order);
+  expect(sections.map(({ section }) => section)).not.toContain("Word games");
+  expect(sections.find(({ section }) => section === "Kanji")?.modes.map((mode) => mode.id))
+    .toEqual(["writing-practice", "similar-kanji", "kana-kanji-test"]);
+  expect(sections.flatMap(({ modes }) => modes)).toHaveLength(order.length);
 });

@@ -5,6 +5,7 @@ import { supportsNativeTabs } from "./nativeTabs";
 export type TabId =
   | "home"
   | "progress"
+  | "extra-study"
   | "news"
   | "songs"
   | "items"
@@ -18,7 +19,7 @@ interface TabInfo {
   id: TabId;
   label: string;
   description: string;
-  icon: keyof typeof Ionicons.glyphMap;
+  icon: keyof typeof Ionicons.glyphMap | "pencilAndRuler";
   sfIcon?: string;
   isRequired?: boolean;
   isClusterable?: boolean; // Can be clustered inside progress
@@ -41,6 +42,13 @@ export const TAB_INFO: TabInfo[] = [
     icon: "trending-up",
     sfIcon: "chart.line.text.clipboard.fill",
     isRequired: true,
+  },
+  {
+    id: "extra-study",
+    label: "Extra Study",
+    description: "Move practice modes from Home to a tab grouped by skill",
+    icon: "pencilAndRuler",
+    sfIcon: "pencil.and.ruler.fill",
   },
   {
     id: "items",

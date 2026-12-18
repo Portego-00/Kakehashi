@@ -38,26 +38,17 @@ import { requestStreakReview } from "../../../src/services/streakReviewPromptSer
 import {
   clearInMemoryCache,
   isAssignmentInReviewQueueState,
-  type Assignment,
 } from "../../../src/utils/api";
 import { apiDebugger } from "../../../src/utils/apiDebugger";
 import { updateBadgeWithReviewCount } from "../../../src/utils/badgeNotifications";
-import { normalizeHomeWidgetOrder } from "../../../src/utils/homeWidgets";
+import { getVisibleHomeWidgetOrder } from "../../../src/utils/homeWidgets";
 import {
   getLearningPage,
 } from "../../../src/utils/learningPages";
 import LearningPageSwitcher from "../../../src/components/LearningPageSwitcher";
 import {
-  RESUMABLE_EXTRA_STUDY_MODE_SESSION_ENTRIES,
-  type ExtraStudyModeId,
-} from "../../../src/utils/extraStudyModes";
-import {
-  filterRecentLessonAssignments,
+  getRecentLessonCountForWindow,
 } from "../../../src/utils/recentLessonsWindow";
-import {
-  getAccountScopedExtraStudySessionStorageKey,
-  hasExtraStudySessionState,
-} from "../../../src/utils/extraStudySessionPersistence";
 import { loadPersistedLessonSession } from "../../../src/utils/lessonSessionPersistence";
 import { supportsNativeTabs } from "../../../src/utils/nativeTabs";
 import { useInlineTopRightStatusHeaderPadding } from "../../../src/utils/safe-area";
@@ -84,7 +75,6 @@ import {
 } from "../../../src/utils/openSourceAnnouncement";
 import { useAuthStore, useSettingsStore } from "../../../src/utils/store";
 import { useTheme } from "../../../src/utils/theme";
-import { loadNativeJlptSession } from "../../../src/features/jlpt/storage";
 import {
   reloadHomeWidget,
   updateHomeWidgetSnapshot,
@@ -159,6 +149,7 @@ export default function StudyTab() {
   const excludeKanaVocabularyFromLessons = useSettingsStore(
     (state) => state.excludeKanaVocabularyFromLessons,
   );
+  const extraStudyTabEnabled = useSettingsStore((state) => state.customTabOrder.includes("extra-study"));
   const homeWidgetOrder = useSettingsStore((state) => state.homeWidgetOrder);
   const learningPages = useSettingsStore((state) => state.learningPages);
   const activeLearningPageId = useSettingsStore(
@@ -231,8 +222,6 @@ export default function StudyTab() {
   const [isDownloadingUpdate, setIsDownloadingUpdate] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showOpenSourceModal, setShowOpenSourceModal] = useState(false);
-  const [activeExtraStudySessionModeIds, setActiveExtraStudySessionModeIds] =
-    useState<ExtraStudyModeId[]>([]);
   const [hasResumableLessonSession, setHasResumableLessonSession] =
     useState(false);
   const [manualWidgetRefreshToken, setManualWidgetRefreshToken] = useState(0);
@@ -316,23 +305,14 @@ export default function StudyTab() {
     [dashboardData.reviewStatistics, dashboardData.subjects, dashboardData.assignments],
   );
   const activeHomeWidgetOrder = useMemo(
-    () => normalizeHomeWidgetOrder(homeWidgetOrder),
-    [homeWidgetOrder],
+    () => getVisibleHomeWidgetOrder(homeWidgetOrder, extraStudyTabEnabled),
+    [homeWidgetOrder, extraStudyTabEnabled],
   );
-  const recentLessonCountForWindow = useMemo(() => {
-    if (homeRecentLessonsWindow === "apprentice") {
-      return pageDashboardData.recentLessonCount;
-    }
-
-    return filterRecentLessonAssignments(
-      pageDashboardData.assignments as Assignment[],
-      homeRecentLessonsWindow,
-    ).length;
-  }, [
-    pageDashboardData.assignments,
-    pageDashboardData.recentLessonCount,
-    homeRecentLessonsWindow,
-  ]);
+  const { assignments, recentLessonCount } = pageDashboardData;
+  const recentLessonCountForWindow = useMemo(
+    () => getRecentLessonCountForWindow({ assignments, recentLessonCount }, homeRecentLessonsWindow),
+    [assignments, recentLessonCount, homeRecentLessonsWindow],
+  );
   const widgetReviewUpcomingBuckets = useMemo(() => {
     const now = new Date();
     const twentyFourHoursLater = new Date(now.getTime() + 24 * 60 * 60 * 1000);
@@ -720,50 +700,6 @@ export default function StudyTab() {
         hasSeenInitialFocusRef.current = true;
       }
 
-      const refreshExtraStudySessionIndicators = async () => {
-        const regularSessionStates = await Promise.all(
-          RESUMABLE_EXTRA_STUDY_MODE_SESSION_ENTRIES.map(
-            async ([modeId, storageKey]) => {
-              if (modeId === "context-sentence-practice" || modeId === "audio-vocab") {
-                if (!userData?.id) {
-                  return [modeId, false] as const;
-                }
-
-                const accountScopedKey =
-                  getAccountScopedExtraStudySessionStorageKey(
-                    storageKey,
-                    userData.id,
-                  );
-                return [
-                  modeId,
-                  await hasExtraStudySessionState(accountScopedKey),
-                ] as const;
-              }
-
-              return [
-                modeId,
-                await hasExtraStudySessionState(storageKey),
-              ] as const;
-            },
-          ),
-        );
-        const jlptSession = await loadNativeJlptSession(
-          userData?.id ?? userData?.username ?? "anonymous",
-        );
-        const sessionStates: readonly (readonly [ExtraStudyModeId, boolean])[] = [
-          ...regularSessionStates,
-          ["jlpt-quiz", Boolean(jlptSession && jlptSession.status !== "complete")],
-        ];
-
-        if (isFocused) {
-          setActiveExtraStudySessionModeIds(
-            sessionStates
-              .filter(([, hasSavedSession]) => hasSavedSession)
-              .map(([modeId]) => modeId),
-          );
-        }
-      };
-
       const refreshLessonSessionIndicator = async () => {
         const lessonSession = await loadPersistedLessonSession(
           userData?.id ?? null,
@@ -774,7 +710,6 @@ export default function StudyTab() {
         }
       };
 
-      void refreshExtraStudySessionIndicators();
       void refreshLessonSessionIndicator();
       void refreshStreakIfCalendarDayChanged();
 
@@ -793,7 +728,6 @@ export default function StudyTab() {
       refreshLessonsReviewsCounts,
       refreshStreakIfCalendarDayChanged,
       userData?.id,
-      userData?.username,
     ]),
   );
 
@@ -1168,7 +1102,6 @@ export default function StudyTab() {
           onLessonsPress={handleLessonsPress}
           onLessonPicker={handleLessonPicker}
           onReviewsPress={handleReviewsPress}
-          activeExtraStudySessionModeIds={activeExtraStudySessionModeIds}
           srsBreakdownView={
             widgetId === "srsBreakdown"
               ? homeSrsBreakdownDisplayMode === "graph"
