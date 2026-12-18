@@ -1,7 +1,7 @@
 import type { FlatListInstance, ListRenderItemInfo } from "react-native";
 import { SettingsIcon as Ionicons } from "../../src/ui/settings/settings-icon";
 
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -51,13 +51,13 @@ import {
 import {
   HOME_WIDGET_DEFINITIONS,
   type HomeWidgetId,
+  getVisibleHomeWidgetOrder,
   normalizeHomeWidgetOrder,
 } from "../../src/utils/homeWidgets";
 import {
-  filterRecentLessonAssignments,
+  getRecentLessonCountForWindow,
   type RecentLessonsWindow,
 } from "../../src/utils/recentLessonsWindow";
-import { type Assignment } from "../../src/utils/api";
 import {
   type HomeSrsBreakdownDisplayMode,
   useAuthStore,
@@ -367,7 +367,8 @@ export default function HomeCustomizationSettings() {
     isLoading: isStreakLoading,
     error: streakError,
   } = useUsageStreak(userData?.id);
-  const [isExtraStudyExpanded, setIsExtraStudyExpanded] = useState(false);
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  const [isExtraStudyExpanded, setIsExtraStudyExpanded] = useState(section === "extra-study");
   const [expandedColorWidgetIds, setExpandedColorWidgetIds] = useState<
     Partial<Record<HomeWidgetId, boolean>>
   >({});
@@ -379,9 +380,14 @@ export default function HomeCustomizationSettings() {
     options: SheetOption[];
   } | null>(null);
 
-  const activeWidgetOrder = useMemo(
+  const extraStudyTabEnabled = useSettingsStore((state) => state.customTabOrder.includes("extra-study"));
+  const savedWidgetOrder = useMemo(
     () => normalizeHomeWidgetOrder(homeWidgetOrder),
     [homeWidgetOrder],
+  );
+  const activeWidgetOrder = useMemo(
+    () => getVisibleHomeWidgetOrder(savedWidgetOrder, extraStudyTabEnabled),
+    [savedWidgetOrder, extraStudyTabEnabled],
   );
   const widgetDefinitionMap = useMemo(
     () => new Map(HOME_WIDGET_DEFINITIONS.map((widget) => [widget.id, widget])),
@@ -390,9 +396,9 @@ export default function HomeCustomizationSettings() {
   const availableWidgets = useMemo(
     () =>
       HOME_WIDGET_DEFINITIONS.filter(
-        (widget) => !activeWidgetOrder.includes(widget.id),
+        (widget) => !activeWidgetOrder.includes(widget.id) && !(extraStudyTabEnabled && widget.id === "extraStudy"),
       ),
-    [activeWidgetOrder],
+    [activeWidgetOrder, extraStudyTabEnabled],
   );
   const availableExtraStudyModes = useMemo(
     () => getAvailableExtraStudyModes(userData?.username),
@@ -467,20 +473,11 @@ export default function HomeCustomizationSettings() {
   const isOnVacation = Boolean(userData?.current_vacation_started_at);
   const shouldShowRecentMistakes =
     !isOnVacation && dashboardData.recentMistakes.length > 0;
-  const recentLessonCountForWindow = useMemo(() => {
-    if (homeRecentLessonsWindow === "apprentice") {
-      return dashboardData.recentLessonCount;
-    }
-
-    return filterRecentLessonAssignments(
-      dashboardData.assignments as Assignment[],
-      homeRecentLessonsWindow,
-    ).length;
-  }, [
-    dashboardData.assignments,
-    dashboardData.recentLessonCount,
-    homeRecentLessonsWindow,
-  ]);
+  const { assignments, recentLessonCount } = dashboardData;
+  const recentLessonCountForWindow = useMemo(
+    () => getRecentLessonCountForWindow({ assignments, recentLessonCount }, homeRecentLessonsWindow),
+    [assignments, recentLessonCount, homeRecentLessonsWindow],
+  );
 
   const activeColors = useMemo(
     () => ({
@@ -693,7 +690,7 @@ export default function HomeCustomizationSettings() {
       return;
     }
 
-    setHomeWidgetOrder([...activeWidgetOrder, widgetId]);
+    setHomeWidgetOrder([...savedWidgetOrder, widgetId]);
     setPendingScrollWidget(widgetId);
   };
 
@@ -788,11 +785,11 @@ export default function HomeCustomizationSettings() {
       return;
     }
 
-    const reordered = [...activeWidgetOrder];
-    [reordered[currentIndex], reordered[nextIndex]] = [
-      reordered[nextIndex],
-      reordered[currentIndex],
-    ];
+    // Swap only visible widgets so the carousel keeps its saved position.
+    const reordered = [...savedWidgetOrder];
+    const from = reordered.indexOf(widgetId);
+    const to = reordered.indexOf(activeWidgetOrder[nextIndex]);
+    [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
     setHomeWidgetOrder(reordered);
     setPendingScrollWidget(widgetId);
   };
@@ -800,7 +797,7 @@ export default function HomeCustomizationSettings() {
   const handleResetPress = () => {
     Alert.alert(
       "Reset Home Customization?",
-      "This will restore your default Home widgets, Extra Study carousel, and Recent Lessons range.",
+      "This will restore your default Home widgets, Extra Study modes, and Recent Lessons range.",
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -954,6 +951,248 @@ export default function HomeCustomizationSettings() {
     </View>
   );
 
+  const renderExtraStudySettings = () => (
+    <View style={styles.widgetSettingBlock}>
+      <TouchableOpacity
+        style={[
+          styles.expandSectionButton,
+          {
+            borderColor: theme.border,
+            backgroundColor: theme.isDark
+              ? "rgba(255,255,255,0.03)"
+              : "rgba(0,0,0,0.02)",
+          },
+        ]}
+        onPress={() => setIsExtraStudyExpanded((prev) => !prev)}
+        accessibilityRole="button"
+        accessibilityLabel={
+          isExtraStudyExpanded
+            ? "Hide extra study options"
+            : "Show extra study options"
+        }
+      >
+        <Text style={[styles.widgetSettingLabel, { color: theme.textSecondary }]}>
+          {extraStudyTabEnabled ? "Extra Study Tab" : "Extra Study Carousel"}
+        </Text>
+        <View style={styles.expandSectionButtonRight}>
+          <Text style={[styles.expandSectionButtonText, { color: theme.textColor }]}>
+            {isExtraStudyExpanded ? "Hide" : "Customize"}
+          </Text>
+          <Ionicons
+            name={isExtraStudyExpanded ? "chevron-up" : "chevron-down"}
+            size={16}
+            color={theme.textColor}
+          />
+        </View>
+      </TouchableOpacity>
+
+      {isExtraStudyExpanded ? (
+        <Animated.View
+          entering={FadeInDown.duration(220)}
+          exiting={FadeOutUp.duration(180)}
+          layout={Layout.duration(220).easing(Easing.out(Easing.cubic))}
+          style={styles.extraStudyExpandedContent}
+        >
+          <View style={styles.inlineSectionHeader}>
+            <Text
+              style={[
+                styles.widgetSettingLabel,
+                { color: theme.textSecondary },
+              ]}
+            >
+              Manage Study Modes
+            </Text>
+            <TouchableOpacity
+              style={[
+                styles.smallActionButton,
+                !canAddExtraStudyModes && styles.smallActionButtonDisabled,
+                {
+                  borderColor: theme.border,
+                  backgroundColor: theme.isDark
+                    ? "rgba(255,255,255,0.05)"
+                    : "rgba(0,0,0,0.03)",
+                },
+              ]}
+              onPress={openAddExtraStudyMenu}
+              disabled={!canAddExtraStudyModes}
+            >
+              <Ionicons
+                name="add"
+                size={14}
+                color={
+                  !canAddExtraStudyModes
+                    ? theme.textSecondary
+                    : theme.textColor
+                }
+              />
+              <Text
+                style={[
+                  styles.smallActionButtonText,
+                  {
+                    color:
+                      !canAddExtraStudyModes
+                        ? theme.textSecondary
+                        : theme.textColor,
+                  },
+                ]}
+              >
+                Add Mode
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {!canAddExtraStudyModes ? (
+            <Text style={[styles.disabledHintText, { color: theme.textSecondary }]}>
+              All available Extra Study modes are already added.
+            </Text>
+          ) : null}
+
+          <View style={styles.modeRowsWrap}>
+            {activeExtraStudyModeOrder.map((modeId, modeIndex) => {
+              const mode = availableExtraStudyModeMap.get(modeId);
+              if (!mode) {
+                return null;
+              }
+
+              return (
+                <View
+                  key={mode.id}
+                  style={[
+                    styles.modeRow,
+                    {
+                      borderColor: theme.border,
+                      backgroundColor: theme.isDark
+                        ? "rgba(255,255,255,0.03)"
+                        : "rgba(0,0,0,0.02)",
+                    },
+                  ]}
+                >
+                  <View style={styles.modeInfo}>
+                    <Text style={[styles.modeTitle, { color: theme.textColor }]}>
+                      {mode.title}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.modeSubtitle,
+                        { color: theme.textSecondary },
+                      ]}
+                    >
+                      {mode.subtitle}
+                    </Text>
+                  </View>
+
+                  <View style={styles.modeActions}>
+                    {mode.id === "recent-lessons" && (
+                      <TouchableOpacity
+                        style={[
+                          styles.modeActionIconButton,
+                          {
+                            borderColor: theme.border,
+                            backgroundColor: theme.isDark
+                              ? "rgba(255,255,255,0.06)"
+                              : "rgba(0,0,0,0.04)",
+                          },
+                        ]}
+                        accessibilityRole="button"
+                        accessibilityLabel="Change Recent Lessons range"
+                        onPress={openRecentLessonsSettings}
+                      >
+                        <Ionicons
+                          name="settings-outline"
+                          size={16}
+                          color={theme.textColor}
+                        />
+                      </TouchableOpacity>
+                    )}
+
+                    <TouchableOpacity
+                      style={[
+                        styles.modeActionIconButton,
+                        {
+                          borderColor: theme.border,
+                          backgroundColor: theme.isDark
+                            ? "rgba(255,255,255,0.06)"
+                            : "rgba(0,0,0,0.04)",
+                          opacity: modeIndex === 0 ? 0.4 : 1,
+                        },
+                      ]}
+                      disabled={modeIndex === 0}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Move ${mode.title} up`}
+                      onPress={() => moveExtraStudyMode(mode.id, -1)}
+                    >
+                      <Ionicons
+                        name="chevron-up"
+                        size={16}
+                        color={theme.textColor}
+                      />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.modeActionIconButton,
+                        {
+                          borderColor: theme.border,
+                          backgroundColor: theme.isDark
+                            ? "rgba(255,255,255,0.06)"
+                            : "rgba(0,0,0,0.04)",
+                          opacity:
+                            modeIndex === activeExtraStudyModeOrder.length - 1
+                              ? 0.4
+                              : 1,
+                        },
+                      ]}
+                      disabled={
+                        modeIndex === activeExtraStudyModeOrder.length - 1
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={`Move ${mode.title} down`}
+                      onPress={() => moveExtraStudyMode(mode.id, 1)}
+                    >
+                      <Ionicons
+                        name="chevron-down"
+                        size={16}
+                        color={theme.textColor}
+                      />
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.modeActionIconButton,
+                        {
+                          borderColor: theme.border,
+                          backgroundColor: theme.isDark
+                            ? "rgba(255,255,255,0.06)"
+                            : "rgba(0,0,0,0.04)",
+                          opacity:
+                            activeExtraStudyModeOrder.length <= 1 ? 0.4 : 1,
+                        },
+                      ]}
+                      disabled={activeExtraStudyModeOrder.length <= 1}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Hide ${mode.title}`}
+                      onPress={() => removeHomeExtraStudyMode(mode.id)}
+                    >
+                      <Ionicons
+                        name="close"
+                        size={16}
+                        color={
+                          activeExtraStudyModeOrder.length <= 1
+                            ? theme.textSecondary
+                            : theme.error
+                        }
+                      />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+
   return (
     <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
       <StatusBar style={theme.statusBarStyle} />
@@ -1013,6 +1252,11 @@ export default function HomeCustomizationSettings() {
       <FlatList
         ref={listRef}
         data={activeWidgetOrder}
+        ListHeaderComponent={extraStudyTabEnabled ? (
+          <View style={[styles.widgetEditorCard, { backgroundColor: theme.cardBackground, borderColor: theme.border }]}>
+            {renderExtraStudySettings()}
+          </View>
+        ) : undefined}
         keyExtractor={(item) => item}
         onScrollToIndexFailed={({ index }) => {
           setTimeout(() => {
@@ -1289,239 +1533,7 @@ export default function HomeCustomizationSettings() {
               </View>
 
               {item === "reviewForecast" ? <StudyPacePlannerSetting /> : null}
-              {item === "extraStudy" && (
-                <View style={styles.widgetSettingBlock}>
-                  <TouchableOpacity
-                    style={[
-                      styles.expandSectionButton,
-                      {
-                        borderColor: theme.border,
-                        backgroundColor: theme.isDark
-                          ? "rgba(255,255,255,0.03)"
-                          : "rgba(0,0,0,0.02)",
-                      },
-                    ]}
-                    onPress={() => setIsExtraStudyExpanded((prev) => !prev)}
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      isExtraStudyExpanded
-                        ? "Hide extra study options"
-                        : "Show extra study options"
-                    }
-                  >
-                    <Text style={[styles.widgetSettingLabel, { color: theme.textSecondary }]}>
-                      Extra Study Carousel
-                    </Text>
-                    <View style={styles.expandSectionButtonRight}>
-                      <Text style={[styles.expandSectionButtonText, { color: theme.textColor }]}>
-                        {isExtraStudyExpanded ? "Hide" : "Customize"}
-                      </Text>
-                      <Ionicons
-                        name={isExtraStudyExpanded ? "chevron-up" : "chevron-down"}
-                        size={16}
-                        color={theme.textColor}
-                      />
-                    </View>
-                  </TouchableOpacity>
-
-                  {isExtraStudyExpanded ? (
-                    <Animated.View
-                      entering={FadeInDown.duration(220)}
-                      exiting={FadeOutUp.duration(180)}
-                      layout={Layout.duration(220).easing(Easing.out(Easing.cubic))}
-                      style={styles.extraStudyExpandedContent}
-                    >
-                      <View style={styles.inlineSectionHeader}>
-                        <Text
-                          style={[
-                            styles.widgetSettingLabel,
-                            { color: theme.textSecondary },
-                          ]}
-                        >
-                          Manage Carousel Modes
-                        </Text>
-                        <TouchableOpacity
-                          style={[
-                            styles.smallActionButton,
-                            !canAddExtraStudyModes && styles.smallActionButtonDisabled,
-                            {
-                              borderColor: theme.border,
-                              backgroundColor: theme.isDark
-                                ? "rgba(255,255,255,0.05)"
-                                : "rgba(0,0,0,0.03)",
-                            },
-                          ]}
-                          onPress={openAddExtraStudyMenu}
-                          disabled={!canAddExtraStudyModes}
-                        >
-                          <Ionicons
-                            name="add"
-                            size={14}
-                            color={
-                              !canAddExtraStudyModes
-                                ? theme.textSecondary
-                                : theme.textColor
-                            }
-                          />
-                          <Text
-                            style={[
-                              styles.smallActionButtonText,
-                              {
-                                color:
-                                  !canAddExtraStudyModes
-                                    ? theme.textSecondary
-                                    : theme.textColor,
-                              },
-                            ]}
-                          >
-                            Add Mode
-                          </Text>
-                        </TouchableOpacity>
-                      </View>
-
-                      {!canAddExtraStudyModes ? (
-                        <Text style={[styles.disabledHintText, { color: theme.textSecondary }]}>
-                          All available Extra Study modes are already added.
-                        </Text>
-                      ) : null}
-
-                      <View style={styles.modeRowsWrap}>
-                        {activeExtraStudyModeOrder.map((modeId, modeIndex) => {
-                          const mode = availableExtraStudyModeMap.get(modeId);
-                          if (!mode) {
-                            return null;
-                          }
-
-                          return (
-                            <View
-                              key={mode.id}
-                              style={[
-                                styles.modeRow,
-                                {
-                                  borderColor: theme.border,
-                                  backgroundColor: theme.isDark
-                                    ? "rgba(255,255,255,0.03)"
-                                    : "rgba(0,0,0,0.02)",
-                                },
-                              ]}
-                            >
-                              <View style={styles.modeInfo}>
-                                <Text style={[styles.modeTitle, { color: theme.textColor }]}>
-                                  {mode.title}
-                                </Text>
-                                <Text
-                                  style={[
-                                    styles.modeSubtitle,
-                                    { color: theme.textSecondary },
-                                  ]}
-                                >
-                                  {mode.subtitle}
-                                </Text>
-                              </View>
-
-                              <View style={styles.modeActions}>
-                                {mode.id === "recent-lessons" && (
-                                  <TouchableOpacity
-                                    style={[
-                                      styles.modeActionIconButton,
-                                      {
-                                        borderColor: theme.border,
-                                        backgroundColor: theme.isDark
-                                          ? "rgba(255,255,255,0.06)"
-                                          : "rgba(0,0,0,0.04)",
-                                      },
-                                    ]}
-                                    onPress={openRecentLessonsSettings}
-                                  >
-                                    <Ionicons
-                                      name="settings-outline"
-                                      size={16}
-                                      color={theme.textColor}
-                                    />
-                                  </TouchableOpacity>
-                                )}
-
-                                <TouchableOpacity
-                                  style={[
-                                    styles.modeActionIconButton,
-                                    {
-                                      borderColor: theme.border,
-                                      backgroundColor: theme.isDark
-                                        ? "rgba(255,255,255,0.06)"
-                                        : "rgba(0,0,0,0.04)",
-                                      opacity: modeIndex === 0 ? 0.4 : 1,
-                                    },
-                                  ]}
-                                  disabled={modeIndex === 0}
-                                  onPress={() => moveExtraStudyMode(mode.id, -1)}
-                                >
-                                  <Ionicons
-                                    name="chevron-up"
-                                    size={16}
-                                    color={theme.textColor}
-                                  />
-                                </TouchableOpacity>
-
-                                <TouchableOpacity
-                                  style={[
-                                    styles.modeActionIconButton,
-                                    {
-                                      borderColor: theme.border,
-                                      backgroundColor: theme.isDark
-                                        ? "rgba(255,255,255,0.06)"
-                                        : "rgba(0,0,0,0.04)",
-                                      opacity:
-                                        modeIndex === activeExtraStudyModeOrder.length - 1
-                                          ? 0.4
-                                          : 1,
-                                    },
-                                  ]}
-                                  disabled={
-                                    modeIndex === activeExtraStudyModeOrder.length - 1
-                                  }
-                                  onPress={() => moveExtraStudyMode(mode.id, 1)}
-                                >
-                                  <Ionicons
-                                    name="chevron-down"
-                                    size={16}
-                                    color={theme.textColor}
-                                  />
-                                </TouchableOpacity>
-
-                                <TouchableOpacity
-                                  style={[
-                                    styles.modeActionIconButton,
-                                    {
-                                      borderColor: theme.border,
-                                      backgroundColor: theme.isDark
-                                        ? "rgba(255,255,255,0.06)"
-                                        : "rgba(0,0,0,0.04)",
-                                      opacity:
-                                        activeExtraStudyModeOrder.length <= 1 ? 0.4 : 1,
-                                    },
-                                  ]}
-                                  disabled={activeExtraStudyModeOrder.length <= 1}
-                                  onPress={() => removeHomeExtraStudyMode(mode.id)}
-                                >
-                                  <Ionicons
-                                    name="close"
-                                    size={16}
-                                    color={
-                                      activeExtraStudyModeOrder.length <= 1
-                                        ? theme.textSecondary
-                                        : theme.error
-                                    }
-                                  />
-                                </TouchableOpacity>
-                              </View>
-                            </View>
-                          );
-                        })}
-                      </View>
-                    </Animated.View>
-                  ) : null}
-                </View>
-              )}
+              {item === "extraStudy" && renderExtraStudySettings()}
 
               {item === "lessonsReviews" && (
                 <View style={styles.widgetSettingBlock}>

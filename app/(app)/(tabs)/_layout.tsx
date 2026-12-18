@@ -55,6 +55,7 @@ function TabsContent() {
   const nativeIcons = {
     home: { default: "house", selected: "house.fill" },
     progress: { default: "chart.line.text.clipboard", selected: "chart.line.text.clipboard.fill" },
+    "extra-study": { default: "square.grid.2x2", selected: "square.grid.2x2.fill" },
     items: { default: "square.stack.3d.up", selected: "square.stack.3d.up.fill" },
     analytics: { default: "chart.bar", selected: "chart.bar.fill" },
     news: { default: "newspaper", selected: "newspaper.fill" },

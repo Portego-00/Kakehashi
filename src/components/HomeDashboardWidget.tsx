@@ -4,7 +4,6 @@ import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useMemo } from "react";
 import {
-  ScrollView,
   StyleProp,
   StyleSheet,
   Text,
@@ -36,18 +35,11 @@ import { useSubjectLists } from "../hooks/useSubjectLists";
 import UsageStreakCard from "./UsageStreakCard";
 import { type UsageStreakDay } from "../hooks/useUsageStreak";
 import { type HomeWidgetId } from "../utils/homeWidgets";
-import {
-  type ExtraStudyModeId,
-  getAvailableExtraStudyModes,
-  normalizeHomeExtraStudyModeOrder,
-} from "../utils/extraStudyModes";
-import {
-  getRecentLessonsWindowSubtitle,
-  type RecentLessonsWindow,
-} from "../utils/recentLessonsWindow";
+import ExtraStudyCards from "./ExtraStudyCards";
+import { type RecentLessonsWindow } from "../utils/recentLessonsWindow";
 import { type LessonSrsThresholdStatus } from "../utils/lessonSrsThreshold";
 import { type ReviewPreset } from "../utils/review-presets";
-import { getReadableTextColor, withAlpha } from "../utils/subjectColors";
+import { withAlpha } from "../utils/subjectColors";
 import { useSettingsStore } from "../utils/store";
 import { useTheme } from "../utils/theme";
 
@@ -75,7 +67,6 @@ type HomeDashboardWidgetProps = {
   onReviewsPress: (preset?: ReviewPreset) => void;
   srsBreakdownView?: SrsBreakdownViewMode;
   srsBreakdownGroupStagesScope?: SrsBreakdownGroupStagesScope;
-  activeExtraStudySessionModeIds?: readonly ExtraStudyModeId[];
   previewMode?: boolean;
   // Unfiltered assignments for level progress when dashboardData is a learning page.
   accountAssignments?: any[];
@@ -106,18 +97,11 @@ export default function HomeDashboardWidget({
   onReviewsPress,
   srsBreakdownView,
   srsBreakdownGroupStagesScope,
-  activeExtraStudySessionModeIds = [],
   previewMode = false,
   accountAssignments,
   style,
 }: HomeDashboardWidgetProps) {
   const { theme } = useTheme();
-  const homeExtraStudyModeOrder = useSettingsStore(
-    (state) => state.homeExtraStudyModeOrder,
-  );
-  const homeExtraStudyHiddenModeIds = useSettingsStore(
-    (state) => state.homeExtraStudyHiddenModeIds,
-  );
   const excludeKanaVocabularyFromLessons = useSettingsStore(
     (state) => state.excludeKanaVocabularyFromLessons,
   );
@@ -160,7 +144,6 @@ export default function HomeDashboardWidget({
     dashboardData.subjects,
     excludeKanaVocabularyFromLessons,
   ]);
-  const recentLessonsSubtitle = getRecentLessonsWindowSubtitle(recentLessonsWindow);
   const interactive = !previewMode;
 
   const maybeHaptic = () => {
@@ -177,119 +160,6 @@ export default function HomeDashboardWidget({
     }
     router.push(route as any);
   };
-
-  const availableExtraStudyModes = useMemo(
-    () => getAvailableExtraStudyModes(userData?.username),
-    [userData?.username],
-  );
-  const availableExtraStudyModeMap = useMemo(
-    () => new Map(availableExtraStudyModes.map((mode) => [mode.id, mode])),
-    [availableExtraStudyModes],
-  );
-  const orderedExtraStudyModeIds = useMemo(
-    () =>
-      normalizeHomeExtraStudyModeOrder(
-        homeExtraStudyModeOrder,
-        availableExtraStudyModes,
-        homeExtraStudyHiddenModeIds,
-      ),
-    [
-      availableExtraStudyModes,
-      homeExtraStudyHiddenModeIds,
-      homeExtraStudyModeOrder,
-    ],
-  );
-  const activeExtraStudySessionModeIdSet = useMemo(
-    () => new Set(activeExtraStudySessionModeIds),
-    [activeExtraStudySessionModeIds],
-  );
-  const getExtraStudyModeGradient = (modeId: string): [string, string] => {
-    switch (modeId) {
-      case "recent-lessons":
-        return [withAlpha(theme.primary, 0.96), withAlpha(theme.primary, 0.74)];
-      case "random-test":
-        return [withAlpha(theme.secondary, 0.94), withAlpha(theme.secondary, 0.72)];
-      case "reading-test":
-        return [withAlpha(theme.accent, 0.92), withAlpha(theme.secondary, 0.74)];
-      case "hiragana-vocab-meaning":
-        return [withAlpha(theme.secondary, 0.9), withAlpha(theme.primary, 0.72)];
-      case "similar-kanji":
-        return [withAlpha(theme.primary, 0.84), withAlpha(theme.secondary, 0.7)];
-      case "kana-kanji-test":
-        return [withAlpha(theme.primary, 0.86), withAlpha(theme.accent, 0.76)];
-      case "listening-practice":
-        return [withAlpha(theme.accent, 0.86), withAlpha(theme.primary, 0.78)];
-      case "context-sentence-practice":
-        return [withAlpha(theme.primary, 0.82), withAlpha(theme.secondary, 0.7)];
-      case "jlpt-quiz":
-        return [withAlpha(theme.primary, 0.9), withAlpha(theme.secondary, 0.76)];
-      case "writing-practice":
-        return [withAlpha(theme.secondary, 0.8), withAlpha(theme.accent, 0.72)];
-      case "crossword":
-        return [withAlpha(theme.accent, 0.9), withAlpha(theme.primary, 0.7)];
-      case "word-search":
-        return [withAlpha(theme.primary, 0.9), withAlpha(theme.accent, 0.72)];
-      case "wordle":
-        return [withAlpha(theme.secondary, 0.9), withAlpha(theme.primary, 0.75)];
-      case "custom-review":
-        return [withAlpha(theme.error, 0.88), withAlpha(theme.secondary, 0.78)];
-      case "custom-lessons":
-        return [withAlpha(theme.primary, 0.8), withAlpha(theme.error, 0.68)];
-      case "subject-lists":
-        return [withAlpha(theme.primary, 0.88), withAlpha(theme.secondary, 0.72)];
-      default:
-        return [withAlpha(theme.primary, 0.92), withAlpha(theme.accent, 0.78)];
-    }
-  };
-  const extraStudyItems: {
-    id: string;
-    title: string;
-    subtitle: string;
-    icon: keyof typeof Ionicons.glyphMap;
-    iconText?: string;
-    route: string;
-    count?: number;
-    hasActiveSession?: boolean;
-    gradient: [string, string];
-  }[] = orderedExtraStudyModeIds.reduce((items, modeId) => {
-      const mode = availableExtraStudyModeMap.get(modeId);
-      if (!mode) {
-        return items;
-      }
-
-      items.push({
-        id: mode.id,
-        title: mode.title,
-        subtitle:
-          mode.id === "recent-lessons"
-            ? recentLessonsSubtitle
-            : activeExtraStudySessionModeIdSet.has(mode.id)
-              ? "Session in progress"
-              : mode.subtitle,
-        icon: mode.icon,
-        iconText: mode.iconText,
-        route: mode.route,
-        count:
-          mode.id === "recent-lessons"
-            ? recentLessonCountForWindow
-            : undefined,
-        hasActiveSession:
-          activeExtraStudySessionModeIdSet.has(mode.id),
-        gradient: getExtraStudyModeGradient(mode.id),
-      });
-
-      return items;
-    }, [] as {
-      id: string;
-      title: string;
-      subtitle: string;
-      icon: keyof typeof Ionicons.glyphMap;
-      iconText?: string;
-      route: string;
-      count?: number;
-      hasActiveSession?: boolean;
-      gradient: [string, string];
-    }[]);
 
   switch (widgetId) {
     case "lessonsReviews":
@@ -386,134 +256,12 @@ export default function HomeDashboardWidget({
               Practice without affecting SRS
             </Text>
           </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.extraStudyHorizontalScroll}
-            decelerationRate="fast"
-            snapToAlignment="start"
-            snapToInterval={172}
-          >
-            <View style={styles.extraStudyCardsRow}>
-              {extraStudyItems.map((item) => (
-                <TouchableOpacity
-                  key={item.id}
-                  style={styles.extraStudyCardContainer}
-                  onPress={() => {
-                    maybeHaptic();
-                    if (!interactive) {
-                      return;
-                    }
-
-                    if (item.id === "recent-lessons") {
-                      router.push({
-                        pathname: "/recent-lessons-review",
-                        params: { window: recentLessonsWindow },
-                      });
-                      return;
-                    }
-
-                    router.push(item.route as any);
-                  }}
-                  activeOpacity={interactive ? 0.7 : 1}
-                >
-                  <View
-                    style={[
-                      styles.extraStudyCard,
-                      {
-                        backgroundColor: theme.cardBackground,
-                        borderColor: theme.border,
-                        shadowColor: theme.isDark ? "#000" : "rgba(0,0,0,0.1)",
-                      },
-                    ]}
-                  >
-                    <LinearGradient
-                      colors={item.gradient as any}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={styles.cardIconContainer}
-                    >
-                      {item.iconText ? (
-                        <Text
-                          style={[
-                            styles.cardIconText,
-                            {
-                              color: getReadableTextColor(
-                                (item.gradient as string[])[1],
-                              ),
-                            },
-                          ]}
-                        >
-                          {item.iconText}
-                        </Text>
-                      ) : (
-                        <Ionicons
-                          name={item.icon as any}
-                          size={24}
-                          color={getReadableTextColor((item.gradient as string[])[1])}
-                        />
-                      )}
-                    </LinearGradient>
-
-                    <View style={styles.cardInfo}>
-                      <Text
-                        style={[styles.extraStudyCardTitle, { color: theme.textColor }]}
-                        numberOfLines={1}
-                      >
-                        {item.title}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.extraStudyCardSubtitle,
-                          { color: theme.textSecondary },
-                        ]}
-                        numberOfLines={2}
-                      >
-                        {item.subtitle}
-                      </Text>
-                    </View>
-
-                    {item.hasActiveSession ? (
-                      <View
-                        style={[
-                          styles.cardStatusBadge,
-                          { backgroundColor: theme.secondary },
-                        ]}
-                      >
-                        <Ionicons
-                          name="play-circle"
-                          size={11}
-                          color={getReadableTextColor(theme.secondary)}
-                        />
-                        <Text
-                          style={[
-                            styles.cardStatusBadgeText,
-                            { color: getReadableTextColor(theme.secondary) },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          Resume
-                        </Text>
-                      </View>
-                    ) : item.count !== undefined && item.count > 0 ? (
-                      <View
-                        style={[styles.cardBadge, { backgroundColor: theme.primary }]}
-                      >
-                        <Text
-                          style={[
-                            styles.cardBadgeText,
-                            { color: getReadableTextColor(theme.primary) },
-                          ]}
-                        >
-                          {item.count}
-                        </Text>
-                      </View>
-                    ) : null}
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </View>
-          </ScrollView>
+          <ExtraStudyCards
+            layout="carousel"
+            recentLessonsWindow={recentLessonsWindow}
+            recentLessonCountForWindow={recentLessonCountForWindow}
+            previewMode={previewMode}
+          />
         </View>
       );
     case "subjectLists":
@@ -893,92 +641,6 @@ const styles = StyleSheet.create({
   sectionSubtitle: {
     fontSize: 14,
     marginLeft: 8,
-  },
-  extraStudyHorizontalScroll: {
-    paddingHorizontal: 16,
-    paddingBottom: 8,
-  },
-  extraStudyCardsRow: {
-    flexDirection: "row",
-  },
-  extraStudyCardContainer: {
-    width: 160,
-    height: 160,
-    marginRight: 12,
-  },
-  extraStudyCard: {
-    flex: 1,
-    borderRadius: 12,
-    padding: 16,
-    justifyContent: "space-between",
-    borderWidth: 1,
-    overflow: "hidden",
-    elevation: 3,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-  },
-  cardIconContainer: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    justifyContent: "center",
-    alignItems: "center",
-    shadowColor: "rgba(0,0,0,0.2)",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 1,
-    shadowRadius: 8,
-    elevation: 4,
-  },
-  cardIconText: {
-    fontSize: 24,
-    fontWeight: "700",
-    lineHeight: 26,
-    includeFontPadding: false,
-  },
-  cardInfo: {
-    marginTop: 8,
-  },
-  extraStudyCardTitle: {
-    fontSize: 15,
-    fontWeight: "bold",
-    marginBottom: 2,
-  },
-  extraStudyCardSubtitle: {
-    fontSize: 11,
-    opacity: 0.8,
-  },
-  cardBadge: {
-    position: "absolute",
-    top: 12,
-    right: 12,
-    borderRadius: 10,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    minWidth: 20,
-    alignItems: "center",
-  },
-  cardBadgeText: {
-    fontSize: 10,
-    fontWeight: "bold",
-  },
-  cardStatusBadge: {
-    position: "absolute",
-    top: 12,
-    right: 12,
-    borderRadius: 10,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    minHeight: 20,
-    maxWidth: 78,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 3,
-  },
-  cardStatusBadgeText: {
-    fontSize: 10,
-    fontWeight: "bold",
-    lineHeight: 12,
   },
   subjectListsWidget: {
     borderRadius: 16,

@@ -126,3 +126,19 @@ it('keeps immediate tab updates for the standard navigator', () => {
   fireEvent(screen.getByLabelText('Show Items tab'), 'valueChange', false);
   expect(mockLegacyRoutes).not.toContain('items');
 });
+
+it.each([true, false])('keeps Extra Study opt-in and directly accessible with native tabs set to %s', native => {
+  mockNativeTabs = native;
+  mockSegments = ['(app)', '(tabs)'];
+  const screen = render(app());
+  const routes = () => native ? mockNativeRoutes : mockLegacyRoutes;
+  expect(routes()).not.toContain('extra-study');
+
+  fireEvent(screen.getByLabelText('Show Extra Study tab'), 'valueChange', true);
+  expect(routes().slice(0, 3)).toEqual(['index', 'progress', 'extra-study']);
+  expect(routes()).toContain('more');
+
+  fireEvent(screen.getByLabelText('Show Extra Study tab'), 'valueChange', false);
+  expect(routes()).not.toContain('extra-study');
+  expect(settings().getState().customTabOrder).toEqual(initialOrder);
+});

@@ -5,6 +5,7 @@ import { supportsNativeTabs } from "./nativeTabs";
 export type TabId =
   | "home"
   | "progress"
+  | "extra-study"
   | "news"
   | "songs"
   | "items"
@@ -41,6 +42,13 @@ export const TAB_INFO: TabInfo[] = [
     icon: "trending-up",
     sfIcon: "chart.line.text.clipboard.fill",
     isRequired: true,
+  },
+  {
+    id: "extra-study",
+    label: "Extra Study",
+    description: "Move practice modes from Home to a grid in their own tab",
+    icon: "grid",
+    sfIcon: "square.grid.2x2.fill",
   },
   {
     id: "items",

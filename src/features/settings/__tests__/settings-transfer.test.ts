@@ -34,7 +34,7 @@ it("restores portable preferences and configuration on a fresh device", () => {
     reviewPresets: [{
       id: "review-1", name: "Short reviews", batchSize: 15, reviewOrder: "random",
     }],
-    customTabOrder: ["home", "items", "bunpro"],
+    customTabOrder: ["home", "extra-study", "items", "bunpro"],
     activeLearningPageId: page.id,
     learningPages: [page],
     immersionKitAnimes: ["Frieren"],
@@ -55,7 +55,7 @@ it("restores portable preferences and configuration on a fresh device", () => {
     reviewPresets: [{
       id: "review-1", name: "Short reviews", batchSize: 15, reviewOrder: "random",
     }],
-    customTabOrder: ["home", "items", "bunpro"],
+    customTabOrder: ["home", "extra-study", "items", "bunpro"],
     activeLearningPageId: page.id,
     learningPages: [page],
     immersionKitAnimes: ["Frieren"],

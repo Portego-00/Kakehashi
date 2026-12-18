@@ -130,6 +130,7 @@ export type HomeSrsBreakdownDisplayMode =
 export type CustomTabId =
   | "home"
   | "progress"
+  | "extra-study"
   | "news"
   | "songs"
   | "items"
@@ -143,6 +144,7 @@ export type CustomTabId =
 const ALL_CUSTOM_TAB_IDS: CustomTabId[] = [
   "home",
   "progress",
+  "extra-study",
   "news",
   "songs",
   "items",
