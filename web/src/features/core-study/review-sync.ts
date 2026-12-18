@@ -8,12 +8,7 @@ export function isReviewPermissionError(error: unknown) {
   return status === 401 || status === 403;
 }
 
-// Match the counts sent to WaniKani, including both meaning and reading misses.
-// https://knowledge.wanikani.com/wanikani/srs-stages/
-export function predictedReviewStage(stage: number, meaning: number, reading: number) {
-  const mistakes = meaning + reading;
-  return mistakes === 0 ? Math.min(9, stage + 1) : Math.max(1, stage - Math.ceil(mistakes / 2) * (stage >= 5 ? 2 : 1));
-}
+export { predictedReviewStage } from "../../../../shared/wanikani-srs";
 
 /** A single delivery lane: local saves never wait for it, and retries cannot overlap. */
 export function createReviewSync<T>({ storage, username, kind = "review", deliver, onConfirmed, onChange, onPermissionError, wait = (ms, signal) => new Promise<void>((resolve) => {

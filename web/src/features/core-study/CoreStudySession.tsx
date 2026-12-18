@@ -20,6 +20,7 @@ import type { WebStudyPreferences } from "@/features/settings/settings";
 import { useWebSettings } from "@/features/settings/use-workspace-preferences";
 import { applyReviewPreset, getEnabledReviewPreset } from "../../../../src/utils/review-presets";
 import { requiresTypedReviewAnswer } from "../../../../src/utils/reviewOrdering";
+import { formatNextReviewInterval, predictedReviewStage } from "../../../../shared/wanikani-srs";
 import { composeKanaInput, finalizeKanaInput } from "@/lib/kana";
 import { installCustomJitaiFonts, resolveJitaiFontFamily } from "@/features/settings/jitai";
 import { SubjectDetailPanels, type SubjectDetailTab } from "@/features/subjects/components/SubjectDetail";
@@ -49,7 +50,6 @@ import { BunproProgression } from "@/features/bunpro/BunproProgression";
 import { VocabularyFrequencyBadge } from "./VocabularyFrequencyBadge";
 import { checkAnswer, type AnswerResult, type QuestionKind } from "./answer-checker";
 import { createQuestionQueue, kindsForSubject, lessonAssignments, moveCoreQuestionPairToEnd, reviewAssignments, type CoreQuestion } from "./queue";
-import { predictedReviewStage } from "./review-sync";
 import { loadReviewOutbox } from "./review-outbox";
 import { useReviewSync } from "./use-review-sync";
 import { coreSessionKey, lessonsStartedToday, localDay, recordLessonStarted, remainingDailyLessons, selectCoreAssignments } from "./session-planning";
@@ -132,20 +132,6 @@ export async function fetchCoreStudyCollectionByIds<T>(resource: "assignments" |
   const chunks: number[][] = [];
   for (let index = 0; index < ids.length; index += coreStudyIdsPerRequest) chunks.push(ids.slice(index, index + coreStudyIdsPerRequest));
   return (await Promise.all(chunks.map((chunk) => wkCollection<T>(`${resource}?${parameter}=${chunk.join(",")}`)))).flat();
-}
-
-function formatNextReviewInterval(availableAt: string | null | undefined, stage: number) {
-  if (stage >= 9) return "Burned";
-  const fallbackHours: Record<number, number> = { 1: 4, 2: 8, 3: 23, 4: 47, 5: 167, 6: 335, 7: 719, 8: 2879 };
-  const difference = availableAt ? new Date(availableAt).getTime() - Date.now() : (fallbackHours[stage] || 4) * 60 * 60_000;
-  if (!Number.isFinite(difference) || difference <= 5 * 60_000) return "Now";
-  const hours = difference / (60 * 60_000);
-  if (hours < 1) return `${Math.ceil(difference / 60_000)}m`;
-  if (hours < 24) return `${Math.round(hours)}h`;
-  if (hours < 168) { const days = Math.round(hours / 24); return `${days} ${days === 1 ? "day" : "days"}`; }
-  if (hours < 720) { const weeks = Math.round(hours / 168); return `${weeks} ${weeks === 1 ? "week" : "weeks"}`; }
-  const months = Math.round(hours / 720);
-  return `${months} ${months === 1 ? "month" : "months"}`;
 }
 
 function shouldIgnoreReviewShortcut(event: KeyboardEvent, selector = reviewShortcutInteractiveSelector) {
@@ -530,10 +516,20 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
       const updated = confirmation.assignment;
       queryClient.setQueryData<Assignment[]>(wkKeys.assignments(""), (rows) => rows?.map((row) => row.id === updated.id ? updated : row));
     }
-    if (confirmation.stage !== undefined) {
-      setResultItems((items) => items.map((item) => item.assignmentId === entry.assignmentId ? { ...item, endingStage: confirmation.stage } : item));
+    const endingStage = confirmation.stage;
+    if (endingStage !== undefined) {
+      setResultItems((items) => items.map((item) => item.assignmentId === entry.assignmentId ? { ...item, endingStage } : item));
       // A late response may correct its own visible cue, never replace a newer one.
-      setSrsProgression((previous) => previous?.assignmentId === entry.assignmentId ? { ...previous, endingStage: confirmation.stage!, isCorrect: confirmation.stage! > previous.startingStage, nextReviewInterval: formatNextReviewInterval(confirmation.availableAt, confirmation.stage!) } : previous);
+      setSrsProgression((previous) => {
+        if (previous?.assignmentId !== entry.assignmentId) return previous;
+        const level = previous.subjectId === undefined ? undefined : subjectById.get(previous.subjectId)?.data.level;
+        return {
+          ...previous,
+          endingStage,
+          isCorrect: endingStage > previous.startingStage,
+          nextReviewInterval: formatNextReviewInterval(confirmation.availableAt, endingStage, level),
+        };
+      });
     }
     void Promise.all([queryClient.invalidateQueries({ queryKey: wkKeys.assignments(), refetchType: "none" }), queryClient.invalidateQueries({ queryKey: wkKeys.summary(), refetchType: "none" })]).catch(() => undefined);
   }, mode === "lessons" ? "lesson" : "review");
@@ -757,6 +753,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
     } : checkAnswer(current.subject, current.kind, submitted, preferences.acceptUserSynonymsAsAnswers ? material : undefined, current.kind === "reading" ? { singleKanjiReadings, acceptAnyKanjiOnyomiReading: preferences.acceptAnyKanjiOnyomiReading } : undefined);
     setFeedback(result);
     if (result.status === "blocked") return;
+    setSrsProgression(null);
     undo.close();
     setAnsweredKinds([current.kind]);
     const correct = result.status === "correct" || result.status === "close";
@@ -773,6 +770,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
 
   function gradeSelf(correct: boolean) {
     if (!current || feedback || advancingQuestionRef.current) return;
+    setSrsProgression(null);
     const previousRetrySchedule = retrySchedule.current;
     undo.begin(() => {
       retrySchedule.current = previousRetrySchedule;
@@ -894,7 +892,14 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
           if (preferences.srsProgressionCardDisplayMode !== "hidden") {
             const startingStage = current.assignment.data.srs_stage;
             setReserveResultsProgressionSlot(remaining.length === 0);
-            setSrsProgression({ assignmentId: current.assignment.id, subjectId: current.subject.id, startingStage, endingStage: resultingStage, isCorrect: resultingStage > startingStage, nextReviewInterval: formatNextReviewInterval(undefined, resultingStage) });
+            setSrsProgression({
+              assignmentId: current.assignment.id,
+              subjectId: current.subject.id,
+              startingStage,
+              endingStage: resultingStage,
+              isCorrect: resultingStage > startingStage,
+              nextReviewInterval: formatNextReviewInterval(undefined, resultingStage, current.subject.data.level),
+            });
           }
         } else {
           if (isOnVacation) throw new Error(vacationStudyMessage("lessons"));
@@ -1041,6 +1046,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   function skipCurrentQuestion() {
     if (!current || feedback || !questions.some((question) => question.assignment.id !== current.assignment.id)) return;
     setChoiceOccurrence((value) => value + 1);
+    setSrsProgression(null);
     undo.close();
     setQuestions(moveCoreQuestionPairToEnd(questions));
     setAnswer("");

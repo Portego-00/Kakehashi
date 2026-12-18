@@ -1,3 +1,5 @@
+import { formatNextReviewInterval, predictedReviewStage } from "../../shared/wanikani-srs";
+import { getSrsStageLabel } from "../../src/utils/srsBreakdownStages";
 import { requestReviewExit } from "../../src/utils/requestReviewExit";
 import { applyReviewExclusions } from "../../src/utils/loadReviewExclusions";
 import { router, useLocalSearchParams } from "expo-router";
@@ -235,6 +237,11 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     show: boolean;
     nextReviewInterval: string;
   } | null>(null);
+  const pendingSrsAssignmentRef = useRef<number | null>(null);
+  const dismissSRSCard = useCallback(() => {
+    pendingSrsAssignmentRef.current = null;
+    setSrsProgression(null);
+  }, []);
   const reviewItemsRef = useRef(reviewItems);
   const activeQueueRef = useRef(activeQueue);
   const masterQueueRef = useRef(masterQueue);
@@ -425,142 +432,6 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
   // Check if wrap up is available (more than target subjects remaining)
   const isWrapUpAvailable =
     getRemainingSubjectsCount() > WRAP_UP_TARGET_SUBJECTS;
-
-  // Helper function to get SRS level name
-  const getSRSLevelName = (stage: number): string => {
-    switch (stage) {
-      case 1:
-        return "Apprentice I";
-      case 2:
-        return "Apprentice II";
-      case 3:
-        return "Apprentice III";
-      case 4:
-        return "Apprentice IV";
-      case 5:
-        return "Guru I";
-      case 6:
-        return "Guru II";
-      case 7:
-        return "Master";
-      case 8:
-        return "Enlightened";
-      case 9:
-        return "Burned";
-      default:
-        return "Apprentice I";
-    }
-  };
-
-  // SRS stage intervals in hours (WaniKani's default intervals)
-  const SRS_INTERVALS_HOURS: Record<number, number> = {
-    1: 4, // 4 hours
-    2: 8, // 8 hours
-    3: 23, // ~1 day
-    4: 47, // ~2 days
-    5: 167, // ~1 week
-    6: 335, // ~2 weeks
-    7: 719, // ~1 month
-    8: 2879, // ~4 months
-    9: 0, // Burned - no more reviews
-  };
-
-  // Format interval for display (fallback when API response unavailable)
-  const formatSRSInterval = (stage: number): string => {
-    if (stage >= 9) return "Burned!";
-    const hours = SRS_INTERVALS_HOURS[stage] || 4;
-
-    if (hours < 24) {
-      return `${hours}h`;
-    } else if (hours < 168) {
-      const days = Math.round(hours / 24);
-      return days === 1 ? "1 day" : `${days} days`;
-    } else if (hours < 720) {
-      const weeks = Math.round(hours / 168);
-      return weeks === 1 ? "1 week" : `${weeks} weeks`;
-    } else {
-      const months = Math.round(hours / 720);
-      return months === 1 ? "1 month" : `${months} months`;
-    }
-  };
-
-  // Format next review time from API response's available_at timestamp
-  const formatNextReviewTime = (
-    availableAt: string | null,
-    srsStage: number,
-  ): string => {
-    // If burned, no more reviews
-    if (srsStage >= 9) return "Burned!";
-
-    // If no available_at, fall back to interval-based display
-    if (!availableAt) return formatSRSInterval(srsStage);
-
-    const reviewDate = new Date(availableAt);
-    const now = new Date();
-    const diffMs = reviewDate.getTime() - now.getTime();
-
-    // If in the past or very soon, it's available now
-    if (diffMs <= 5 * 60 * 1000) return "Now";
-
-    const diffHours = diffMs / (1000 * 60 * 60);
-
-    if (diffHours < 1) {
-      const minutes = Math.ceil(diffMs / (1000 * 60));
-      return `${minutes}m`;
-    } else if (diffHours < 24) {
-      const hours = Math.round(diffHours);
-      return `${hours}h`;
-    } else if (diffHours < 168) {
-      const days = Math.round(diffHours / 24);
-      return days === 1 ? "1 day" : `${days} days`;
-    } else if (diffHours < 720) {
-      const weeks = Math.round(diffHours / 168);
-      return weeks === 1 ? "1 week" : `${weeks} weeks`;
-    } else {
-      const months = Math.round(diffHours / 720);
-      return months === 1 ? "1 month" : `${months} months`;
-    }
-  };
-
-  // Helper function to calculate SRS progression using WaniKani's algorithm
-  const calculateSRSProgression = (
-    currentStage: number,
-    meaningIncorrect: number,
-    readingIncorrect: number,
-    isRadical: boolean,
-    isVocabWithoutReading: boolean,
-  ): { newStage: number; isCorrect: boolean; nextReviewInterval: string } => {
-    // Count incorrect adjustment count (number of question types with at least 1 wrong)
-    // For radicals and kana vocab, only meaning matters
-    const meaningWrong = meaningIncorrect > 0 ? 1 : 0;
-    const readingWrong =
-      !isRadical && !isVocabWithoutReading && readingIncorrect > 0 ? 1 : 0;
-    const incorrectAdjustmentCount = meaningWrong + readingWrong;
-
-    if (incorrectAdjustmentCount === 0) {
-      // All correct - level up by 1 (max 9)
-      const newStage = Math.min(currentStage + 1, 9);
-      return {
-        newStage,
-        isCorrect: true,
-        nextReviewInterval: formatSRSInterval(newStage),
-      };
-    } else {
-      // WaniKani's penalty formula:
-      // new_srs_stage = current_srs_stage - (incorrect_adjustment_count / 2) - ceil(current_srs_stage / 2)
-      // But we simplify: for most cases, any wrong answer drops the stage
-      // The actual formula penalizes higher stages more severely
-      const penalty =
-        Math.floor(incorrectAdjustmentCount / 2) + Math.ceil(currentStage / 2);
-      const newStage = Math.max(currentStage - penalty, 1);
-
-      return {
-        newStage,
-        isCorrect: false,
-        nextReviewInterval: formatSRSInterval(newStage),
-      };
-    }
-  };
 
   const reconcileLiveReviewAssignments = useCallback(
     async (loadGeneration: number, userLevel: number) => {
@@ -2123,6 +1994,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     readingIncorrect: number,
     options: {
       subjectId?: number;
+      subjectLevel?: number;
       availableAt?: string | null;
       createdAt?: string | null;
       currentSrsStage?: number;
@@ -2143,6 +2015,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
       if (response || queueResult.queued) {
         await markReviewSubmittedInAssignmentCaches({
           assignmentId,
+          subjectLevel: options.subjectLevel,
           meaningIncorrectCount: meaningIncorrect,
           readingIncorrectCount: readingIncorrect,
           completedAt: createdAt ?? new Date().toISOString(),
@@ -2290,7 +2163,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
         ...progress, total: now.total, totalItems: now.totalItems,
         current: now.current - completed, completedItems: now.completedItems - completed,
       }));
-      setSrsProgression(null);
+      dismissSRSCard();
       isFinishedRef.current = false;
       setIsFinished(false);
       hasCheckedFinalSubmissionsRef.current = false;
@@ -2315,6 +2188,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     if (ankiUndo.cancelling.current) return;
     let checkpoint = ankiUndo.grade.current;
     if (!isGroupedAnswer || questionType === "meaning") {
+      dismissSRSCard();
       closeAnkiUndo();
       const ankiQuestion = undoEnabled && !requiresTypedReviewAnswer(item.srsStage, questionOptions) &&
         (ankiCardModeScope === "both" || ankiCardModeScope === questionType);
@@ -2482,6 +2356,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     // A completed item must be durable locally before the queue can advance.
     if (isItemComplete && !updatedItems[itemIndex].submitted && apiToken) {
       const currentSRSStage = updatedItems[itemIndex].srsStage || 1;
+      const subjectLevel = updatedItems[itemIndex].subject.data.level;
       const createdAt = resolveProgressCreatedAt(
         updatedItems[itemIndex].availableAt,
         new Date().toISOString(),
@@ -2498,6 +2373,37 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
         readingIncorrectCount: readingIncorrect,
         createdAt,
         availableAt: updatedItems[itemIndex].availableAt ?? null,
+      };
+
+      // Only the most recent grade can show feedback, once. Undoable grades
+      // are released on a later answer, after their popup has already shown.
+      pendingSrsAssignmentRef.current = queuedReview.assignmentId;
+      const showSrsProgression = (response: ReviewSubmissionResponse | null = null) => {
+        if (pendingSrsAssignmentRef.current !== queuedReview.assignmentId) return;
+        pendingSrsAssignmentRef.current = null;
+        const mixedSession = mixedRef.current;
+        if (!shouldShowSrsProgression) return;
+        if (mixedSession && (!mixedSession.active || mixedSession.previous?.id !== `wanikani:${item.id}`)) {
+          return;
+        }
+
+        const startingStage = response?.data.starting_srs_stage ?? currentSRSStage;
+        const endingStage = response?.data.ending_srs_stage ?? predictedReviewStage(
+          startingStage,
+          queuedReview.meaningIncorrectCount,
+          queuedReview.readingIncorrectCount,
+        );
+        setSrsProgression({
+          newLevel: getSrsStageLabel(endingStage),
+          newStage: endingStage,
+          isCorrect: endingStage > startingStage,
+          show: true,
+          nextReviewInterval: formatNextReviewInterval(
+            response?.resources_updated?.assignment?.data?.available_at,
+            endingStage,
+            subjectLevel,
+          ),
+        });
       };
 
       let advanceAfterPersist = shouldAdvanceAfterAnswer;
@@ -2570,6 +2476,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
         }));
 
         if (held && checkpoint) {
+          showSrsProgression();
           const { release, cancel } = held;
           ankiUndo.offer(checkpoint, {
             cancel,
@@ -2596,6 +2503,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
         // update off the answer path so it cannot delay the next question.
         const assignmentCacheUpdate = markReviewSubmittedInAssignmentCaches({
           assignmentId: queuedReview.assignmentId,
+          subjectLevel,
           meaningIncorrectCount: queuedReview.meaningIncorrectCount,
           readingIncorrectCount: queuedReview.readingIncorrectCount,
           completedAt: createdAt ?? new Date().toISOString(),
@@ -2618,6 +2526,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
               queuedReview.readingIncorrectCount,
               {
                 subjectId: updatedItems[itemIndex].subjectId,
+                subjectLevel,
                 availableAt: updatedItems[itemIndex].availableAt ?? null,
                 createdAt,
                 currentSrsStage: currentSRSStage,
@@ -2626,50 +2535,11 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
           )
           .then(({ response, failure }) => {
             if (response) {
-              clearSubmissionFailure(updatedItems[itemIndex].assignmentId);
-
-              const startingStage = response.data.starting_srs_stage;
-              const endingStage = response.data.ending_srs_stage;
-              const availableAt =
-                response.resources_updated.assignment.data.available_at;
-              const progressionIsCorrect = endingStage > startingStage;
-              const nextReviewInterval = formatNextReviewTime(
-                availableAt,
-                endingStage,
-              );
-
-              if (shouldShowSrsProgression && (!mixedRef.current || (mixedRef.current.active && mixedRef.current.previous?.id === `wanikani:${updatedItems[itemIndex].id}`))) {
-                setSrsProgression({
-                  newLevel: getSRSLevelName(endingStage),
-                  newStage: endingStage,
-                  isCorrect: progressionIsCorrect,
-                  show: true,
-                  nextReviewInterval,
-                });
-              }
-            } else {
-              if (failure) {
-                upsertFailedSubmission(failure);
-              }
-
-              if (shouldShowSrsProgression && (!mixedRef.current || (mixedRef.current.active && mixedRef.current.previous?.id === `wanikani:${updatedItems[itemIndex].id}`))) {
-                const progression = calculateSRSProgression(
-                  currentSRSStage,
-                  updatedItems[itemIndex].meaningIncorrect,
-                  updatedItems[itemIndex].readingIncorrect,
-                  isRadical,
-                  isVocabWithoutReading,
-                );
-
-                setSrsProgression({
-                  newLevel: getSRSLevelName(progression.newStage),
-                  newStage: progression.newStage,
-                  isCorrect: progression.isCorrect,
-                  show: true,
-                  nextReviewInterval: progression.nextReviewInterval,
-                });
-              }
+              clearSubmissionFailure(queuedReview.assignmentId);
+            } else if (failure) {
+              upsertFailedSubmission(failure);
             }
+            showSrsProgression(response);
           })
           .catch((error) => {
             console.error("Error in submission process:", error);
@@ -2700,6 +2570,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
         hasQuestionsAfterThisOne
       ) {
         // Advance now and save later, keeping this answer correctable.
+        showSrsProgression();
         advanceAfterPersist = false;
         deferredCompletionRef.current = {
           itemId: item.id,
@@ -2733,11 +2604,6 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     releaseAnswerGuard();
   };
 
-  // Function to dismiss SRS progression card
-  const dismissSRSCard = () => {
-    setSrsProgression(null);
-  };
-
   // Turn the most recent correct answer into a wrong one. Only possible while
   // that answer has not been saved: either its item still has an unanswered
   // part, or its completion is being held in deferredCompletionRef.
@@ -2759,7 +2625,10 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     }
     const isMeaning = questionType === "meaning";
     if (!(isMeaning ? target.meaningDone : target.readingDone)) return false;
-    if (isDeferred) deferredCompletionRef.current = null;
+    if (isDeferred) {
+      deferredCompletionRef.current = null;
+      dismissSRSCard();
+    }
 
     const wasCountedCorrect = isMeaning
       ? target.meaningCorrectlyAnswered === true
@@ -2831,6 +2700,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     questionType: "meaning" | "reading",
   ) => {
     if (mixedRef.current && (!mixedRef.current.active || currentQuestionRef.current?.itemId !== item.id)) return;
+    dismissSRSCard();
     closeAnkiUndo();
     void flushDeferredCompletion();
     const newQuestion: ReviewQueueQuestion = {
@@ -2847,6 +2717,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
     questionType: "meaning" | "reading",
   ) => {
     if (mixedRef.current && (!mixedRef.current.active || currentQuestionRef.current?.itemId !== item.id)) return;
+    dismissSRSCard();
     closeAnkiUndo();
     void flushDeferredCompletion();
     lastAdvancedItemIdRef.current = null;
@@ -2992,8 +2863,8 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
 
   const mixedActive = mixed?.active;
   useEffect(() => {
-    if (mixedActive === false) setSrsProgression(null);
-  }, [mixedActive]);
+    if (mixedActive === false) dismissSRSCard();
+  }, [mixedActive, dismissSRSCard]);
 
   const mixedWrapUpId = mixed?.wrapUpRequest?.id;
   useEffect(() => {

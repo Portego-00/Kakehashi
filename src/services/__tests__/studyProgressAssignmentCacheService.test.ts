@@ -141,6 +141,32 @@ describe("studyProgressAssignmentCacheService", () => {
     );
   });
 
+  it.each([[3, 2], [5, 3], [8, 6]])("estimates stage %i after a grouped miss as %i while offline", async (stage, expected) => {
+    const { service, getAsyncAssignment, getPermanentAssignment } = loadModule(
+      makeAssignment({ srs_stage: stage })
+    );
+    await service.markReviewSubmittedInAssignmentCaches({
+      assignmentId: 42,
+      meaningIncorrectCount: 1,
+      readingIncorrectCount: 1,
+      completedAt: "2026-05-28T14:05:00.000Z",
+    });
+    expect(getAsyncAssignment().data.srs_stage).toBe(expected);
+    expect(getPermanentAssignment().data.srs_stage).toBe(expected);
+  });
+
+  it("uses the accelerated Apprentice interval for level 1 and 2 subjects", async () => {
+    const { service, getAsyncAssignment } = loadModule(makeAssignment({ srs_stage: 3 }));
+    await service.markReviewSubmittedInAssignmentCaches({
+      assignmentId: 42,
+      subjectLevel: 2,
+      meaningIncorrectCount: 1,
+      readingIncorrectCount: 0,
+      completedAt: "2026-05-28T14:05:00.000Z",
+    });
+    expect(getAsyncAssignment().data.available_at).toBe("2026-05-28T18:05:00.000Z");
+  });
+
   it("uses exact API review timing when a live response is available", async () => {
     const { service, getAsyncAssignment } = loadModule(
       makeAssignment({
