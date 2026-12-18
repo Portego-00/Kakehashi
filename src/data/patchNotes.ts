@@ -63,6 +63,12 @@ export const PATCH_NOTES: PatchNote[] = [
     date: "2026-12-18",
     changes: [
       {
+        type: "improvement",
+        title: "iPhone Duo and Other Foldables",
+        description:
+          "Lessons and reviews now adjust to the space above the keyboard on both the cover screen and the larger inner display.",
+      },
+      {
         type: "fix",
         title: "Anki SRS Feedback",
         description:
