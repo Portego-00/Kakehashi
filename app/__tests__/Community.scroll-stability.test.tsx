@@ -1,6 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
-import { Keyboard, ScrollView } from "react-native";
+import { Keyboard, ScrollView, StyleSheet } from "react-native";
 
 let mockFocus: (() => void) | undefined;
 const mockIssue = (index: number) => ({ id: `issue-${index}`, user_username: "Viewer", title: `Issue ${index}`, content: "A conversation", status: "open", created_at: "2026-10-01T12:00:00Z", updated_at: "2026-10-01T12:00:00Z", likes_count: 0, reply_count: 0 });
@@ -16,7 +16,8 @@ jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("expo-video", () => ({ VideoView: () => null, useVideoPlayer: () => ({}) }));
 jest.mock("expo-image-picker", () => ({}));
-jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
+const mockInsets = { top: 0, bottom: 0, left: 0, right: 0 };
+jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => mockInsets }));
 jest.mock("react-native-markdown-display", () => { const { Text } = jest.requireActual("react-native"); return function MockMarkdown({ children }: { children: string }) { mockMarkdownRendered(children); return <Text>{children}</Text>; }; });
 jest.mock("../../src/contexts/AuthContext", () => ({ useSession: () => ({ isLoading: false }) }));
 jest.mock("../../src/utils/store", () => ({
@@ -53,6 +54,26 @@ test("quiet focus refresh keeps loaded issue pages and their scroll anchors", as
   await screen.findByText("Issue 39");
   await act(async () => { mockFocus?.(); });
   await waitFor(() => expect(screen.getByText("Issue 39")).toBeTruthy());
+});
+
+test.each([0, 84])("keeps issue thread margins inside the %i pt right inset", async (right) => {
+  mockInsets.right = right;
+  try {
+    const screen = render(<IssueDetailScreen />);
+    await screen.findByText("Issue 0");
+    const scroll = screen.UNSAFE_getByType(ScrollView);
+    expect(StyleSheet.flatten(scroll.props.contentContainerStyle)).toMatchObject({
+      paddingLeft: 16,
+      paddingRight: 16 + right,
+    });
+    const header = screen.getByTestId("issue-detail-header");
+    expect(StyleSheet.flatten(header.props.style)).toMatchObject({
+      paddingLeft: 0,
+      paddingRight: right,
+    });
+  } finally {
+    mockInsets.right = 0;
+  }
 });
 
 test("opening the reply keyboard does not scroll the entire conversation", async () => {

@@ -302,14 +302,15 @@ export default function IssueDetailScreen() {
 
       {/* Custom Header */}
       <View
+        testID="issue-detail-header"
         style={[
           styles.header,
           {
             backgroundColor: theme.headerBackground,
             borderBottomColor: theme.border,
             paddingTop: resolveFixedHeaderTopPadding(insets.top),
-            paddingLeft: 16 + insets.left,
-            paddingRight: 16 + insets.right,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
           },
         ]}
       >
@@ -346,7 +347,7 @@ export default function IssueDetailScreen() {
         scrollEventThrottle={100}
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingLeft: insets.left, paddingRight: insets.right },
+          { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
         ]}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
@@ -1039,7 +1040,7 @@ const styles = StyleSheet.create({
     minWidth: 32,
   },
   scrollContent: {
-    padding: 16,
+    paddingTop: 16,
     paddingBottom: 40,
   },
   section: {

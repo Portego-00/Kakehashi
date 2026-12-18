@@ -62,6 +62,7 @@ import { SvgXml } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import AudioSessionManager from "../modules/AudioSessionManager";
 import { VoiceAnswerStatus } from "./VoiceAnswerStatus";
+import AnkiAnswerScrollView from "./AnkiAnswerScrollView";
 import { Subject as WKSubject } from "../types/wanikani";
 import {
   AnswerCheckerResult,
@@ -1433,6 +1434,7 @@ export default function ReviewQuestionScreen({
   }, []);
   const {
     activeKeyboardHeight,
+    isTrustedLiveKeyboardHeight,
     iosKeyboardVisible,
     iosKeyboardAvoidingEnabled,
     iosKeyboardAvoidingEnabledRef,
@@ -1440,7 +1442,6 @@ export default function ReviewQuestionScreen({
     postureKey,
     isIpadOrMacFormFactor,
     shouldUseDockedKeyboardBudget,
-    stableDockedKeyboardHeight,
     dockedKeyboardInset,
     syncAndroidKeyboardMetrics,
   } = useReviewKeyboardLayout({
@@ -1892,9 +1893,6 @@ export default function ReviewQuestionScreen({
   const hasContextHint = !audioPrompt && displayedContextSentencesHint.length > 0;
   const isContextHintVisible =
     hasContextHint && (contextHintDisplayMode === "visible" || showContextHint);
-  const useContentSizedAnkiCard =
-    effectiveAnkiCardMode &&
-    (ankiWrongOptionsVisible || !isCurrentQuestionAnkiRevealed || !effectiveAnkiButtonlessMode);
   const PromptScrollView = effectiveAnkiCardMode ? Animated.ScrollView : ScrollView;
   const shouldShowReviewItemMetadataInLayout =
     subjectJLPTLevel !== null ||
@@ -5074,6 +5072,11 @@ export default function ReviewQuestionScreen({
       return;
     }
 
+    gradeButtonlessTap(event);
+  };
+
+  const gradeButtonlessTap = (event: GestureResponderEvent) => {
+    if (navigatingToDetail || pendingAnkiSubmitCallbackRef.current) return;
     // A bubbling touch can originate in a text child, so locationX is not
     // necessarily relative to the review pane.
     const { left, width: hitAreaWidth } = buttonlessGestureBoundsRef.current;
@@ -5828,15 +5831,13 @@ export default function ReviewQuestionScreen({
   // Mirror ReviewKeyboardAvoidingView's iOS paddingBottom (+10pt matches keyboardVerticalOffset).
   // On iOS, IosReviewKeyboardAvoidingView returns { paddingBottom: 0 } when disabled/closed,
   // overriding styles.questionContainer's 16pt bottom padding; on Android, 16pt remains.
+  const liveKeyboardInset =
+    Platform.OS === "ios" && activeKeyboardHeight > 0
+      ? Math.max(0, activeKeyboardHeight - noteModalInsets.bottom + 10)
+      : activeKeyboardHeight;
   const liveKeyboardInsetForFallback =
-    !shouldUseDockedKeyboardBudget &&
-    !isPausedOnAnswer &&
-    !hideTypedAnswerInput &&
-    !effectiveAnkiCardMode &&
-    activeKeyboardHeight > 0
-      ? Platform.OS === "ios"
-        ? Math.max(0, activeKeyboardHeight - noteModalInsets.bottom + 10)
-        : activeKeyboardHeight
+    !shouldUseDockedKeyboardBudget && !isPausedOnAnswer && !hideTypedAnswerInput && !effectiveAnkiCardMode
+      ? liveKeyboardInset
       : 0;
   const stableKeyboardInset = shouldUseDockedKeyboardBudget
     ? dockedKeyboardInset
@@ -6724,26 +6725,53 @@ export default function ReviewQuestionScreen({
     (windowHeight <= 720 ||
       (stableKeyboardInset > 0 && verticalSpaceAboveDockedKeyboard <= 440)) &&
     !effectiveAnkiCardMode;
+  const isTypedContextHint =
+    isContextHintVisible && !effectiveAnkiCardMode && !isPausedOnAnswer && !hideTypedAnswerInput;
   const isContextHintKeyboardDownExpanded =
-    isCompactShortContextHint &&
-    activeKeyboardHeight === 0 &&
-    !isPausedOnAnswer &&
-    !hideTypedAnswerInput;
-  const contextHintKeyboardCap =
-    isContextHintVisible && !effectiveAnkiCardMode
-      ? isWideFoldableSideContextHint
-        ? Math.round(58 / normalizedAppTextScale)
-        : isCompactShortContextHint
-          ? Math.round(
-              (shouldUseCompactSrsProgressionCard && srsProgression ? 34 : 38) /
-                normalizedAppTextScale,
-            )
-          : normalizedAppTextScale > 1
-            ? Math.round(52 / normalizedAppTextScale)
-            : stableKeyboardInset > 0 && verticalSpaceAboveDockedKeyboard <= 540
-              ? 48
-              : Number.POSITIVE_INFINITY
+    isCompactShortContextHint && isTypedContextHint && activeKeyboardHeight === 0;
+  // Open hints are outside the locked prompt band. Use the actual keyboard
+  // on this display so a shorter keyboard can give space back to the examples.
+  // Side-by-side layouts keep the answer bar in a separate column.
+  const effectiveContextHintPaneHeight =
+    isContextHintKeyboardDownExpanded ||
+    (isCompactShortContextHint && isTypedContextHint && isTrustedLiveKeyboardHeight)
+      ? Math.max(
+          0,
+          paneHeightKeyboardClosed -
+            liveKeyboardInset -
+            (useCompactTypedLayout ? 0 : answerBarHeight + estimatedMetadataHeight + estimatedExtraAnswerHeight),
+        )
+      : estimatedPromptHeight;
+  // Share the available height between the prompt and the scrollable examples.
+  // Reserve at least one translated sentence, then keep the selected font size
+  // whenever it fits. A dismissed keyboard gives that space back to the prompt.
+  const stackedContextHeight =
+    effectiveContextHintPaneHeight -
+    openContextHintTopPadding -
+    (isVocabularyFrequencyBadgeVisible ? Math.round(24 * textScaleReserveFactor) : 0) -
+    (shouldShowContextHintControls ? 48 : 12) -
+    20;
+  const contextHintPromptCap = (() => {
+    if (!isContextHintVisible || effectiveAnkiCardMode) return Number.POSITIVE_INFINITY;
+    if (isWideFoldableSideContextHint) return Math.round(58 / normalizedAppTextScale);
+    if (isCompactShortContextHint) {
+      const minHeight = shouldUseCompactSrsProgressionCard && srsProgression ? 34 : 38;
+      if (!isTypedContextHint || useCompactTypedLayout || !adaptiveDuoReviewLayout) {
+        return Math.round(minHeight / normalizedAppTextScale);
+      }
+      // Additional sentences can scroll. Give them up to half of a short pane.
+      const sentenceReserve = displayedContextSentencesHint.length > 1
+        ? Math.max(56, Math.min(96, stackedContextHeight / 2))
+        : 56;
+      const availableSize = (stackedContextHeight - sentenceReserve) / 1.32;
+      return Math.floor(Math.max(minHeight, availableSize) / normalizedAppTextScale);
+    }
+    if (normalizedAppTextScale > 1) return Math.round(52 / normalizedAppTextScale);
+    if (isTypedContextHint && adaptiveDuoReviewLayout) return Number.POSITIVE_INFINITY;
+    return stableKeyboardInset > 0 && verticalSpaceAboveDockedKeyboard <= 540
+      ? 48
       : Number.POSITIVE_INFINITY;
+  })();
   const effectivePromptCharacterSize = (() => {
     const rawSize = !adaptiveDuoReviewLayout
       ? baselinePromptCharacterSize
@@ -6765,7 +6793,7 @@ export default function ReviewQuestionScreen({
         : Number.POSITIVE_INFINITY;
     return Math.min(
       rawSize,
-      contextHintKeyboardCap,
+      contextHintPromptCap,
       compactAnkiDetailCap,
     );
   })();
@@ -6871,27 +6899,6 @@ export default function ReviewQuestionScreen({
   const promptOverflowsUnifiedBand =
     useUnifiedPromptBand &&
     availablePromptHeight < renderedPromptGlyphHeight;
-  const compactContextHintAvailableHeight =
-    estimatedPromptHeight +
-    (Platform.OS !== "ios" &&
-    activeKeyboardHeight > 0 &&
-    activeKeyboardHeight < stableDockedKeyboardHeight
-      ? stableDockedKeyboardHeight - activeKeyboardHeight
-      : 0);
-  // When the keyboard is dismissed on typed reviews, let the context hint card
-  // expand into the open vertical space above the answer bar while keeping the
-  // kanji size and vertical anchor invariant. In side-by-side compactTypedLayout
-  // the answer bar sits beside the prompt, so don't subtract answerBarHeight.
-  const keyboardDownPaneForContextHint = Math.max(
-    0,
-    paneHeightKeyboardClosed -
-      (useCompactTypedLayout ? 0 : answerBarHeight) -
-      (useCompactTypedLayout ? 0 : estimatedMetadataHeight) -
-      (useCompactTypedLayout ? 0 : estimatedExtraAnswerHeight),
-  );
-  const effectiveContextHintPaneHeight = isContextHintKeyboardDownExpanded
-    ? keyboardDownPaneForContextHint
-    : compactContextHintAvailableHeight;
   const compactContextHintScrollMaxHeight = isWideFoldableSideContextHint
     ? Math.max(
         110,
@@ -6910,14 +6917,8 @@ export default function ReviewQuestionScreen({
               ? 128
               : 136,
           Math.floor(
-            effectiveContextHintPaneHeight -
-              openContextHintTopPadding -
-              Math.ceil(effectivePromptCharacterSize * normalizedAppTextScale * 1.32) -
-              (isVocabularyFrequencyBadgeVisible
-                ? Math.round(24 * textScaleReserveFactor)
-                : 0) -
-              (shouldShowContextHintControls ? 48 : 12) -
-              20,
+            stackedContextHeight -
+              Math.ceil(effectivePromptCharacterSize * normalizedAppTextScale * 1.32),
           ),
         ),
       );
@@ -8098,7 +8099,7 @@ export default function ReviewQuestionScreen({
           style={[
             styles.reviewInteractionPane,
             useCompactTypedLayout && styles.compactTypedPane,
-            useContentSizedAnkiCard && styles.ankiContentSizedPane,
+            effectiveAnkiCardMode && styles.ankiContentSizedPane,
             ankiWrongOptionsVisible && styles.ankiWrongChoicePane,
             shouldShowPausedSubjectDetails &&
               styles.reviewInteractionPaneWithDetails,
@@ -8122,9 +8123,9 @@ export default function ReviewQuestionScreen({
             },
             useCompactTypedLayout && styles.compactTypedPrompt,
             ankiWrongOptionsVisible && { display: "none" },
-            useContentSizedAnkiCard && styles.ankiContentSizedPrompt,
-            useContentSizedAnkiCard && isContextHintVisible && styles.ankiContextHintPrompt,
-            useContentSizedAnkiCard && ankiPreCardOverlayInset > 0 && { minHeight: 120 + ankiPreCardOverlayInset },
+            effectiveAnkiCardMode && styles.ankiContentSizedPrompt,
+            effectiveAnkiCardMode && isContextHintVisible && styles.ankiContextHintPrompt,
+            effectiveAnkiCardMode && ankiPreCardOverlayInset > 0 && { minHeight: 120 + ankiPreCardOverlayInset },
             isCompactPausedCardLayout && { minHeight: 108 },
             hideTypedAnswerInput && !isPausedOnAnswer && { minHeight: isCompactVerticalReviewLayout ? 84 : Math.max(110, windowHeight * 0.17) },
             isCompactShortContextHint && {
@@ -8145,9 +8146,9 @@ export default function ReviewQuestionScreen({
               },
             useCompactTypedLayout && styles.compactTypedPrompt,
             ankiWrongOptionsVisible && { display: "none" },
-            useContentSizedAnkiCard && styles.ankiContentSizedPrompt,
-            useContentSizedAnkiCard && isContextHintVisible && styles.ankiContextHintPrompt,
-            useContentSizedAnkiCard &&
+            effectiveAnkiCardMode && styles.ankiContentSizedPrompt,
+            effectiveAnkiCardMode && isContextHintVisible && styles.ankiContextHintPrompt,
+            effectiveAnkiCardMode &&
               ankiPreCardOverlayInset > 0 &&
               !isContextHintVisible && { minHeight: 120 + ankiPreCardOverlayInset },
             // When open context sentences make the Anki prompt scrollable, end
@@ -8465,7 +8466,7 @@ export default function ReviewQuestionScreen({
             key={`anki-card-${currentQuestionKey}`}
             layout={ankiLayoutTransition}
             style={[
-              styles.ankiCardContainer,
+              styles.ankiContentSizedCard,
               {
                 marginLeft: 16,
                 marginRight:
@@ -8474,18 +8475,10 @@ export default function ReviewQuestionScreen({
                     ? noteModalInsets.right
                     : 0),
               },
-              useContentSizedAnkiCard && styles.ankiContentSizedCard,
-              effectiveAnkiButtonlessMode && isCurrentQuestionAnkiRevealed && !ankiWrongOptionsVisible &&
-                styles.ankiButtonlessNaturalHeight,
             ]}
           >
             <TouchableOpacity
-              style={[
-                styles.ankiAnswerContainer,
-                useContentSizedAnkiCard && styles.ankiContentSizedCard,
-                effectiveAnkiButtonlessMode && isCurrentQuestionAnkiRevealed && !ankiWrongOptionsVisible &&
-                  styles.ankiButtonlessNaturalHeight,
-              ]}
+              style={[styles.ankiContentSizedCard, styles.ankiAnswerContainer]}
               onPress={
                 !isCurrentQuestionAnkiRevealed ? handleAnkiRevealAnswer : undefined
               }
@@ -8544,23 +8537,22 @@ export default function ReviewQuestionScreen({
               style={[
                 styles.ankiContentContainer,
                 ankiContainerStyle,
-                isCompactAnkiViewport &&
+                (isCompactAnkiViewport || effectiveAnkiButtonlessMode) &&
                   isCurrentQuestionAnkiRevealed &&
                   !ankiWrongOptionsVisible && {
                     maxHeight: maxAnkiRevealedContentHeight,
                   },
-                effectiveAnkiButtonlessMode && !ankiWrongOptionsVisible && styles.ankiButtonlessNaturalHeight,
                 theme.isDark && { backgroundColor: "#000000" },
               ]}
             >
               {/* Answer display area */}
               {!ankiWrongOptionsVisible ? (
-              <ScrollView
+              <AnkiAnswerScrollView
                 key={currentQuestionKey}
-                style={[
-                  styles.ankiAnswerScroll,
-                  effectiveAnkiButtonlessMode && styles.ankiButtonlessNaturalHeight,
-                ]}
+                revealed={isCurrentQuestionAnkiRevealed}
+                buttonless={effectiveAnkiButtonlessMode}
+                onGradeTap={gradeButtonlessTap}
+                style={styles.ankiAnswerScroll}
                 contentContainerStyle={[
                   styles.ankiAnswerSection,
                   isCompactAnkiViewport && {
@@ -8568,11 +8560,6 @@ export default function ReviewQuestionScreen({
                     paddingBottom: 6,
                   },
                 ]}
-                scrollEnabled={isCurrentQuestionAnkiRevealed && !effectiveAnkiButtonlessMode}
-                showsVerticalScrollIndicator={isCurrentQuestionAnkiRevealed && !effectiveAnkiButtonlessMode}
-                keyboardShouldPersistTaps="always"
-                nestedScrollEnabled
-                bounces={false}
               >
                 <View
                   style={[
@@ -8794,7 +8781,7 @@ export default function ReviewQuestionScreen({
                     </Text>
                   </View>
                 )}
-              </ScrollView>
+              </AnkiAnswerScrollView>
               ) : null}
 
               {showAnkiReplayButton && !ankiWrongOptionsVisible && (
@@ -10708,12 +10695,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   // Anki Card Mode Styles
-  ankiCardContainer: {
-    flex: 1,
-    position: "relative",
-  },
   ankiAnswerContainer: {
-    flex: 1,
     alignSelf: "stretch",
     justifyContent: "flex-end",
   },
@@ -10853,14 +10835,6 @@ const styles = StyleSheet.create({
   ankiAnswerScroll: {
     flexGrow: 0,
     flexShrink: 1,
-  },
-  // Buttonless swipes control grading and navigation. Give its answer the
-  // space it needs instead of requiring a conflicting scroll gesture.
-  ankiButtonlessNaturalHeight: {
-    flex: 0,
-    flexGrow: 0,
-    flexShrink: 0,
-    flexBasis: "auto",
   },
   ankiBlurContainer: {
     position: "relative",

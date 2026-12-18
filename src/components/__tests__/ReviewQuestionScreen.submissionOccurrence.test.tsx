@@ -113,6 +113,7 @@ const mockAuthState: { apiToken: string | null; userData: { username: string } |
 };
 
 const mockSettings = {
+  appTextSizeScale: 1,
   reviewMultipleChoiceEnabled: false,
   allowMarkingCorrectAnswersWrong: false,
   hideReviewWrapUpButton: false,
@@ -3915,6 +3916,98 @@ async function withDuoReviewHarness(
     act(() => Dimensions.set({ window: originalWindow }));
   }
 }
+
+describe("review layout with context and long buttonless answers", () => {
+  const item = makeReviewTestItem({
+    id: 2652, object: "vocabulary", characters: "先日",
+    meaning: "The Other Day", reading: "せんじつ",
+  });
+  const iphone = { width: 402, height: 874, insets: { top: 62, right: 0, bottom: 34, left: 0 } };
+  const proMax = { ...iphone, width: 440, height: 956 };
+  const cover = { width: 466, height: 678, insets: DUO_COVER_INSETS };
+
+  it.each([
+    { viewport: iphone, keyboard: 300, scale: 1 },
+    { viewport: iphone, keyboard: 300, scale: 0.5 },
+    { viewport: proMax, keyboard: 300, scale: 1 },
+    { viewport: proMax, keyboard: 300, scale: 0.5 },
+    { viewport: cover, keyboard: 265, scale: 1 },
+    { viewport: cover, keyboard: 265, scale: 0.5 },
+  ])("honors the $scale× context prompt size on a $viewport.width pt screen", async ({ viewport, keyboard, scale }) => {
+    await withDuoReviewHarness(
+      { ...viewport, settings: { ankiCardMode: false, reviewCharacterFontScale: scale, reviewSearchButtonEnabled: true } },
+      ({ emitKeyboard }) => {
+        const view = render(
+          <ReviewQuestionScreen
+            item={item}
+            questionType="meaning"
+            onAnswer={jest.fn()}
+            contextSentencesHint={[{ ja: "先日はありがとうございました。", en: "Thank you for the other day." }]}
+            contextHintDisplayMode="visible"
+          />,
+        );
+        try {
+          const { width, height, insets } = viewport;
+          const promptSize = () => view.UNSAFE_getByType(ReviewPromptCharacters).props.size;
+          const preferred = Math.min(96, (width - insets.right - insets.left) * 0.25 * scale);
+          emitKeyboard("keyboardDidShow", { height: keyboard, width, screenX: 0, screenY: height - keyboard });
+          if (viewport === cover && scale === 1) {
+            expect(promptSize()).toBeGreaterThan(60);
+            expect(promptSize()).toBeLessThanOrEqual(preferred);
+          } else {
+            expect(promptSize()).toBe(preferred);
+          }
+          emitKeyboard("keyboardDidChangeFrame", { height: 0, width, screenX: 0, screenY: height });
+          expect(promptSize()).toBe(preferred);
+        } finally {
+          view.unmount();
+        }
+      },
+    );
+  });
+
+  it.each([iphone, cover])("lets overflowing buttonless answers scroll on a $width pt screen", async (viewport) => {
+    await withDuoReviewHarness(
+      { ...viewport, settings: {
+        ankiCardMode: true, ankiButtonlessMode: true, ankiGroupQuestions: true,
+        ankiShowOtherAcceptedAnswersAndUserSynonyms: true, appTextSizeScale: 1.5,
+      } },
+      async () => {
+        const data = item.subject.data;
+        const alternatives = Array.from({ length: 17 }, (_, i) => ({
+          meaning: `Alternative meaning ${i}`, primary: false, accepted_answer: true,
+        }));
+        const longItem = { ...item, subject: { ...item.subject, data: {
+          ...data, meanings: [...data.meanings, ...alternatives],
+        } } };
+        const onAnswer = jest.fn();
+        const view = render(<ReviewQuestionScreen item={longItem} questionType="meaning" onAnswer={onAnswer} />);
+        try {
+          fireEvent.press(view.getByLabelText("Reveal answer"));
+          const card = view.getByTestId("anki-card-container");
+          expect(StyleSheet.flatten(card.props.style).flexShrink).toBe(1);
+          const scroll = within(card).UNSAFE_getByType(ScrollView);
+          const layout = (height: number) => fireEvent(scroll, "layout", {
+            nativeEvent: { layout: { x: 0, y: 0, width: 360, height } },
+          });
+          layout(540);
+          fireEvent(scroll, "contentSizeChange", 360, 520);
+          expect(scroll.props.scrollEnabled).toBe(false);
+          layout(320);
+          expect(scroll.props.scrollEnabled).toBe(true);
+          expect(scroll.props.showsVerticalScrollIndicator).toBe(true);
+          expect(onAnswer).not.toHaveBeenCalled();
+          fireEvent.press(view.getByText("The Other Day"), { nativeEvent: { pageX: 300 } });
+          await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(2));
+          expect(onAnswer).toHaveBeenCalledWith(longItem, "meaning", true, false, true);
+          expect(onAnswer).toHaveBeenCalledWith(longItem, "reading", true, false, true);
+        } finally {
+          view.unmount();
+        }
+      },
+    );
+  });
+});
 
 it("scales kanji prompt, compacts metadata, clears cover insets, and tracks Kana Flick frame jumps on iPhone Duo", async () => {
   const kanjiItem = makeReviewTestItem({
