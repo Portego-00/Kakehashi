@@ -401,6 +401,38 @@ describe("review parent manual-correction accounting", () => {
       );
     });
 
+    it("shows Burned immediately and replaces it on the next correct Anki grade", async () => {
+      mockAnkiGroupQuestions = true;
+      mockSrsDisplayMode = "normal";
+      mockReviewOrder = "descendingSrsStage";
+      addCachedReviews(3);
+      mockDashboard.assignments[1].data.srs_stage = 8;
+      mockQueueProgress.mockResolvedValueOnce({
+        queued: false,
+        response: {
+          data: { starting_srs_stage: 8, ending_srs_stage: 9 },
+          resources_updated: { assignment: { data: { srs_stage: 9, available_at: null } } },
+        },
+      });
+      const screen = render(<ReviewScreen />);
+      await screen.findByTestId("accounting-question");
+      const burnId = currentQuestion().item.id;
+      expect(currentQuestion().item.srsStage).toBe(8);
+
+      await grouped(true, true);
+      expect(mockQueueProgress).not.toHaveBeenCalled();
+      expect(currentQuestion().srsProgression).toMatchObject({
+        newLevel: "Burned", newStage: 9, isCorrect: true,
+      });
+
+      await grouped(true, true);
+      expect(mockQueueProgress).toHaveBeenCalledTimes(1);
+      expect(mockQueueProgress.mock.calls[0][1]).toBe(burnId);
+      expect(currentQuestion().srsProgression).toMatchObject({
+        newLevel: "Apprentice IV", newStage: 4, isCorrect: true,
+      });
+    });
+
     it("keeps a late confirmation from replacing the red SRS popup for a retried card", async () => {
       mockSrsDisplayMode = "normal";
       addCachedReviews(3);
