@@ -59,7 +59,7 @@ describe("ImmersionKit browser transport", () => {
     const calls = fetchMock.mock.calls.map(([input, init]) => ({ url: String(input), init }));
     expect(calls.map(({ url }) => url)).not.toContain("/api/study/immersion");
     const searchCall = calls.find(({ url }) => url.startsWith("https://apiv2.immersionkit.com/search?"));
-    expect(Object.fromEntries(new URL(searchCall!.url).searchParams)).toEqual({ q: "家族", exactMatch: "true", limit: "50", offset: "0" });
+    expect(Object.fromEntries(new URL(searchCall!.url).searchParams)).toEqual({ q: "家族", exact_match: "true", limit: "50", offset: "0" });
     expect(searchCall?.init).toEqual(expect.objectContaining({
       headers: { Accept: "application/json" },
       cache: "no-store",
@@ -67,6 +67,20 @@ describe("ImmersionKit browser transport", () => {
       referrerPolicy: "no-referrer",
     }));
     expect(searchCall?.init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("discards reading-only results before capping the context list", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      if (String(input).endsWith("/index_meta")) return Response.json({ data: {} });
+      return Response.json({ examples: [
+        ...Array.from({ length: 50 }, (_, i) => ({ sentence: "ひっく", translation: "Hic.", title: "re_zero", sound: `${i}.mp3` })),
+        { sentence: "九時ですね。", translation: "It's nine.", title: "re_zero" },
+      ] });
+    }));
+
+    await expect(fetchImmersionExamples("九", ["*"])).resolves.toEqual([
+      expect.objectContaining({ sentence: "九時ですね。" }),
+    ]);
   });
 
   it("uses the same-origin route only when the browser cannot reach the public API", async () => {

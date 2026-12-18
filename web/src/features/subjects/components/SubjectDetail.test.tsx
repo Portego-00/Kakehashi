@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildImmersionExamples } from "@/features/study/immersion-kit";
+import { immersionKitSearch } from "@/features/study/immersion-kit";
 import { createListRepository } from "@/features/subjects/lists";
 import { useJapaneseVoice } from "@/features/speech/use-japanese-voice";
 import type { StudyMaterial, Subject } from "@/types/wanikani";
@@ -167,7 +167,7 @@ function renderAudioSubject() {
     pitchAccents={[]}
     usagePatterns={[]}
     immersionExamples={[
-      ...buildImmersionExamples([{ title: "test_anime", sentence: "熱心な人です", sentence_with_furigana: "熱心[ねっしん]な 人[ひと]です", translation: "A devoted person." }], {}, []),
+      ...immersionKitSearch("熱心", []).buildExamples([{ title: "test_anime", sentence: "熱心な人です", sentence_with_furigana: "熱心[ねっしん]な 人[ひと]です", translation: "A devoted person." }], {}),
       { title: "Re:Zero", sentence: "そんな熱心に見つめられると", translation: "It is embarrassing when you stare so intently.", audio: "https://example.com/re-zero.mp3" },
       { title: "KonoSuba", sentence: "熱心な信者です", translation: "A devoted believer." },
     ]}

@@ -6,6 +6,17 @@ const LEGACY_MEDIA_BASE = "https://us-southeast-1.linodeobjects.com/immersionkit
 // Folder names from ImmersionKit's public /index_meta response, used if the live index is unavailable.
 export const immersionKitDecks: Readonly<Record<string, { title: string; category: string }>> = decks;
 
+export function createImmersionKitSearch(query: string, exactMatch = true) {
+  // WaniKani marks prefixes and suffixes with tildes that aren't in the subtitles.
+  const term = query.trim().replace(/^[〜～~]+|[〜～~]+$/gu, "");
+  return {
+    term,
+    // The response uses exactMatch, but the request only accepts exact_match.
+    params: `q=${encodeURIComponent(term)}&exact_match=${exactMatch}`,
+    matches: (sentence: string) => !exactMatch || sentence.includes(term),
+  };
+}
+
 export function immersionKitSingleDeckQuery(sources: readonly string[] | null | undefined) {
   const source = sources?.length === 1 ? sources[0] : undefined;
   return source && Object.hasOwn(immersionKitDecks, source) ? `&index=${encodeURIComponent(source)}` : "";

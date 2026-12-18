@@ -1,9 +1,8 @@
 import type { StudyFilters, StudyQuestion } from "./types";
 import { isDemoMode } from "@/features/demo/runtime";
 import {
-  buildImmersionExamples,
   IMMERSION_KIT_API_BASE,
-  immersionKitSearchUrl,
+  immersionKitSearch,
   type ImmersionExample,
   type ImmersionKitIndexMeta,
   type ImmersionKitSearchPayload,
@@ -108,10 +107,12 @@ function getIndexMeta() {
 }
 
 async function fetchImmersionExamplesDirect(query: string, sources: string[], signal?: AbortSignal): Promise<ImmersionExample[]> {
+  const search = immersionKitSearch(query, sources);
+  if (!search.term) return [];
   const request = createLookupSignal(signal);
   const indexMeta = getIndexMeta();
   try {
-    const response = await fetch(immersionKitSearchUrl(query, sources), {
+    const response = await fetch(search.url, {
       headers: { Accept: "application/json" },
       cache: "no-store",
       credentials: "omit",
@@ -120,7 +121,7 @@ async function fetchImmersionExamplesDirect(query: string, sources: string[], si
     });
     if (!response.ok) throw new ImmersionLookupError(`Immersion lookup failed with ${response.status}.`, response.status, retryDelay(response));
     const payload = await response.json() as ImmersionKitSearchPayload;
-    return buildImmersionExamples(payload.examples, await abortable(indexMeta, request.signal), sources);
+    return search.buildExamples(payload.examples, await abortable(indexMeta, request.signal));
   } finally {
     request.cleanup();
   }

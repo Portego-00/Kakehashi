@@ -23,6 +23,7 @@ describe("immersion source selection", () => {
         return new Response(JSON.stringify({ data: { fate_zero: { title: "Fate Zero", category: "anime" }, skyrim: { title: "Skyrim", category: "games" } } }), { status: 200 });
       }
       return new Response(JSON.stringify({ examples: [
+        { id: "anime_0", sentence: "かぞく", translation: "Family", title: "fate_zero" },
         { id: "anime_1", sentence: "本当の家族だ", translation: "A real family.", title: "fate_zero", image: "one.jpg", sound: "one.mp3" },
         { id: "anime_2", sentence: "家族と帰る", translation: "Go home with family.", title: "fate_zero", image: "two.jpg", sound: "two.mp3" },
         { id: "games_1", sentence: "家族はいない", translation: "No family.", title: "skyrim", image: "game.jpg", sound: "game.mp3" },

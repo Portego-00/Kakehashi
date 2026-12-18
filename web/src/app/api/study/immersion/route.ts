@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
 import {
-  buildImmersionExamples,
   IMMERSION_KIT_API_BASE,
-  immersionKitSearchUrl,
+  immersionKitSearch,
   type ImmersionKitIndexMeta,
   type ImmersionKitSearchPayload,
 } from "@/features/study/immersion-kit";
@@ -30,8 +29,9 @@ export async function POST(request: Request) {
     if (typeof body.query !== "string" || !body.query.trim() || body.query.length > 16) return NextResponse.json({ error: "Invalid query." }, { status: 400 });
     const sourceValues = Array.isArray(body.sources) ? body.sources.filter((value): value is string => typeof value === "string").slice(0, 100) : [];
     if (sourceValues.includes("!")) return NextResponse.json({ example: null });
-    const url = immersionKitSearchUrl(body.query.trim(), sourceValues);
-    const [response, indexMeta] = await Promise.all([fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(12_000), cache: "no-store" }), getIndexMeta()]);
+    const search = immersionKitSearch(body.query, sourceValues);
+    if (!search.term) return NextResponse.json({ examples: [], example: null });
+    const [response, indexMeta] = await Promise.all([fetch(search.url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(12_000), cache: "no-store" }), getIndexMeta()]);
     if (!response.ok) {
       const rateLimited = response.status === 429;
       const retryAfter = response.headers.get("Retry-After");
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
       );
     }
     const payload = await response.json() as ImmersionKitSearchPayload;
-    const examples = buildImmersionExamples(payload.examples, indexMeta, sourceValues);
+    const examples = search.buildExamples(payload.examples, indexMeta);
     return NextResponse.json({ examples, example: examples[0] ?? null });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Immersion lookup failed." }, { status: 502 });

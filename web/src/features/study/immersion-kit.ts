@@ -1,4 +1,4 @@
-import { immersionKitDecks, immersionKitMediaUrl, immersionKitSingleDeckQuery } from "../../../../shared/immersion-kit-media";
+import { createImmersionKitSearch, immersionKitDecks, immersionKitMediaUrl, immersionKitSingleDeckQuery } from "../../../../shared/immersion-kit-media";
 
 export const IMMERSION_KIT_API_BASE = "https://apiv2.immersionkit.com";
 
@@ -17,11 +17,22 @@ export interface ImmersionKitSearchPayload {
   examples?: unknown[];
 }
 
-export function immersionKitSearchUrl(query: string, sources: readonly string[]) {
-  return `${IMMERSION_KIT_API_BASE}/search?q=${encodeURIComponent(query)}&exactMatch=true&limit=50&offset=0${immersionKitSingleDeckQuery(sources)}`;
+export function immersionKitSearch(query: string, sources: readonly string[]) {
+  const search = createImmersionKitSearch(query);
+  return {
+    term: search.term,
+    url: `${IMMERSION_KIT_API_BASE}/search?${search.params}&limit=50&offset=0${immersionKitSingleDeckQuery(sources)}`,
+    buildExamples: (raw: unknown, index: ImmersionKitIndexMeta) =>
+      buildImmersionExamples(raw, index, sources, search.matches),
+  };
 }
 
-export function buildImmersionExamples(rawExamples: unknown, indexMeta: ImmersionKitIndexMeta, sourceValues: readonly string[]): ImmersionExample[] {
+function buildImmersionExamples(
+  rawExamples: unknown,
+  indexMeta: ImmersionKitIndexMeta,
+  sourceValues: readonly string[],
+  matches: (sentence: string) => boolean,
+): ImmersionExample[] {
   if (!Array.isArray(rawExamples)) return [];
   const sources = sourceValues.includes("*") ? new Set<string>() : new Set(sourceValues.filter((value) => value !== "!"));
   const seen = new Set<string>();
@@ -36,7 +47,7 @@ export function buildImmersionExamples(rawExamples: unknown, indexMeta: Immersio
     const sound = typeof candidate.sound === "string" ? candidate.sound : undefined;
     const image = typeof candidate.image === "string" ? candidate.image : undefined;
     const id = typeof candidate.id === "string" ? candidate.id : undefined;
-    if (!sentence || !translation || !sourceTitle || (sources.size && !sources.has(sourceTitle))) continue;
+    if (!sentence || !matches(sentence) || !translation || !sourceTitle || (sources.size && !sources.has(sourceTitle))) continue;
 
     const dedupeKey = `${sourceTitle}\u0000${sentence}\u0000${sound ?? ""}`;
     if (seen.has(dedupeKey)) continue;

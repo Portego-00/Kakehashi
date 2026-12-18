@@ -343,9 +343,9 @@ export async function fetchExampleForVocab(
     return null;
   }
 
-  // Search by characters (not reading) to get better matches
+  // Allow inflections here. matchListeningSentence verifies the target before selection.
   const { results: examples } = await searchImmersionKit(characters, {
-    exactMatch: true,
+    exactMatch: false,
     category: "anime",
     selectedAnimes: config.sessionAnimes,
     limit: 10,
