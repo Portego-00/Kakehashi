@@ -102,5 +102,6 @@ it("releases a grade once and makes subsequent Undo and release harmless", async
     expect(await grade.cancel()).toBe(false);
     await service.syncPendingProgress("token");
     expect(submitReview).toHaveBeenCalledTimes(1);
+    expect(submitReview).toHaveBeenCalledWith("token", 105, 1, 0, payload.createdAt);
   } finally { sqlite.close(); }
 });

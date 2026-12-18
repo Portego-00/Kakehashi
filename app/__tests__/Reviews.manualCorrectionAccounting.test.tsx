@@ -30,6 +30,7 @@ let mockReviewOrder = "lowestLevelFirst";
 let mockAnkiCardMode = false;
 let mockAnkiGroupQuestions = false;
 let mockAnkiUndoEnabled = false;
+let mockSrsDisplayMode = "hidden";
 let mockRequireTypingBeforeBurn = false;
 let mockAnkiScope = "both";
 const mockCancelGrade = jest.fn(async () => true);
@@ -130,7 +131,7 @@ jest.mock("../../src/utils/store", () => ({
     backToBackQuestions: true,
     reviewQuestionOrderEnabled: true,
     meaningFirst: true,
-    srsProgressionCardDisplayMode: "hidden",
+    srsProgressionCardDisplayMode: mockSrsDisplayMode,
     backToBackImmediateRetryIncorrect: true,
     reviewBatchSizeEnabled: mockReviewBatchSizeEnabled,
     reviewBatchSize: mockReviewBatchSize,
@@ -286,6 +287,7 @@ describe("review parent manual-correction accounting", () => {
     mockAnkiCardMode = false;
     mockAnkiGroupQuestions = false;
     mockAnkiUndoEnabled = false;
+    mockSrsDisplayMode = "hidden";
     mockRequireTypingBeforeBurn = false;
     mockAnkiScope = "both";
     mockHoldAnkiReview.mockClear();
@@ -361,6 +363,93 @@ describe("review parent manual-correction accounting", () => {
         q.onAnswer(q.item, "reading", reading, !reading, true);
       });
     };
+
+    it.each([true, false])("does not show a green SRS popup after an incorrect Anki grade with undo %s", async (enabled) => {
+      mockAnkiUndoEnabled = enabled;
+      mockAnkiGroupQuestions = true;
+      mockSrsDisplayMode = "compact";
+      mockReviewOrder = "ascendingSrsStage";
+      addCachedReviews(2);
+      mockDashboard.assignments[1].data.srs_stage = 1;
+      mockQueueProgress.mockResolvedValueOnce({
+        queued: false,
+        response: {
+          data: { starting_srs_stage: 1, ending_srs_stage: 2 },
+          resources_updated: { assignment: { data: { srs_stage: 2, available_at: null } } },
+        },
+      });
+      const screen = render(<ReviewScreen />);
+      await screen.findByTestId("accounting-question");
+      const first = currentQuestion().item.id;
+      await grouped(true, true);
+      expect(currentQuestion().item.id).not.toBe(first);
+      const second = currentQuestion().item.id;
+      expect(mockQueueProgress).toHaveBeenCalledTimes(enabled ? 0 : 1);
+      expect(currentQuestion().srsProgression).toMatchObject({
+        isCorrect: true, newLevel: "Apprentice II", nextReviewInterval: "4h",
+      });
+
+      await grouped(false, true);
+      expect(currentQuestion().srsProgression).toBeUndefined();
+      expect(mockQueueProgress).toHaveBeenCalledTimes(1);
+      expect(mockQueueProgress.mock.calls[0][1]).toBe(first);
+      expect(currentQuestion()).toMatchObject({ currentItem: 2, correctAnswersCount: 1, completedCount: 1 });
+      await grouped(true, true);
+      await screen.findByText("Results");
+      expect(enabled ? mockHoldAnkiReview : mockPersistProgress).toHaveBeenLastCalledWith(
+        expect.objectContaining({ assignmentId: second, meaningIncorrectCount: 1, readingIncorrectCount: 0 }),
+      );
+    });
+
+    it("keeps a late confirmation from replacing the red SRS popup for a retried card", async () => {
+      mockSrsDisplayMode = "normal";
+      addCachedReviews(3);
+      let confirm!: (result: unknown) => void;
+      mockQueueProgress.mockImplementationOnce(() => new Promise(resolve => { confirm = resolve; }));
+      const screen = render(<ReviewScreen />);
+      await screen.findByTestId("accounting-question");
+      await answerCurrent(true);
+      await answerCurrent(true);
+      expect(currentQuestion().srsProgression).toMatchObject({ isCorrect: true, newStage: 4 });
+
+      const second = currentQuestion().item.id;
+      await answerCurrent(false);
+      expect(currentQuestion().srsProgression).toBeUndefined();
+      await answerCurrent(true);
+      await answerCurrent(true);
+      expect(mockHoldAnkiReview).toHaveBeenLastCalledWith(
+        expect.objectContaining({ assignmentId: second, meaningIncorrectCount: 1, readingIncorrectCount: 0 }),
+      );
+      const retryPopup = currentQuestion().srsProgression;
+      expect(retryPopup).toMatchObject({ isCorrect: false, newLevel: "Apprentice II", newStage: 2 });
+      await act(async () => {
+        confirm({
+          queued: false,
+          response: {
+            data: { starting_srs_stage: 3, ending_srs_stage: 4 },
+            resources_updated: { assignment: { data: { srs_stage: 4, available_at: null } } },
+          },
+        });
+      });
+      expect(currentQuestion().srsProgression).toBe(retryPopup);
+      await undo();
+      expect(currentQuestion().item.id).toBe(second);
+      expect(currentQuestion().srsProgression).toBeUndefined();
+    });
+
+    it("does not reopen dismissed SRS feedback when an offline held review is released", async () => {
+      mockSrsDisplayMode = "normal";
+      mockQueueProgress.mockResolvedValueOnce({ queued: true, response: null });
+      addCachedReviews(2);
+      const screen = render(<ReviewScreen />);
+      await screen.findByTestId("accounting-question");
+      await answerCurrent(true);
+      await answerCurrent(true);
+      act(() => currentQuestion().onSRSCardDismiss!());
+      await answerCurrent(true);
+      expect(mockQueueProgress).toHaveBeenCalledTimes(1);
+      expect(currentQuestion().srsProgression).toBeUndefined();
+    });
 
     it("restores a wrong answer and its retry queue without retaining a penalty", async () => {
       const screen = render(<ReviewScreen />);
@@ -571,12 +660,15 @@ describe("review parent manual-correction accounting", () => {
     });
 
     it("turns a held completion into a wrong answer and asks it again", async () => {
+      mockSrsDisplayMode = "normal";
       addCachedReviews(2);
       const screen = render(<ReviewScreen />);
       await screen.findByTestId("accounting-question");
       await answerAndRemember();
       const reading = await answerAndRemember();
+      expect(currentQuestion().srsProgression).toMatchObject({ isCorrect: true, newStage: 4 });
       expect(markPrevious(reading.item, "reading")).toBe(true);
+      expect(currentQuestion().srsProgression).toBeUndefined();
       expect(currentQuestion().correctAnswersCount).toBe(1);
 
       // Finish the session; the undone reading must come back before results.

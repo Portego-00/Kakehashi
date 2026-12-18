@@ -6075,7 +6075,13 @@ export default function ReviewQuestionScreen({
     canReplayAnkiAudio &&
     isCurrentQuestionAnkiRevealed &&
     !effectiveAnkiButtonlessMode;
-  const hasCardActions = Boolean(showAnkiSkipChip || onUndoLastAnswer);
+  // Both halves of the buttonless pane grade answers. Keep Undo outside the
+  // responder and reserve its space so the stats stay put after the first grade.
+  const reserveHeaderUndo = effectiveAnkiButtonlessMode && (ankiUndoEnabled || !!onUndoLastAnswer);
+  const statItemStyle = reserveHeaderUndo ? [styles.statItem, styles.statItemWithUndo] : styles.statItem;
+  const statTextProps = reserveHeaderUndo
+    ? { style: [styles.statText, styles.statTextWithUndo], numberOfLines: 1, adjustsFontSizeToFit: true }
+    : { style: styles.statText };
 
   function renderCardAction(
     label: string,
@@ -6102,8 +6108,12 @@ export default function ReviewQuestionScreen({
     );
   }
   const undoAction =
+    !reserveHeaderUndo &&
     onUndoLastAnswer &&
     renderCardAction("Undo", "Undo last answer", "arrow-undo-outline", onUndoLastAnswer);
+  const hasCardActions = Boolean(showAnkiSkipChip || undoAction);
+  // Reserve space before the first grade only when Undo belongs on the card.
+  const reserveCardUndo = !reserveHeaderUndo && (ankiUndoEnabled || !!onUndoLastAnswer);
   const willShowAnkiReadingAbovePrompt = Boolean(
     ankiReadingAbovePrompt &&
       effectiveAnkiCardMode &&
@@ -6132,7 +6142,7 @@ export default function ReviewQuestionScreen({
   const ankiSrsTier: "micro" | "compact" | "standard" =
     windowHeight <= 560 ||
     (shouldShowAnkiReviewItemMetadata &&
-      (Boolean(allowSkippingReviews && onSkip) || Boolean(ankiUndoEnabled || onUndoLastAnswer)) &&
+      (Boolean(allowSkippingReviews && onSkip) || reserveCardUndo) &&
       windowHeight <= 720)
       ? "micro"
       : windowHeight <= 760
@@ -6143,7 +6153,7 @@ export default function ReviewQuestionScreen({
   const hasAnkiPreCardRowItemsForSizing =
     shouldShowAnkiReviewItemMetadata ||
     Boolean(allowSkippingReviews && onSkip) ||
-    Boolean(ankiUndoEnabled || onUndoLastAnswer);
+    reserveCardUndo;
   const isAnkiCompactPromptSizing =
     effectiveAnkiCardMode && !isContextHintVisible && !audioPrompt;
   const shouldClampAnkiPromptHeight =
@@ -6215,7 +6225,7 @@ export default function ReviewQuestionScreen({
     shouldShowAnkiReviewItemMetadata &&
     ((showJLPTLevel && normalizedAppTextScale >= 1.2 && safeContentWidth <= 420) ||
       (Boolean(allowSkippingReviews && onSkip) &&
-        Boolean(ankiUndoEnabled || onUndoLastAnswer) &&
+        reserveCardUndo &&
         safeContentWidth <= 466));
   const ankiPreCardRowHeightForSizing = hasAnkiPreCardRowItemsForSizing
     ? Math.round(
@@ -6225,7 +6235,7 @@ export default function ReviewQuestionScreen({
             ? 52
             : shouldShowAnkiReviewItemMetadata &&
                 (Boolean(allowSkippingReviews && onSkip) ||
-                  Boolean(ankiUndoEnabled || onUndoLastAnswer))
+                  reserveCardUndo)
               ? 44
               : 38) * textScaleReserveFactor,
       )
@@ -7579,29 +7589,44 @@ export default function ReviewQuestionScreen({
 
         {!isLessonFlow && (
           <View
-            style={styles.statItem}
+            style={statItemStyle}
             accessibilityLabel={`${accuracyPercent}% answer accuracy`}
           >
             <Ionicons name="pie-chart" size={24} color="white" />
-            <Text style={styles.statText}>{accuracyPercent}%</Text>
+            <Text {...statTextProps}>{accuracyPercent}%</Text>
           </View>
         )}
 
         <View
-          style={[styles.statItem, { marginHorizontal: 20 }]}
+          style={[statItemStyle, !reserveHeaderUndo && { marginHorizontal: 20 }]}
           accessibilityLabel={`${completedCount} items completed`}
         >
           <Ionicons name="checkmark-done" size={24} color="white" />
-          <Text style={styles.statText}>{completedCount}</Text>
+          <Text {...statTextProps}>{completedCount}</Text>
         </View>
 
         <View
-          style={styles.statItem}
+          style={statItemStyle}
           accessibilityLabel={`${totalItems} total items`}
         >
           <Ionicons name="folder-open" size={24} color="white" />
-          <Text style={styles.statText}>{totalItems - completedCount}</Text>
+          <Text {...statTextProps}>{totalItems - completedCount}</Text>
         </View>
+        {reserveHeaderUndo && (
+          <View style={styles.headerUndoSlot}>
+            {onUndoLastAnswer && (
+              <TouchableOpacity
+                style={styles.headerUndoButton}
+                accessibilityRole="button"
+                accessibilityLabel="Undo last answer"
+                hitSlop={2}
+                onPress={onUndoLastAnswer}
+              >
+                <Ionicons name="arrow-undo-outline" size={22} color="white" />
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
       </View>
 
       {/* Animated Progress bar */}
@@ -9812,6 +9837,30 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     minWidth: 70,
+  },
+  statItemWithUndo: {
+    flex: 1,
+    minWidth: 0,
+    maxWidth: 90,
+  },
+  statTextWithUndo: {
+    flexShrink: 1,
+  },
+  headerUndoSlot: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerUndoButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.16)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.3)",
   },
   statText: {
     color: "white",

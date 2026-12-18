@@ -242,6 +242,31 @@ test("opt-in Anki Undo holds one grouped review, restores mistakes, and recovers
   expect(new Set(submissions.map(row => (row as { review: { assignment_id: number } }).review.assignment_id)).size).toBe(2);
 });
 
+test("a wrong Anki grade clears the preceding SRS popup when Undo releases that review", async ({ page }) => {
+  const { submissions } = await openQuiz(page, {
+    multipleSubjects: true, endingStage: 6, study: { backToBackQuestions: true, showDetailsOnWrongAnswer: false },
+  });
+  await setAnkiGrading(page, "both", true);
+  const reveal = page.getByRole("button", { name: "Reveal answer" });
+  const popup = page.getByLabel("SRS progression");
+  await reveal.click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+  await expect(popup).toContainText("SRS up");
+  await reveal.click();
+  await page.getByRole("button", { name: "Wrong", exact: true }).click();
+  await expect(popup).toBeHidden({ timeout: 800 });
+  await expect.poll(() => submissions.length).toBe(1);
+  await reveal.click();
+  await page.getByRole("button", { name: "Correct", exact: true }).click();
+  await expect(popup).toContainText("SRS down");
+  await expect(popup).toContainText("Apprentice III");
+  await page.reload();
+  await expect.poll(() => submissions.length).toBe(2);
+  expect(submissions[1]).toMatchObject({
+    review: { assignment_id: 111, incorrect_meaning_answers: 1, incorrect_reading_answers: 1 },
+  });
+});
+
 test("pausing a web review submits its held grade from the dashboard", async ({ page }) => {
   const { submissions } = await openQuiz(page, { multipleSubjects: true });
   await setAnkiGrading(page, "both", true);
@@ -279,7 +304,9 @@ test("reading-only Undo preserves the typed meaning and expires on the next type
   expect(submissions).toHaveLength(0);
   await reveal.click();
   await page.getByRole("button", { name: "Correct", exact: true }).click();
+  await expect(page.getByLabel("SRS progression")).toContainText("SRS up");
   await answer(page, "forest");
+  await expect(page.getByLabel("SRS progression")).toBeHidden({ timeout: 800 });
   await expect(undo).toHaveCount(0);
   await expect.poll(() => submissions.length).toBe(1);
   expect(submissions[0]).toMatchObject({ review: { assignment_id: 109, incorrect_meaning_answers: 0, incorrect_reading_answers: 0 } });

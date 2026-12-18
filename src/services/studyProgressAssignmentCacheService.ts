@@ -1,3 +1,4 @@
+import { predictedReviewIntervalHours, predictedReviewStage } from "../../shared/wanikani-srs";
 import type {
   Assignment,
   CollectionResponse,
@@ -16,18 +17,6 @@ import {
 const ASSIGNMENTS_CACHE_KEY = "assignments_all";
 const LESSON_FIRST_REVIEW_INTERVAL_HOURS = 4;
 
-const SRS_INTERVALS_HOURS: Record<number, number | null> = {
-  1: 4,
-  2: 8,
-  3: 23,
-  4: 47,
-  5: 167,
-  6: 335,
-  7: 719,
-  8: 2879,
-  9: null,
-};
-
 type AssignmentCacheMutation = {
   assignmentId: number;
   mutate: (assignment: Assignment) => Assignment;
@@ -39,29 +28,12 @@ function addHours(dateIso: string, hours: number): string {
   return new Date(normalizedBaseMs + hours * 60 * 60 * 1000).toISOString();
 }
 
-function calculateOptimisticReviewEndingStage(
-  currentStage: number,
-  meaningIncorrect: number,
-  readingIncorrect: number
-): number {
-  const normalizedStage = Math.max(1, Math.min(9, Math.trunc(currentStage || 1)));
-  const incorrectAdjustmentCount =
-    (meaningIncorrect > 0 ? 1 : 0) + (readingIncorrect > 0 ? 1 : 0);
-
-  if (incorrectAdjustmentCount === 0) {
-    return Math.min(normalizedStage + 1, 9);
-  }
-
-  const penalty =
-    Math.floor(incorrectAdjustmentCount / 2) + Math.ceil(normalizedStage / 2);
-  return Math.max(normalizedStage - penalty, 1);
-}
-
 function getNextReviewAvailableAt(
   srsStage: number,
-  completedAt: string
+  completedAt: string,
+  subjectLevel?: number
 ): string | null {
-  const intervalHours = SRS_INTERVALS_HOURS[srsStage] ?? null;
+  const intervalHours = predictedReviewIntervalHours(srsStage, subjectLevel);
   if (intervalHours === null) {
     return null;
   }
@@ -179,6 +151,7 @@ export async function markLessonStartedInAssignmentCaches({
 
 export async function markReviewSubmittedInAssignmentCaches({
   assignmentId,
+  subjectLevel,
   meaningIncorrectCount,
   readingIncorrectCount,
   completedAt,
@@ -187,6 +160,7 @@ export async function markReviewSubmittedInAssignmentCaches({
   nextReviewAt,
 }: {
   assignmentId: number;
+  subjectLevel?: number;
   meaningIncorrectCount: number;
   readingIncorrectCount: number;
   completedAt: string;
@@ -199,13 +173,13 @@ export async function markReviewSubmittedInAssignmentCaches({
     mutate: (assignment) => {
       const endingStage =
         endingSrsStage ??
-        calculateOptimisticReviewEndingStage(
+        predictedReviewStage(
           currentSrsStage ?? assignment.data.srs_stage ?? 1,
           meaningIncorrectCount,
           readingIncorrectCount
         );
       const resolvedNextReviewAt =
-        nextReviewAt ?? getNextReviewAvailableAt(endingStage, completedAt);
+        nextReviewAt ?? getNextReviewAvailableAt(endingStage, completedAt, subjectLevel);
 
       return {
         ...assignment,
