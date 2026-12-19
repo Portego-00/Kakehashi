@@ -52,7 +52,7 @@ export default function TermsOfService() {
             <section className="mb-10">
               <h2 className="text-2xl font-semibold text-white mb-4">2. Description of Service</h2>
               <p className="text-gray-400 leading-relaxed">
-                Kakehashi is a companion app for WaniKani that provides additional study features including listening practice, speech recognition, music-based learning, and enhanced review interfaces. The App requires a valid WaniKani account to function.
+                Kakehashi is an unofficial companion app for WaniKani that provides additional study features including listening practice, speech recognition, music-based learning, and enhanced review interfaces. The App requires a valid WaniKani account to function.
               </p>
             </section>
 

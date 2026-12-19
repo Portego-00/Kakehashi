@@ -17,7 +17,7 @@ export default function LoginPage() {
 
           <div className={styles.identityCopy}>
             <h2>Review. Read. Keep going.</h2>
-            <p>A focused companion for your WaniKani study.</p>
+            <p>An unofficial WaniKani companion for daily study.</p>
 
             <figure className={styles.artwork} aria-hidden="true">
               <Image
@@ -32,7 +32,7 @@ export default function LoginPage() {
             </figure>
           </div>
 
-          <p className={styles.independent}>Independent WaniKani companion.</p>
+          <p className={styles.independent}>Kakehashi is independent of WaniKani and Tofugu.</p>
         </section>
 
         <section className={styles.access} aria-label="Connect your WaniKani account">

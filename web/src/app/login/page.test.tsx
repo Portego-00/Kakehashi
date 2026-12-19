@@ -38,7 +38,8 @@ describe("login feedback", () => {
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Kakehashi");
     expect(screen.getByRole("heading", { level: 2, name: "Review. Read. Keep going." })).toBeInTheDocument();
-    expect(screen.getByText("A focused companion for your WaniKani study.")).toBeInTheDocument();
+    expect(screen.getByText("An unofficial WaniKani companion for daily study.")).toBeInTheDocument();
+    expect(screen.getByText("Kakehashi is independent of WaniKani and Tofugu.")).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Connect your WaniKani account" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Kakehashi feature preview" })).not.toBeInTheDocument();
     expect(container.querySelector("video")).not.toBeInTheDocument();
