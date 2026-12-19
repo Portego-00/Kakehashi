@@ -14,7 +14,7 @@ import { useActivityTracking } from "../../src/hooks/useActivityTracking";
 import { BunproResults } from "../../src/components/bunpro/bunpro-results";
 import type { BunproProgression } from "../../src/utils/bunpro-progression";
 import { BunproReviewSettingsSheet } from "../../src/components/bunpro/bunpro-review-settings-sheet";
-import { BunproProgressionCard } from "../../src/components/bunpro/bunpro-progression-card";
+import { BunproStageIndicator } from "../../src/components/bunpro/bunpro-stage-indicator";
 import { createBunproReviewSavePolicy } from "../../src/utils/bunproReviewSavePolicy";
 import { resolveReviewOverlayTopAnchor } from "../../src/utils/safe-area";
 import {
@@ -132,7 +132,7 @@ export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab"
       latestAnswer.current = answer;
       setPrevious(answer);
       setState(current => recordMixedReviewAnswer(current, lane, answer.id, answer.correct));
-      if (answer.source === "wanikani") setBunproProgression(null);
+      setBunproProgression(null);
       if (answer.practiceOnly) return;
       // Preserve an earlier miss when the same item is later mastered.
       recordResult(answer);
@@ -244,7 +244,7 @@ export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab"
       return <>
         {/* Align settings button with ReviewQuestionScreen's floating tools across Duo Cover 0-LA/1-LA, compact SE, Unfolded Portrait, and standard phones. */}
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mixed review settings" disabled={isSaving} onPress={() => { Keyboard.dismiss(); setSettingsOpen(true); }} style={{ position: "absolute", top: settingsPosition.top, right: settingsPosition.right, minHeight: 44, minWidth: 36, padding: 8, zIndex: 40 }}><Text style={{ color: theme.textColor }}>⚙</Text></TouchableOpacity>
-        {bunproProgression ? <View pointerEvents="none" style={{ position: "absolute", bottom: insets.bottom + 96, left: 24 + insets.left, right: 24 + insets.right }}><BunproProgressionCard progression={bunproProgression} /></View> : null}
+        {bunproProgression ? <View pointerEvents="none" style={{ position: "absolute", top: Math.max(settingsPosition.top + 48, topAnchor.headerBottom + 6), right: 16 + insets.right, maxWidth: "50%" }}><BunproStageIndicator overlay progression={bunproProgression} /></View> : null}
       </>;
     })() : null}
     <BunproReviewSettingsSheet mixed visible={settingsOpen} onClose={() => setSettingsOpen(false)} />

@@ -72,35 +72,89 @@ export function BunproResults({
         : item.source === "bunpro"
           ? "Vocabulary"
           : item.subjectType?.replaceAll("_", " ");
-    const metadata = [kind, item.level, item.tenseHint].filter(Boolean).join(" · ");
-    const prompt = item.question?.split(/(?:_{2,}|＿{2,})/g);
-    const showSentence = item.question && item.question !== item.title;
+    const sentence = item.question && item.question !== item.title ? item.question : undefined;
+    const prompt = sentence?.split(/(?:_{2,}|＿{2,})/g);
+    const subtitle = sentence ? item.translation || item.meaning : item.meaning || item.translation;
+    const showExpected =
+      item.correctAnswer &&
+      (!prompt || prompt.length === 1) &&
+      (!item.correct || item.selfAssessed) &&
+      item.correctAnswer.toLowerCase() !== subtitle?.toLowerCase();
+    const meta = [sentence ? item.title : kind, item.level, item.tenseHint].filter(Boolean).join(" · ");
     return (
       <View key={item.id} style={[styles.item, surface]}>
-        <View style={styles.row}>
+        <Pressable
+          disabled={!canOpen}
+          accessibilityRole={canOpen ? "button" : "text"}
+          onPress={() => {
+            void stop();
+            onOpen(item);
+          }}
+          style={({ pressed }) => [styles.row, { opacity: pressed ? 0.6 : 1 }]}
+        >
           <Ionicons
             accessibilityLabel={item.correct ? "Correct" : "Missed"}
-            name={item.correct ? "checkmark-circle" : "close-circle"}
+            name={item.correct ? "checkmark" : "close"}
             size={24}
             color={color}
           />
-          <Pressable
-            disabled={!canOpen}
-            accessibilityRole={canOpen ? "button" : "text"}
-            onPress={() => {
-              void stop();
-              onOpen(item);
-            }}
-            style={[styles.row, styles.subject]}
-          >
-            <View style={styles.grow}>
-              {metadata ? <Text style={[muted, styles.metadata]}>{metadata}</Text> : null}
+          <View style={styles.subject}>
+            {prompt ? (
+              <Text style={[styles.sentence, ink]}>
+                {prompt.map((part, i) => (
+                  <React.Fragment key={i}>
+                    {i > 0 && (
+                      <Text style={{ color: success, fontWeight: "700" }}>
+                        {item.correctAnswer || "____"}
+                      </Text>
+                    )}
+                    {part}
+                  </React.Fragment>
+                ))}
+              </Text>
+            ) : (
               <Text style={[styles.title, ink]}>{item.title}</Text>
-              {item.reading ? <Text style={muted}>{item.reading}</Text> : null}
-              {item.meaning ? <Text style={[styles.body, muted]}>{item.meaning}</Text> : null}
-            </View>
-            {canOpen && <Ionicons name="chevron-forward" size={17} color={muted.color} />}
-          </Pressable>
+            )}
+            {item.reading ? <Text style={muted}>{item.reading}</Text> : null}
+            {subtitle ? (
+              <Text style={[styles.body, muted]}>
+                {subtitle === item.translation && item.translationRuns?.length
+                  ? item.translationRuns.map((run, i) => (
+                      <Text key={i} style={run.strong && { color: success, fontWeight: "700" }}>
+                        {run.text}
+                      </Text>
+                    ))
+                  : subtitle}
+              </Text>
+            ) : null}
+            {!item.correct && !item.selfAssessed && item.enteredAnswer ? (
+              <Text style={[styles.body, muted]}>
+                Your answer · <Text style={{ color: error }}>{item.enteredAnswer}</Text>
+              </Text>
+            ) : null}
+            {showExpected ? (
+              <Text style={[styles.body, muted]}>
+                Expected · <Text style={{ color: success }}>{item.correctAnswer}</Text>
+              </Text>
+            ) : null}
+          </View>
+          <View style={styles.arrow}>
+            {canOpen && <Ionicons name="arrow-forward" size={21} color={isDark ? "#ff969e" : "#a73742"} />}
+          </View>
+        </Pressable>
+        <View style={styles.meta}>
+          {meta ? <Text style={[styles.caption, muted]}>{meta}</Text> : null}
+          {item.selfAssessed && <Text style={[styles.caption, muted]}>Self-assessment</Text>}
+          {item.saveStatus === "unconfirmed" ? (
+            <Text style={[styles.caption, { color: error }]}>
+              {item.saveError ? `Save unconfirmed. ${item.saveError}` : "Save unconfirmed"}
+            </Text>
+          ) : item.stage ? (
+            <Text style={[styles.caption, muted]}>
+              {item.previousStage && item.previousStage !== item.stage ? `${item.previousStage} → ` : ""}
+              {item.stage}
+            </Text>
+          ) : null}
           {urls.length > 0 && (
             <Pressable
               accessibilityRole="button"
@@ -111,54 +165,11 @@ export function BunproResults({
               {audio.loadingKey === item.id ? (
                 <ActivityIndicator />
               ) : (
-                <Ionicons name={playing ? "stop" : "volume-medium-outline"} size={22} color={ink.color} />
+                <Ionicons name={playing ? "stop" : "volume-medium-outline"} size={20} color={ink.color} />
               )}
             </Pressable>
           )}
         </View>
-        {showSentence ? (
-          <View style={[styles.context, { borderLeftColor: theme.border }]}>
-            <Text selectable style={[styles.sentence, ink]}>
-              {prompt?.map((part, i) => (
-                <React.Fragment key={i}>
-                  {i > 0 && (
-                    <Text style={{ color: success, fontWeight: "700" }}>{item.correctAnswer || "____"}</Text>
-                  )}
-                  {part}
-                </React.Fragment>
-              ))}
-            </Text>
-            {item.translation ? <Text style={[styles.body, muted]}>{item.translation}</Text> : null}
-          </View>
-        ) : null}
-        {item.selfAssessed || item.enteredAnswer ? (
-          <View style={styles.answers}>
-            <View style={styles.column}>
-              <Text style={[styles.caption, muted]}>
-                {item.selfAssessed ? "Self-assessment" : "Your answer"}
-              </Text>
-              <Text style={[styles.value, { color }]}>
-                {item.selfAssessed ? (item.correct ? "Correct" : "Incorrect") : item.enteredAnswer}
-              </Text>
-            </View>
-            {(!item.correct || item.selfAssessed) && item.correctAnswer ? (
-              <View style={styles.column}>
-                <Text style={[styles.caption, muted]}>Expected</Text>
-                <Text style={[styles.value, { color: success }]}>{item.correctAnswer}</Text>
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-        {item.saveStatus === "unconfirmed" ? (
-          <Text style={{ color: error }}>
-            {item.saveError ? `Save unconfirmed. ${item.saveError}` : "Save unconfirmed"}
-          </Text>
-        ) : item.stage ? (
-          <Text style={[styles.caption, muted]}>
-            {item.previousStage && item.previousStage !== item.stage ? `${item.previousStage} → ` : ""}
-            {item.stage}
-          </Text>
-        ) : null}
       </View>
     );
   }
@@ -175,20 +186,28 @@ export function BunproResults({
         <View style={styles.icon} />
       </View>
       <ScrollView contentContainerStyle={styles.content}>
-        <Animated.View entering={reduced ? undefined : entrance} style={styles.summary}>
+        <Animated.View entering={reduced ? undefined : entrance} style={[styles.summary, surface]}>
           <Text style={[styles.heading, ink]}>{title}</Text>
           <View style={styles.row}>
-            <Text style={[styles.score, ink]}>{items.length ? `${percent}%` : "—"}</Text>
-            <View style={styles.grow}>
-              <Text style={[styles.value, ink]}>Subject accuracy</Text>
-              <Text style={[muted, styles.body]}>
-                {items.length} {items.length === 1 ? "subject" : "subjects"} · {duration}
-              </Text>
+            <View style={styles.metric}>
+              <Text style={[styles.count, { color: success }]}>{counts.Correct}</Text>
+              <Text style={[styles.body, muted]}>Correct</Text>
+            </View>
+            <View style={[styles.metric, { flex: 1.4 }]}>
+              <Text style={[styles.score, ink]}>{items.length ? `${percent}%` : "—"}</Text>
+              <Text style={[styles.body, muted]}>Accuracy</Text>
+            </View>
+            <View style={styles.metric}>
+              <Text style={[styles.count, { color: error }]}>{counts.Missed}</Text>
+              <Text style={[styles.body, muted]}>Missed</Text>
             </View>
           </View>
           <View style={[styles.track, { backgroundColor: items.length ? error : theme.border }]}>
             <View style={{ backgroundColor: success, width: `${percent}%`, height: "100%" }} />
           </View>
+          <Text style={[muted, styles.body]}>
+            {items.length} {items.length === 1 ? "subject" : "subjects"} · {duration}
+          </Text>
         </Animated.View>
         {pendingCount > 0 && (
           <Text style={muted}>
@@ -207,19 +226,24 @@ export function BunproResults({
             {audio.error}
           </Text>
         )}
-        <View style={[styles.filters, { backgroundColor: isDark ? "#303033" : "#e9e9eb" }]}>
+        <View style={[styles.filters, { borderColor: isDark ? "#ff969e" : "#a73742" }]}>
           {filters.map((value) => (
             <Pressable
               key={value}
               accessibilityRole="tab"
               accessibilityState={{ selected: filter === value }}
-              style={[styles.filter, value === filter && styles.selected, value === filter && surface]}
+              style={[styles.filter, value === filter && styles.selected]}
               onPress={() => {
                 void stop();
                 setFilter(value);
               }}
             >
-              <Text style={[styles.caption, value === filter ? ink : muted]}>
+              <Text
+                style={[
+                  styles.filterText,
+                  { color: value === filter ? "#fff" : isDark ? "#ff969e" : "#a73742" },
+                ]}
+              >
                 {value} ({counts[value]})
               </Text>
             </Pressable>
@@ -270,36 +294,49 @@ const styles = StyleSheet.create({
   },
   icon: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   headerTitle: { fontSize: 17, fontWeight: "600", flexShrink: 1, textAlign: "center" },
-  content: { alignSelf: "center", width: "100%", maxWidth: 720, padding: 18, gap: 16 },
-  heading: { fontSize: 26, fontWeight: "700", letterSpacing: -0.6 },
-  summary: { gap: 10, paddingHorizontal: 4 },
-  score: { fontSize: 44, fontWeight: "700", letterSpacing: -1.5 },
-  track: { height: 7, borderRadius: 4, overflow: "hidden" },
-  filters: { flexDirection: "row", padding: 3, borderRadius: 13 },
-  filter: {
-    flex: 1,
-    minHeight: 44,
+  content: { alignSelf: "center", width: "100%", maxWidth: 860, padding: 16, gap: 14 },
+  heading: { fontSize: 18, fontWeight: "600", textAlign: "center" },
+  summary: { padding: 16, gap: 12, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth },
+  metric: { alignItems: "center", justifyContent: "flex-end", flex: 1 },
+  count: { fontSize: 26, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  score: { fontSize: 37, fontWeight: "700", letterSpacing: -1.3, fontVariant: ["tabular-nums"] },
+  track: { height: 10, borderRadius: 5, overflow: "hidden" },
+  filters: {
+    flexDirection: "row",
+    alignSelf: "flex-end",
+    width: "100%",
+    maxWidth: 380,
+    borderRadius: 12,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  filter: { flex: 1, minHeight: 42, alignItems: "center", justifyContent: "center", padding: 4 },
+  filterText: { fontSize: 14, fontWeight: "600", textAlign: "center" },
+  selected: { backgroundColor: "#ab3943" },
+  group: { gap: 10 },
+  groupTitle: { fontSize: 17, fontWeight: "600" },
+  item: {
+    paddingHorizontal: 12,
+    paddingVertical: 13,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 6,
+  },
+  row: { flexDirection: "row", alignItems: "center", gap: 8 },
+  subject: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", gap: 4 },
+  arrow: { width: 24, minHeight: 44, justifyContent: "center", alignItems: "center" },
+  title: { fontSize: 22, fontWeight: "600", textAlign: "center" },
+  body: { fontSize: 15, lineHeight: 21, textAlign: "center" },
+  sentence: { fontSize: 19, lineHeight: 28, textAlign: "center" },
+  meta: {
+    flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "center",
-    padding: 3,
-    borderRadius: 10,
+    columnGap: 14,
+    rowGap: 4,
   },
-  selected: { borderWidth: StyleSheet.hairlineWidth },
-  group: { gap: 12 },
-  groupTitle: { fontSize: 18, fontWeight: "600" },
-  item: { padding: 16, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, gap: 14 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12 },
-  subject: { flex: 1, minHeight: 44 },
-  grow: { flex: 1, gap: 3 },
-  metadata: { fontSize: 13, fontWeight: "500", textTransform: "capitalize" },
-  title: { fontSize: 22, fontWeight: "600" },
-  body: { fontSize: 15, lineHeight: 21 },
-  sentence: { fontSize: 18, lineHeight: 28 },
-  context: { paddingLeft: 12, borderLeftWidth: 3, gap: 6 },
-  answers: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
-  column: { flexGrow: 1, flexBasis: 120, gap: 4 },
-  caption: { fontSize: 14, fontWeight: "600", textAlign: "auto" },
-  value: { fontSize: 16, fontWeight: "600" },
+  caption: { fontSize: 12, lineHeight: 17, fontWeight: "500", textAlign: "center" },
   empty: { fontSize: 16, textAlign: "center", padding: 24 },
   footer: { paddingVertical: 10, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth },
   done: {

@@ -30,6 +30,7 @@ export type MixedReviewAnswer = {
   reading?: string;
   question?: string;
   translation?: string;
+  translationRuns?: { text: string; strong: boolean }[];
   enteredAnswer?: string;
   correctAnswer?: string;
   stage?: string;

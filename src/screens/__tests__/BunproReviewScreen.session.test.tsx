@@ -207,7 +207,7 @@ it("serializes saves, ignores repeated Next taps, and clears feedback and input 
   await act(async () => saving.resolve({}));
   expect(view.getByText("Question 2 ")).toBeTruthy();
   expect(view.getByLabelText("Bunpro answer").props.value).toBe("");
-  expect(view.getByLabelText("Undo answer").props.accessibilityState.disabled).toBe(true);
+  expect(view.queryByRole("button", { name: "Undo answer", disabled: false })).toBeNull();
   expect(view.getByLabelText("Check answer")).toBeTruthy();
 });
 
@@ -940,18 +940,22 @@ it.each([true, false])("matches web Bunpro retry order with immediate retry set 
   } finally { Object.assign(mockReviewSettings, { backToBackQuestions: false, backToBackImmediateRetryIncorrect: false }); }
 });
 
-it("keeps the speaker hidden until submission and places all four controls above the input", () => {
-  const question = item("1", "です", "GrammarPoint");
-  question.included![0].attributes.female_audio_url = "https://example.com/female.mp3";
-  const view = render(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} />);
-  expect(view.queryByLabelText("Play Bunpro audio")).toBeNull();
-  expect(view.queryByText("Speak")).toBeNull();
-  expect(view.getByTestId("bunpro-review-toolbar")).toBeTruthy();
-  expect(view.getAllByRole("button").filter(button => ["Hint level 2 of 4", "Undo answer", "Show details", "Show alternatives"].includes(button.props.accessibilityLabel)).map(button => button.props.accessibilityLabel)).toEqual(["Hint level 2 of 4", "Undo answer", "Show details", "Show alternatives"]);
-  fireEvent.changeText(view.getByLabelText("Bunpro answer"), "です");
-  fireEvent.press(view.getByLabelText("Check answer"));
-  expect(view.getByLabelText("Play Bunpro audio")).toBeTruthy();
-  expect(view.queryByText("Speak")).toBeNull();
+it("keeps the speaker hidden until submission and places all four controls above the input on a narrow phone", () => {
+  const original = Dimensions.get("window");
+  act(() => Dimensions.set({ window: { ...original, width: 402, height: 874 } }));
+  try {
+    const question = item("1", "です", "GrammarPoint");
+    question.included![0].attributes.female_audio_url = "https://example.com/female.mp3";
+    const view = render(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} />);
+    expect(view.queryByLabelText("Play Bunpro audio")).toBeNull();
+    expect(view.queryByText("Speak")).toBeNull();
+    expect(view.getByTestId("bunpro-review-toolbar")).toBeTruthy();
+    expect(view.getAllByRole("button").filter(button => ["Hint level 2 of 4", "Undo answer", "Show details", "Show alternatives"].includes(button.props.accessibilityLabel)).map(button => button.props.accessibilityLabel)).toEqual(["Hint level 2 of 4", "Undo answer", "Show details", "Show alternatives"]);
+    fireEvent.changeText(view.getByLabelText("Bunpro answer"), "です");
+    fireEvent.press(view.getByLabelText("Check answer"));
+    expect(view.getByLabelText("Play Bunpro audio")).toBeTruthy();
+    expect(view.queryByText("Speak")).toBeNull();
+  } finally { act(() => Dimensions.set({ window: original })); }
 });
 
 it("allows Undo on a later retry without changing the saved first grade", async () => {
@@ -1031,15 +1035,15 @@ it("accepts a native keyboard deletion even without a key event", () => {
   expect(updateBunproReview).not.toHaveBeenCalled();
 });
 
-it("pins close-answer warnings next to the input and gives a warning haptic on every submission", () => {
+it("places close-answer warnings with the translation and gives a warning haptic on every submission", () => {
   const question = item("1", "a cat");
   question.included![0].attributes.alternate_answers = { cat: "Include the article." };
   const view = render(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} />);
   fireEvent.changeText(view.getByLabelText("Bunpro answer"), "cat");
   fireEvent.press(view.getByLabelText("Check answer"));
   expect(Haptics.notificationAsync).toHaveBeenCalledWith(Haptics.NotificationFeedbackType.Warning);
-  expect(within(view.getByTestId("bunpro-review-footer")).getByText("Include the article.")).toBeTruthy();
-  expect(within(view.getByTestId("bunpro-review-prompt")).queryByText("Include the article.")).toBeNull();
+  expect(within(view.getByTestId("bunpro-review-footer")).queryByText("Include the article.")).toBeNull();
+  expect(within(view.getByTestId("bunpro-review-prompt")).getByText("Include the article.")).toBeTruthy();
   expect(view.getByRole("alert")).toBeTruthy();
   fireEvent(view.getByLabelText("Bunpro answer"), "submitEditing", { nativeEvent: { text: "cat" } });
   expect(Haptics.notificationAsync).toHaveBeenCalledTimes(2);
@@ -1362,4 +1366,73 @@ it.each([false, true])("grades the buttonless pane by position and ignores drags
   } finally {
     settings.reviewLeftHandedMode = false;
   }
+});
+
+it("keeps the input mounted and moves its tools inline only on open Duo or larger windows", () => {
+  withBunproDuoHarness(45, { width: 466, height: 678 }, ({ view, setWindow }) => {
+    const input = view.getByLabelText("Bunpro answer");
+    fireEvent.changeText(input, "で");
+    for (const [width, height, inline] of [
+      [466, 678, false], [678, 466, false], [669, 951, true], [951, 669, true],
+      [820, 1180, true], [1280, 800, true], [580, 820, false],
+    ] as const) {
+      setWindow(width, height);
+      expect(StyleSheet.flatten(view.getByTestId("bunpro-answer-controls").props.style).flexDirection === "row").toBe(inline);
+      expect(view.getByLabelText("Bunpro answer")).toBe(input);
+      expect(input.props.value).toBe("で");
+      expect(view.getByLabelText("Hint level 2 of 4")).toBeTruthy();
+    }
+    setWindow(951, 669);
+    fireEvent.changeText(input, "です");
+    fireEvent.press(view.getByLabelText("Check answer"));
+    expect(view.getByLabelText("Undo answer")).toBeTruthy();
+    expect(view.getByLabelText("Show details")).toBeTruthy();
+    fireEvent.press(view.getByLabelText("Undo answer"));
+    expect(input.props.value).toBe("");
+  });
+});
+
+it("keeps the previous saved stage out of the prompt and restores the current one on typing", async () => {
+  const first = item("1"), next = item("2");
+  first.data.attributes.streak = 3;
+  next.data.attributes.streak = 2;
+  const settings = Object.assign(mockReviewSettings, { showReviewItemLevelAndSrsStage: true, srsProgressionCardDisplayMode: "normal" });
+  jest.mocked(updateBunproReview).mockResolvedValueOnce({ updated_review: { attributes: { streak: 4 } } });
+  try {
+    const queue = [first, next];
+    const view = render(<BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} />);
+    const indicator = () => within(view.getByTestId("bunpro-stage-indicator"));
+    expect(indicator().getByText("Beginner 3")).toBeTruthy();
+    fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ねこ");
+    fireEvent.press(view.getByLabelText("Check answer"));
+    fireEvent.press(view.getByLabelText("Next question"));
+    await waitFor(() => expect(indicator().getByText("Adept 1")).toBeTruthy());
+    expect(within(view.getByTestId("bunpro-review-prompt")).queryByText(/Adept/)).toBeNull();
+    settings.srsProgressionCardDisplayMode = "compact";
+    view.rerender(<BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} />);
+    expect(indicator().queryByText("Subject 1")).toBeNull();
+    expect(indicator().getByText("Adept 1")).toBeTruthy();
+    fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ね");
+    expect(indicator().getByText("Beginner 2")).toBeTruthy();
+  } finally { settings.showReviewItemLevelAndSrsStage = false; settings.srsProgressionCardDisplayMode = "normal"; }
+});
+
+it("opens a grammar result from its completed sentence and keeps translation emphasis", async () => {
+  const review = item("1", "でしょう", "GrammarPoint");
+  Object.assign(review.included![0].attributes!, {
+    content: "これはあなたの本____。",
+    translation: "This is your book, <strong>right?</strong>",
+  });
+  const view = render(<BunproReviewScreen initialQueue={[review]} initialReviewSessionId={42} />);
+  fireEvent.changeText(view.getByLabelText("Bunpro answer"), "でしょう");
+  fireEvent.press(view.getByLabelText("Check answer"));
+  fireEvent.press(view.getByLabelText("Next question"));
+  await view.findByText("Bunpro Results");
+  expect(view.getByText("This is your book, right?")).toBeTruthy();
+  expect(StyleSheet.flatten(view.getByText("right?").props.style).fontWeight).toBe("700");
+  fireEvent.press(view.getByText("これはあなたの本でしょう。"));
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: "/bunpro-reviewable/[kind]/[slug]",
+    params: { kind: "grammar", slug: "subject-1" },
+  });
 });

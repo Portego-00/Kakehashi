@@ -1,4 +1,6 @@
-import { Ionicons } from "@expo/vector-icons";
+import { SettingsIcon } from "../../ui/settings/settings-icon";
+import { SettingsRowIcon } from "../../ui/settings/settings-row-icon";
+import type { SettingRowId } from "../../ui/settings/row-icons";
 import React, { useRef, useState } from "react";
 import { Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSettingsStore } from "../../utils/store";
@@ -25,11 +27,13 @@ const orders: [ReviewOrderSetting, string][] = [
 ];
 
 function Choice<T extends string | number>({
+  icon,
   label,
   value,
   options,
   onChange,
 }: {
+  icon: SettingRowId | "theme";
   label: string;
   value: T;
   options: readonly (readonly [T, string])[];
@@ -47,6 +51,11 @@ function Choice<T extends string | number>({
         onPress={() => setOpen(!open)}
         style={[styles.row, { borderBottomColor: theme.border }]}
       >
+        {icon === "theme" ? (
+          <SettingsIcon name="theme" color={theme.primary} size={20} style={{ marginRight: 12 }} />
+        ) : (
+          <SettingsRowIcon setting={icon} color={theme.primary} />
+        )}
         <Text style={[styles.rowLabel, { color: theme.textColor }]}>{label}</Text>
         <Text
           style={{
@@ -58,7 +67,7 @@ function Choice<T extends string | number>({
         >
           {options.find((option) => option[0] === value)?.[1] ?? String(value)}
         </Text>
-        <Ionicons name={open ? "chevron-up" : "chevron-down"} color={theme.textSecondary} size={16} />
+        <SettingsIcon name={open ? "chevron-up" : "chevron-down"} color={theme.textSecondary} size={16} />
       </Pressable>
       {open ? (
         <View style={[styles.options, { backgroundColor: theme.backgroundColor }]}>
@@ -113,12 +122,14 @@ export function BunproReviewSettingsSheet({
   const accent = theme.isDark ? "#ff969e" : "#a73742";
   if (!visible) return null;
   const toggle = (
+    icon: SettingRowId,
     key: keyof typeof settings,
     setter: keyof typeof settings,
     label: string,
     disabled = false,
   ) => (
     <View key={key} style={[styles.row, { borderBottomColor: theme.border }]}>
+      <SettingsRowIcon setting={icon} color={disabled ? theme.textSecondary : theme.primary} />
       <Text style={[styles.rowLabel, { color: theme.textColor, opacity: disabled ? 0.5 : 1 }]}>{label}</Text>
       <Switch
         accessibilityLabel={label}
@@ -210,6 +221,7 @@ export function BunproReviewSettingsSheet({
           {heading("Appearance")}
           <View style={group}>
             <Choice
+              icon="theme"
               label="Theme"
               value={themeMode ?? "system"}
               options={[
@@ -222,6 +234,7 @@ export function BunproReviewSettingsSheet({
               onChange={setThemeMode}
             />
             <Choice
+              icon="character-size"
               label="Question text size"
               value={settings.reviewCharacterFontScale ?? 1}
               options={[0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.4].map((value) => [
@@ -231,6 +244,7 @@ export function BunproReviewSettingsSheet({
               onChange={settings.setReviewCharacterFontScale}
             />
             <Choice
+              icon="input-size"
               label="Answer text size"
               value={settings.reviewInputFontScale ?? 1}
               options={[0.7, 0.8, 0.9, 1, 1.1, 1.2].map((value) => [value, `${Math.round(value * 100)}%`])}
@@ -242,18 +256,26 @@ export function BunproReviewSettingsSheet({
           {heading("Review information")}
           <View style={group}>
             {toggle(
+              "subject-meta",
               "showReviewItemLevelAndSrsStage",
               "setShowReviewItemLevelAndSrsStage",
               "Show level and SRS stage",
             )}
-            {toggle("showVocabularyFrequency", "setShowVocabularyFrequency", "Show vocabulary frequency")}
             {toggle(
+              "vocab-frequency",
+              "showVocabularyFrequency",
+              "setShowVocabularyFrequency",
+              "Show vocabulary frequency",
+            )}
+            {toggle(
+              "review-context",
               "showVocabContextSentencesInReviews",
               "setShowVocabContextSentencesInReviews",
               "Show context sentences",
             )}
-            {toggle("jitaiEnabled", "setJitaiEnabled", "Jitai font randomization")}
+            {toggle("font-shuffle", "jitaiEnabled", "setJitaiEnabled", "Jitai font randomization")}
             <Choice
+              icon="srs-progress"
               label="SRS progression display"
               value={settings.srsProgressionCardDisplayMode ?? "normal"}
               options={[
@@ -265,7 +287,7 @@ export function BunproReviewSettingsSheet({
             />
             {hasBunproApiKey ? (
               <>
-                {toggle("bunproHideFurigana", "setBunproHideFurigana", "Hide Bunpro furigana")}
+                {toggle("furigana", "bunproHideFurigana", "setBunproHideFurigana", "Hide Bunpro furigana")}
                 <Text style={[styles.help, { color: theme.textSecondary }]}>
                   Tap a word to keep its reading visible. Tap again to hide it. Readings reset on the next
                   question.
@@ -275,10 +297,11 @@ export function BunproReviewSettingsSheet({
           </View>
           {heading("Anki")}
           <View style={group}>
-            {toggle("ankiCardMode", "setAnkiCardMode", "Anki mode")}
+            {toggle("anki-tab", "ankiCardMode", "setAnkiCardMode", "Anki mode")}
             {settings.ankiCardMode ? (
               <>
                 <Choice
+                  icon="anki-advanced"
                   label="Anki questions"
                   value={settings.ankiCardModeScope ?? "both"}
                   options={[
@@ -292,13 +315,24 @@ export function BunproReviewSettingsSheet({
                   }}
                 />
                 {toggle(
+                  "group-anki",
                   "ankiGroupQuestions",
                   "setAnkiGroupQuestions",
                   "Group meaning and reading",
                   settings.ankiCardModeScope !== "both",
                 )}
-                {toggle("ankiHideAnswerCompletely", "setAnkiHideAnswerCompletely", "Hide answer completely")}
-                {toggle("ankiButtonlessMode", "setAnkiButtonlessMode", "Buttonless Anki mode")}
+                {toggle(
+                  "hide-answer",
+                  "ankiHideAnswerCompletely",
+                  "setAnkiHideAnswerCompletely",
+                  "Hide answer completely",
+                )}
+                {toggle(
+                  "anki-gesture",
+                  "ankiButtonlessMode",
+                  "setAnkiButtonlessMode",
+                  "Buttonless Anki mode",
+                )}
                 {settings.ankiButtonlessMode && (
                   <Text style={[styles.help, { color: theme.textSecondary }]}>
                     {settings.reviewLeftHandedMode
@@ -309,22 +343,31 @@ export function BunproReviewSettingsSheet({
                   </Text>
                 )}
                 {toggle(
+                  "alternate-answers",
                   "ankiShowOtherAcceptedAnswersAndUserSynonyms",
                   "setAnkiShowOtherAcceptedAnswersAndUserSynonyms",
                   "Show other accepted answers",
                 )}
                 {toggle(
+                  "parts-of-speech",
                   "ankiShowWaniKaniGrammarTags",
                   "setAnkiShowWaniKaniGrammarTags",
                   "Show parts of speech",
                 )}
                 {toggle(
+                  "pitch-numbers",
                   "ankiShowPitchAccentNumbers",
                   "setAnkiShowPitchAccentNumbers",
                   "Show pitch accent numbers",
                 )}
-                {toggle("ankiShowPitchAccentGraph", "setAnkiShowPitchAccentGraph", "Show pitch accent graph")}
                 {toggle(
+                  "pitch-graph",
+                  "ankiShowPitchAccentGraph",
+                  "setAnkiShowPitchAccentGraph",
+                  "Show pitch accent graph",
+                )}
+                {toggle(
+                  "replay-audio",
                   "ankiShowReplayAudioButton",
                   "setAnkiShowReplayAudioButton",
                   "Show replay audio button",
@@ -335,14 +378,21 @@ export function BunproReviewSettingsSheet({
           {heading("Ordering")}
           <View style={group}>
             <Choice
+              icon="subject-order"
               label="Review subject order"
               value={settings.reviewOrder ?? "random"}
               options={orders}
               onChange={settings.setReviewOrder}
             />
-            {toggle("reviewBatchSizeEnabled", "setReviewBatchSizeEnabled", "Limit review batch")}
+            {toggle(
+              "review-cap",
+              "reviewBatchSizeEnabled",
+              "setReviewBatchSizeEnabled",
+              "Limit review batch",
+            )}
             {settings.reviewBatchSizeEnabled ? (
               <Choice
+                icon="review-count"
                 label="Review batch size"
                 value={settings.reviewBatchSize ?? 50}
                 options={Array.from({ length: 20 }, (_, i) => [(i + 1) * 5, String((i + 1) * 5)])}
@@ -350,14 +400,21 @@ export function BunproReviewSettingsSheet({
               />
             ) : null}
             <Choice
+              icon="wrap-up"
               label="Wrap-up size"
               value={settings.reviewWrapUpTargetSubjects ?? 10}
               options={[5, 10, 15, 20].map((value) => [value, String(value)])}
               onChange={settings.setReviewWrapUpTargetSubjects}
             />
-            {toggle("backToBackQuestions", "setBackToBackQuestions", "Back-to-back questions")}
+            {toggle(
+              "back-to-back",
+              "backToBackQuestions",
+              "setBackToBackQuestions",
+              "Back-to-back questions",
+            )}
             {settings.backToBackQuestions
               ? toggle(
+                  "retry",
                   "backToBackImmediateRetryIncorrect",
                   "setBackToBackImmediateRetryIncorrect",
                   "Immediate retry on wrong",
@@ -368,10 +425,16 @@ export function BunproReviewSettingsSheet({
             <>
               {heading("WaniKani ordering")}
               <View style={group}>
-                {toggle("reviewTypeOrderEnabled", "setReviewTypeOrderEnabled", "Group by item type")}
+                {toggle(
+                  "group-types",
+                  "reviewTypeOrderEnabled",
+                  "setReviewTypeOrderEnabled",
+                  "Group by item type",
+                )}
                 {settings.reviewTypeOrderEnabled
                   ? (settings.reviewTypeOrder ?? []).map((type, index) => (
                       <Choice
+                        icon="group-types"
                         key={index}
                         label={`${["First", "Second", "Third"][index]} item type`}
                         value={type}
@@ -389,14 +452,21 @@ export function BunproReviewSettingsSheet({
                       />
                     ))
                   : null}
-                {toggle("prioritizeCriticalItems", "setPrioritizeCriticalItems", "Prioritize critical items")}
                 {toggle(
+                  "priority",
+                  "prioritizeCriticalItems",
+                  "setPrioritizeCriticalItems",
+                  "Prioritize critical items",
+                )}
+                {toggle(
+                  "question-order",
                   "reviewQuestionOrderEnabled",
                   "setReviewQuestionOrderEnabled",
                   "Force meaning/reading order",
                 )}
                 {settings.reviewQuestionOrderEnabled ? (
                   <Choice
+                    icon="question-order"
                     label="Question order"
                     value={settings.meaningFirst ? "meaning" : "reading"}
                     options={[
@@ -411,9 +481,15 @@ export function BunproReviewSettingsSheet({
           ) : null}
           {heading("Answers")}
           <View style={group}>
-            {toggle("disableAutoProgressOnWrong", "setDisableAutoProgressOnWrong", "Pause on wrong answer")}
+            {toggle(
+              "pause-wrong",
+              "disableAutoProgressOnWrong",
+              "setDisableAutoProgressOnWrong",
+              "Pause on wrong answer",
+            )}
             {mixed
               ? toggle(
+                  "pause-close",
                   "disableAutoProgressOnCloseAnswer",
                   "setDisableAutoProgressOnCloseAnswer",
                   "Pause on close answer",
@@ -421,21 +497,25 @@ export function BunproReviewSettingsSheet({
                 )
               : null}
             {toggle(
+              "pause-correct",
               "disableAutoProgressOnCorrect",
               "setDisableAutoProgressOnCorrect",
               "Pause on correct answer",
             )}
             {toggle(
+              "details-auto",
               "showDetailsOnWrongAnswer",
               "setShowDetailsOnWrongAnswer",
               "Show details on wrong answer",
             )}
             {toggle(
+              "details-default",
               "showAnswerStopSubjectDetails",
               "setShowAnswerStopSubjectDetails",
               "Show details on answer pause",
             )}
             {toggle(
+              "shortcuts",
               "reviewKeyboardShortcutsEnabled",
               "setReviewKeyboardShortcutsEnabled",
               "Keyboard shortcuts",
@@ -445,6 +525,7 @@ export function BunproReviewSettingsSheet({
                   .filter((key) => key !== "addSynonym")
                   .map((key) => (
                     <Choice
+                      icon="shortcuts"
                       key={key}
                       label={STUDY_SHORTCUT_LABELS[key]}
                       value={(settings.bunproStudyShortcuts ?? DEFAULT_STUDY_SHORTCUTS)[key]}
@@ -466,10 +547,11 @@ export function BunproReviewSettingsSheet({
                     />
                   ))
               : null}
-            {toggle("reviewLeftHandedMode", "setReviewLeftHandedMode", "Left-handed controls")}
-            {toggle("allowSkippingReviews", "setAllowSkippingReviews", "Allow skipping reviews")}
+            {toggle("left-handed", "reviewLeftHandedMode", "setReviewLeftHandedMode", "Left-handed controls")}
+            {toggle("skip", "allowSkippingReviews", "setAllowSkippingReviews", "Allow skipping reviews")}
             {mixed
               ? toggle(
+                  "synonyms",
                   "acceptUserSynonymsAsAnswers",
                   "setAcceptUserSynonymsAsAnswers",
                   "Accept user synonyms",
@@ -477,20 +559,47 @@ export function BunproReviewSettingsSheet({
               : null}
             {mixed
               ? toggle(
+                  "onyomi",
                   "acceptAnyKanjiOnyomiReading",
                   "setAcceptAnyKanjiOnyomiReading",
                   "Accept any kanji on’yomi reading",
                 )
               : null}
-            {toggle("reviewSearchButtonEnabled", "setReviewSearchButtonEnabled", "Show search button")}
-            {toggle("autoSwitchKeyboard", "setAutoSwitchKeyboard", "Switch keyboard by question")}
+            {toggle(
+              "review-search",
+              "reviewSearchButtonEnabled",
+              "setReviewSearchButtonEnabled",
+              "Show search button",
+            )}
+            {toggle(
+              "japanese-keyboard",
+              "autoSwitchKeyboard",
+              "setAutoSwitchKeyboard",
+              "Switch keyboard by question",
+            )}
           </View>
           {heading("Audio")}
           <View style={group}>
-            {toggle("answerFeedbackSoundEnabled", "setAnswerFeedbackSoundEnabled", "Answer feedback sounds")}
-            {toggle("autoplayVocabularyAudio", "setAutoplayVocabularyAudio", "Autoplay vocabulary audio")}
-            {toggle("voiceReviewAnswersEnabled", "setVoiceReviewAnswersEnabled", "Voice answers")}
+            {toggle(
+              "feedback-sound",
+              "answerFeedbackSoundEnabled",
+              "setAnswerFeedbackSoundEnabled",
+              "Answer feedback sounds",
+            )}
+            {toggle(
+              "autoplay-vocabulary",
+              "autoplayVocabularyAudio",
+              "setAutoplayVocabularyAudio",
+              "Autoplay vocabulary audio",
+            )}
+            {toggle(
+              "voice-input",
+              "voiceReviewAnswersEnabled",
+              "setVoiceReviewAnswersEnabled",
+              "Voice answers",
+            )}
             <Choice
+              icon="voice-actor"
               label="Voice actor"
               value={settings.vocabularyAudioVoice ?? "female"}
               options={[
@@ -533,23 +642,22 @@ const styles = StyleSheet.create({
   link: { minHeight: 44, justifyContent: "center" },
   group: {
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 16,
     borderRadius: 18,
     overflow: "hidden",
   },
   heading: { fontSize: 14, fontWeight: "600", marginTop: 22, marginBottom: 8, marginLeft: 8 },
   row: {
-    minHeight: 52,
+    minHeight: 54,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  rowLabel: { fontSize: 16, flex: 1 },
+  rowLabel: { fontSize: 15, flex: 1, marginRight: 10, fontWeight: "500" },
   options: {
     padding: 8,
-    marginVertical: 8,
+    margin: 8,
     flexWrap: "wrap",
     flexDirection: "row",
     gap: 6,
@@ -565,5 +673,5 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: 11,
   },
-  help: { fontSize: 14, lineHeight: 20, paddingVertical: 12 },
+  help: { paddingHorizontal: 14, fontSize: 14, lineHeight: 20, paddingVertical: 12 },
 });
