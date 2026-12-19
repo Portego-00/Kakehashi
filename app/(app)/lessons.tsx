@@ -117,6 +117,7 @@ const orderLessonAssignments = (
     interleaveLessonTypesEnabled: boolean;
     minimumRadicalKanjiPerBatchEnabled: boolean;
     lessonBatchSize: number;
+    lessonSessionLimit?: number;
     prioritizeCriticalItems: boolean;
   }
 ): ApiAssignment[] => {
@@ -137,7 +138,10 @@ const orderLessonAssignments = (
       subject: {
         id: subject?.id,
         object: subjectObject,
-        data: { level: subject?.data.level ?? 0 },
+        data: {
+          level: subject?.data.level ?? 0,
+          lessonPosition: subject?.data.lesson_position,
+        },
       },
       availableAt:
         assignment.data.available_at ??
@@ -155,6 +159,7 @@ const orderLessonAssignments = (
     minimumRadicalKanjiPerBatchEnabled:
       options.minimumRadicalKanjiPerBatchEnabled,
     lessonBatchSize: options.lessonBatchSize,
+    lessonSessionLimit: options.lessonSessionLimit,
     prioritizeCriticalItems: options.prioritizeCriticalItems,
     userLevel: options.userLevel,
   }).map((item) => item.assignment);
@@ -700,6 +705,7 @@ export default function LessonsScreen() {
 
       const needsLevelForOrdering =
         prioritizeCriticalItems ||
+        lessonOrder === "wanikaniOrder" ||
         lessonOrder === "currentLevelFirst" ||
         lessonOrder === "lowestLevelFirst";
       const needsSubjectsForOrdering =
@@ -781,6 +787,11 @@ export default function LessonsScreen() {
           interleaveLessonTypesEnabled,
           minimumRadicalKanjiPerBatchEnabled,
           lessonBatchSize,
+          lessonSessionLimit:
+            !hasSelectedLessonFilter &&
+            Number.isFinite(remainingDailyLessonSlots)
+              ? remainingDailyLessonSlots
+              : undefined,
           prioritizeCriticalItems,
         }
       );

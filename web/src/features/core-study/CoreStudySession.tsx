@@ -348,7 +348,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
         const bySubject = new Map(candidateAssignments.map((assignment) => [assignment.data.subject_id, assignment]));
         return pickedLessonBatch(pickedLessonIds, candidateIds, preferences.lessonsBatchSize, dailyRemaining).map((id) => bySubject.get(id)!);
       }
-      return selectCoreAssignments(candidateAssignments, subjects, mode, preferences, assignmentLimit, { userLevel: liveUser?.data.level ?? 1 });
+      return selectCoreAssignments(candidateAssignments, subjects, mode, preferences, assignmentLimit, { userLevel: liveUser?.data.level ?? 1, lessonSessionLimit: dailyRemaining });
     },
     [assignmentLimit, candidateAssignments, candidateIds, dailyRemaining, pickedLessonIds, liveUser?.data.level, mode, preferences, subjects],
   );
@@ -1205,7 +1205,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
     const remainingById = new Map(remaining.map((assignment) => [assignment.data.subject_id, assignment]));
     const upcoming = pickedLessonIds
       ? pickedLessonIds.map((id) => remainingById.get(id)).filter((assignment): assignment is Assignment => Boolean(assignment)).slice(0, dailyRemaining)
-      : selectCoreAssignments(remaining, subjects, "lessons", preferences, dailyRemaining, { userLevel: liveUser?.data.level ?? 1 });
+      : selectCoreAssignments(remaining, subjects, "lessons", preferences, dailyRemaining, { userLevel: liveUser?.data.level ?? 1, lessonSessionLimit: dailyRemaining });
     const upcomingSubjects = upcoming.map((assignment) => subjectById.get(assignment.data.subject_id)).filter((subject): subject is Subject => Boolean(subject));
     return <LessonBatchComplete
       pendingCount={outboxCount}

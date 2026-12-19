@@ -19,6 +19,7 @@ interface TestLessonItem extends OrderableLessonItem {
     object: SubjectType;
     data: {
       level: number;
+      lessonPosition?: number;
     };
   };
 }
@@ -29,12 +30,14 @@ function createTestItem({
   level = 1,
   availableAt = "2026-03-05T08:00:00.000Z",
   subjectId,
+  lessonPosition,
 }: {
   id: number;
   subjectType?: SubjectType;
   level?: number;
   availableAt?: string;
   subjectId?: number;
+  lessonPosition?: number;
 }): TestLessonItem {
   return {
     id,
@@ -43,7 +46,7 @@ function createTestItem({
     subject: {
       id: subjectId ?? id,
       object: subjectType,
-      data: { level },
+      data: { level, lessonPosition },
     },
   };
 }
@@ -60,6 +63,7 @@ describe("lessonOrdering", () => {
   it("includes the expected lesson-order options", () => {
     expect(LESSON_ORDER_OPTIONS.map((option) => option.value)).toEqual([
       "random",
+      "wanikaniOrder",
       "currentLevelFirst",
       "lowestLevelFirst",
       "newestUnlockedFirst",
@@ -67,6 +71,177 @@ describe("lessonOrdering", () => {
       "ascendingSubjectId",
       "descendingSubjectId",
     ]);
+  });
+
+  describe("match wanikani's lessons", () => {
+    let nextId = 1;
+    const lessons = (
+      count: number,
+      subjectType: SubjectType,
+      level: number,
+      firstPosition: number
+    ) =>
+      Array.from({ length: count }, (_, index) => {
+        const id = nextId;
+        nextId += 1;
+        return createTestItem({
+          id,
+          subjectType,
+          level,
+          lessonPosition: firstPosition + index,
+        });
+      });
+    const sortLikeWaniKani = (
+      items: TestLessonItem[],
+      options: Parameters<typeof sortLessonItemsForQueue>[1] = {}
+    ) =>
+      sortLessonItemsForQueue(items, {
+        lessonOrder: "wanikaniOrder",
+        lessonBatchSize: 5,
+        randomFn: constantRandom(0),
+        ...options,
+      });
+    const typeCounts = (items: TestLessonItem[]) =>
+      items.reduce<Record<string, number>>((counts, item) => {
+        counts[item.subject.object] = (counts[item.subject.object] ?? 0) + 1;
+        return counts;
+      }, {});
+    const types = (items: TestLessonItem[]) =>
+      items.map((item) => item.subject.object[0]).join("");
+
+    it.each([
+      // Worked examples from WaniKani staff's description of Today's Lessons.
+      [[10, 10, 10], 9, { radical: 3, kanji: 3, vocabulary: 3 }],
+      [[5, 5, 40], 9, { radical: 1, kanji: 1, vocabulary: 7 }],
+      [[10, 10, 30], 9, { radical: 2, kanji: 2, vocabulary: 5 }],
+      // At least one of each type when there's room for it.
+      [[1, 1, 100], 3, { radical: 1, kanji: 1, vocabulary: 1 }],
+    ] as const)(
+      "splits %j available lessons across a session of %i like WaniKani",
+      ([radicals, kanji, vocabulary], lessonSessionLimit, expected) => {
+        const items = [
+          ...lessons(vocabulary, "vocabulary", 1, 100),
+          ...lessons(kanji, "kanji", 1, 50),
+          ...lessons(radicals, "radical", 1, 0),
+        ];
+
+        const session = sortLikeWaniKani(items, { lessonSessionLimit }).slice(
+          0,
+          lessonSessionLimit
+        );
+
+        expect(typeCounts(session)).toEqual(expected);
+      }
+    );
+
+    it("takes each type's lessons in level, then lesson position order", () => {
+      const items = [
+        createTestItem({ id: 1, level: 3, lessonPosition: 30 }),
+        createTestItem({ id: 2, level: 2, lessonPosition: 99 }),
+        createTestItem({ id: 3, level: 3, lessonPosition: 10 }),
+        createTestItem({ id: 4, level: 3 }),
+        createTestItem({ id: 5, level: 3, lessonPosition: 20 }),
+      ];
+
+      expect(sortLikeWaniKani(items).map((item) => item.id)).toEqual([
+        2, 3, 5, 1, 4,
+      ]);
+    });
+
+    it("matches a real Today's Lessons session", () => {
+      // A level 22 learner with leftover level 21 vocabulary and a limit of 15.
+      const vocabulary = lessons(24, "vocabulary", 21, 128);
+      const items = [
+        ...lessons(44, "vocabulary", 22, 40),
+        ...lessons(24, "kanji", 22, 18),
+        ...vocabulary,
+        ...lessons(6, "radical", 22, 4),
+      ];
+      const kanji = items.find(
+        (item) =>
+          item.subject.object === "kanji" && item.subject.data.lessonPosition === 18
+      );
+
+      const session = sortLikeWaniKani(items, { lessonSessionLimit: 15 }).slice(
+        0,
+        15
+      );
+
+      expect(typeCounts(session)).toEqual({ radical: 1, kanji: 4, vocabulary: 10 });
+      expect(session.slice(0, 5).map((item) => item.id)).toEqual([
+        vocabulary[0].id,
+        vocabulary[1].id,
+        kanji?.id,
+        vocabulary[2].id,
+        vocabulary[3].id,
+      ]);
+    });
+
+    it("spreads each type across batches", () => {
+      const items = [...lessons(8, "vocabulary", 1, 10), ...lessons(2, "radical", 1, 0)];
+
+      const ordered = sortLikeWaniKani(items, { lessonSessionLimit: 10 });
+
+      expect(types(ordered)).toBe("vvrvvvvrvv");
+    });
+
+    it("uses three batches per session when there's no daily limit", () => {
+      const items = [
+        ...lessons(30, "vocabulary", 1, 100),
+        ...lessons(10, "kanji", 1, 50),
+        ...lessons(10, "radical", 1, 0),
+      ];
+
+      expect(sortLikeWaniKani(items).map((item) => item.id)).toEqual(
+        sortLikeWaniKani(items, { lessonSessionLimit: 15 }).map((item) => item.id)
+      );
+      expect(
+        typeCounts(sortLikeWaniKani(items, { lessonBatchSize: 3 }).slice(0, 9))
+      ).toEqual({ radical: 2, kanji: 2, vocabulary: 5 });
+    });
+
+    it("puts lessons beyond the session into later sessions of the same size", () => {
+      const items = [
+        ...lessons(20, "vocabulary", 1, 100),
+        ...lessons(2, "kanji", 1, 50),
+        ...lessons(8, "radical", 2, 0),
+      ];
+
+      const ordered = sortLikeWaniKani(items, { lessonSessionLimit: 10 });
+
+      expect(new Set(ordered.map((item) => item.id)).size).toBe(items.length);
+      expect(typeCounts(ordered.slice(10, 20))).toEqual(
+        typeCounts(
+          sortLikeWaniKani(
+            items.filter((item) => !ordered.slice(0, 10).includes(item)),
+            { lessonSessionLimit: 10 }
+          ).slice(0, 10)
+        )
+      );
+    });
+
+    it("ignores the other lesson ordering settings", () => {
+      const items = [
+        ...lessons(12, "vocabulary", 21, 128),
+        ...lessons(4, "kanji", 22, 18),
+        ...lessons(2, "radical", 22, 4),
+      ];
+      const expected = sortLikeWaniKani(items, { lessonSessionLimit: 10 }).map(
+        (item) => item.id
+      );
+
+      expect(
+        sortLikeWaniKani(items, {
+          lessonSessionLimit: 10,
+          lessonTypeOrderEnabled: true,
+          lessonTypeOrder: ["vocabulary", "kanji", "radical"],
+          interleaveLessonTypesEnabled: true,
+          minimumRadicalKanjiPerBatchEnabled: true,
+          prioritizeCriticalItems: true,
+          userLevel: 22,
+        }).map((item) => item.id)
+      ).toEqual(expected);
+    });
   });
 
   it("sorts by current level first when configured", () => {

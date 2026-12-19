@@ -9,6 +9,8 @@ const HOUR_MS = 60 * 60 * 1000;
 
 export interface CoreAssignmentOrderOptions {
   userLevel?: number;
+  /** Lessons left today, used to size "Match WaniKani's Lessons" sessions. */
+  lessonSessionLimit?: number;
   now?: Date;
   randomFn?: () => number;
 }
@@ -19,17 +21,22 @@ export function orderCoreAssignments(assignments: Assignment[], subjects: Subjec
   if (mode === "lessons") {
     const items = ordered
       .filter((assignment) => !settings.excludeKanaVocabularyFromLessons || assignment.data.subject_type !== "kana_vocabulary")
-      .map((assignment) => ({
-        id: assignment.id,
-        subjectId: assignment.data.subject_id,
-        subject: { object: assignment.data.subject_type, data: { level: subjectById.get(assignment.data.subject_id)?.data.level ?? 0 } },
-        availableAt: assignment.data.available_at ?? assignment.data.unlocked_at,
-        assignment,
-      }));
+      .map((assignment) => {
+        const subject = subjectById.get(assignment.data.subject_id);
+        return {
+          id: assignment.id,
+          subjectId: assignment.data.subject_id,
+          subject: { object: assignment.data.subject_type, data: { level: subject?.data.level ?? 0, lessonPosition: subject?.data.lesson_position } },
+          availableAt: assignment.data.available_at ?? assignment.data.unlocked_at,
+          assignment,
+        };
+      });
     return sortLessonItemsForQueue(items, {
       lessonOrder: settings.lessonOrder === "subject-type" ? "ascendingSubjectId" : settings.lessonOrder,
       lessonTypeOrderEnabled: settings.lessonOrder === "subject-type",
       interleaveLessonTypesEnabled: settings.interleaveLessonTypesEnabled,
+      lessonBatchSize: settings.lessonsBatchSize,
+      lessonSessionLimit: options.lessonSessionLimit,
       prioritizeCriticalItems: settings.prioritizeCriticalItems,
       userLevel: options.userLevel ?? 1,
       randomFn: options.randomFn,
@@ -41,7 +48,7 @@ export function orderCoreAssignments(assignments: Assignment[], subjects: Subjec
 
 export function selectCoreAssignments(assignments: Assignment[], subjects: Subject[], mode: "lessons" | "reviews", settings: WebStudyPreferences, limit: number, options: CoreAssignmentOrderOptions = {}) {
   let ordered = orderCoreAssignments(assignments, subjects, mode, settings, options);
-  if (mode === "lessons" && settings.minimumRadicalKanjiPerBatchEnabled) {
+  if (mode === "lessons" && settings.minimumRadicalKanjiPerBatchEnabled && settings.lessonOrder !== "wanikaniOrder") {
     const batchSize = Math.min(settings.lessonsBatchSize, Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : settings.lessonsBatchSize);
     const items = ordered.map((assignment) => ({
       id: assignment.id,
