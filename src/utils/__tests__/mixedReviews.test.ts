@@ -108,3 +108,12 @@ it("hands off a saving-only lane even when the random draw would keep it", () =>
   expect(state.active).toBe("wanikani");
   expect(state.complete).toBe(false);
 });
+
+it.each([ [5, "wanikani"], [11, "grammar"] ])("retains a WK pair unless the retry hits its deadline at turn %i", (turn, expected) => {
+  let state = createMixedReviewState("grammar");
+  state = reportMixedReviewHead(state, "wanikani", { id: "10:meaning", retryKey: "10" }, 0);
+  state = reportMixedReviewHead(state, "grammar", { id: "3:grammar", retryKey: "3" }, 0);
+  state = { ...state, turn: Number(turn), retries: { "grammar:3": { earliest: 3, after: 5, latest: 11 } } };
+  const next = reportMixedReviewHead(state, "wanikani", { id: "10:reading", retryKey: "10", keepTurn: true }, 0.9);
+  expect(next.active).toBe(expected);
+});

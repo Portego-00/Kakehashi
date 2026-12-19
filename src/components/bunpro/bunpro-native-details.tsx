@@ -8,6 +8,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import PagerView from "react-native-pager-view";
@@ -33,6 +34,7 @@ export type BunproNativeDetailsProps = {
   content?: BunproLearnContentItem;
   initialTab?: BunproDetailsTab;
   lessonSubtitle?: string;
+  advanceLesson?: { label: string; onAdvance: () => void };
   deckId?: number;
   footer?: React.ReactNode;
   onBack: () => void;
@@ -763,7 +765,7 @@ function TabButton({
       onPress={onPress}
       activeOpacity={0.84}
     >
-      <Text style={[styles.tabButtonText, { color: isActive ? activeColor : inactiveColor }]}>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.tabButtonText, { color: isActive ? activeColor : inactiveColor }]}>
         {label}
       </Text>
     </TouchableOpacity>
@@ -791,11 +793,12 @@ function DetailField({ label, value, color, mutedColor }: DetailFieldProps) {
 }
 
 /** Native presentation shared by Bunpro information pages and lesson batches. */
-export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content, initialTab: requestedTab = "Meaning", lessonSubtitle, deckId, footer, onBack }: BunproNativeDetailsProps) {
+export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content, initialTab: requestedTab = "Meaning", lessonSubtitle, advanceLesson, deckId, footer, onBack }: BunproNativeDetailsProps) {
   const { theme, isDark } = useTheme();
   const { userData } = useAuthStore();
   const insets = useSafeAreaInsets();
   const focused = useOptionalScreenIsFocused();
+  const { height } = useWindowDimensions();
 
   const isPortegoUser = isPortegoUsername(userData?.username);
 
@@ -815,13 +818,12 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
   const loadGeneration = useRef(0);
   const loadRequest = useRef<AbortController | null>(null);
 
-  const accent = isDark ? "#db6466" : "#cc5b5d";
+  const accent = isDark ? "#ff9699" : "#ad3940";
   const accentOnTextColor = getBestContrastTextColor(accent, "#17181d", "#ffffff");
   const panelBorder = isDark ? "rgba(255,255,255,0.12)" : theme.border;
   const exampleCardBackground = isDark ? "#10141a" : "#f9fafc";
   const mutedTextColor = isDark ? "#a8aeb9" : theme.textSecondary;
-  const headerMutedTextColor = isDark ? mutedTextColor : "rgba(255,255,255,0.86)";
-  const topPanelDividerColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(255,255,255,0.24)";
+
 
   const { stop: stopActiveSound, play: playBunproAudio } = audio;
   const playAudio = useCallback(async (audioKey: string, rawUrls: (string | null | undefined)[]) => {
@@ -1258,8 +1260,8 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
         style={[
           styles.topPanel,
           {
-            backgroundColor: theme.headerBackground,
-            borderBottomColor: topPanelDividerColor,
+            backgroundColor: theme.cardBackground,
+            borderBottomColor: panelBorder,
             paddingTop: insets.top > 0 ? insets.top + 8 : 16,
             paddingLeft: 16 + insets.left,
             paddingRight: 16 + insets.right,
@@ -1283,7 +1285,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
             onPress={onBack}
             activeOpacity={0.78}
           >
-            <Ionicons name="arrow-back" size={24} color={theme.headerText} />
+            <Ionicons name="arrow-back" size={24} color={theme.textColor} />
           </TouchableOpacity>
 
           <View style={styles.topRowSpacer} />
@@ -1294,28 +1296,32 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
               onPress={openDiscourse}
               activeOpacity={0.78}
             >
-              <Ionicons name="open-outline" size={21} color={theme.headerText} />
+              <Ionicons name="open-outline" size={21} color={theme.textColor} />
             </TouchableOpacity>
           ) : (
             <View style={styles.iconButton} />
           )}
         </View>
 
-        <View style={styles.subjectBlock}>
-          <Text style={[styles.kindOverline, { color: headerMutedTextColor }]}>{kindLabel} {lessonSubtitle ? "Lesson" : "Info"}</Text>
-          <Text style={[styles.headerInfo, { color: theme.headerText }]}>{lessonSubtitle ?? headerInfo}</Text>
+        <ScrollView
+          style={{ maxHeight: Math.max(90, height * 0.32) }}
+          contentContainerStyle={styles.subjectBlock}
+          showsVerticalScrollIndicator={false}
+        >
+          <Text style={[styles.kindOverline, { color: mutedTextColor }]}>{kindLabel} {lessonSubtitle ? "Lesson" : "Info"}</Text>
+          <Text style={[styles.headerInfo, { color: theme.textColor }]}>{lessonSubtitle ?? headerInfo}</Text>
 
           <Text style={[styles.subjectTitle, { color: accent }]}>{title}</Text>
-          {reading ? <Text style={[styles.subjectReading, { color: headerMutedTextColor }]}>{reading}</Text> : null}
+          {reading ? <Text style={[styles.subjectReading, { color: mutedTextColor }]}>{reading}</Text> : null}
           {primaryGloss ? (
-            <Text style={[styles.subjectMeaning, { color: theme.headerText }]} numberOfLines={2}>
+            <Text style={[styles.subjectMeaning, { color: theme.textColor }]}>
               {primaryGloss}
             </Text>
           ) : null}
           {rareKanjiWarning ? (
             <Text style={[styles.warningText, { color: isDark ? "#d5b26d" : "#9f6b00" }]}>⚠ {rareKanjiWarning}</Text>
           ) : null}
-        </View>
+        </ScrollView>
 
         <View style={styles.tabsRow}>
           {tabs.map((label, index) => (
@@ -1324,9 +1330,9 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
               label={label}
               isActive={activeTabIndex === index}
               onPress={() => switchTab(index)}
-              activeColor={theme.headerText}
-              inactiveColor={headerMutedTextColor}
-              activeBackground={isDark ? "rgba(255,255,255,0.1)" : "rgba(255,255,255,0.22)"}
+              activeColor={accent}
+              inactiveColor={mutedTextColor}
+              activeBackground={isDark ? "#442329" : "#fce9e9"}
             />
           ))}
         </View>
@@ -1339,6 +1345,12 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
         initialPage={initialTab}
         onPageSelected={(event) => {
           void stopActiveSound();
+          // A real trailing page distinguishes a completed swipe from a cancelled
+          // drag or a vertical scroll inside Resources on both iOS and Android.
+          if (advanceLesson && event.nativeEvent.position === tabs.length) {
+            advanceLesson.onAdvance();
+            return;
+          }
           setActiveTabIndex(event.nativeEvent.position);
         }}
       >
@@ -1681,8 +1693,14 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
             ) : null}
           </ScrollView>
         </View>
+        {advanceLesson ? (
+          <View key="advance" collapsable={false} style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: 12 }}>
+            <Ionicons name="arrow-forward-circle-outline" color={accent} size={36} />
+            <Text style={{ color: theme.textColor, fontWeight: "600", fontSize: 18 }}>{advanceLesson.label}</Text>
+          </View>
+        ) : null}
       </PagerView>
-      {footer ? <View style={{ borderTopWidth: 1, borderTopColor: theme.border, paddingBottom: insets.bottom }}>{footer}</View> : null}
+      {footer ? <View style={{ borderTopWidth: 1, borderTopColor: theme.border, backgroundColor: theme.cardBackground, paddingBottom: insets.bottom }}>{footer}</View> : null}
     </View>
   );
 }
@@ -1715,15 +1733,17 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   subjectBlock: {
-    marginTop: 0,
+    paddingHorizontal: 40,
     alignItems: "center",
     gap: 2,
   },
   kindOverline: {
+    textAlign: "center",
     fontSize: 13,
     fontWeight: "500",
   },
   headerInfo: {
+    textAlign: "center",
     fontSize: 14,
     fontWeight: "600",
   },
@@ -1754,9 +1774,12 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   tabsRow: {
+    width: "100%",
+    maxWidth: 620,
+    alignSelf: "center",
     marginTop: 12,
     flexDirection: "row",
-    gap: 8,
+    gap: 3,
   },
   tabButton: {
     flex: 1,
@@ -1766,10 +1789,11 @@ const styles = StyleSheet.create({
     minHeight: 40,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 8,
+    paddingHorizontal: 2,
   },
   tabButtonText: {
-    fontSize: 15,
+    textAlign: "center",
+    fontSize: 14,
     fontWeight: "600",
   },
   pager: {
@@ -1782,6 +1806,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   pageScrollContent: {
+    width: "100%",
+    maxWidth: 800,
+    alignSelf: "center",
     paddingHorizontal: 16,
   },
   section: {
@@ -1801,6 +1828,7 @@ const styles = StyleSheet.create({
     marginTop: -2,
   },
   sectionHeaderRow: {
+    flexWrap: "wrap",
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
@@ -1832,11 +1860,12 @@ const styles = StyleSheet.create({
   detailGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 12,
+    columnGap: 24,
+    rowGap: 12,
   },
   detailField: {
-    width: "47%",
-    minWidth: 125,
+    minWidth: 68,
+    maxWidth: "100%",
     gap: 2,
   },
   detailFieldLabel: {
@@ -1868,6 +1897,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   cautionText: {
+    flexShrink: 1,
     fontSize: 13,
     lineHeight: 19,
     fontWeight: "500",
@@ -1911,6 +1941,7 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
   },
   rubyContainer: {
+    maxWidth: "100%",
     alignItems: "center",
     marginRight: 1,
   },
@@ -1919,6 +1950,7 @@ const styles = StyleSheet.create({
     lineHeight: 12,
   },
   rubyBase: {
+    maxWidth: "100%",
     fontSize: 18,
     lineHeight: 26,
     fontWeight: "600",
@@ -1934,6 +1966,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   levelPill: {
+    maxWidth: "100%",
     borderWidth: 1,
     borderRadius: 999,
     paddingHorizontal: 9,
@@ -1957,13 +1990,15 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   wrapRow: {
+    alignItems: "flex-start",
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
   },
   chip: {
+    maxWidth: "100%",
     borderWidth: 1,
-    borderRadius: 999,
+    borderRadius: 10,
     paddingHorizontal: 9,
     paddingVertical: 5,
   },
@@ -1979,6 +2014,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.35,
   },
   tagChip: {
+    maxWidth: "100%",
     borderWidth: 1,
     borderRadius: 8,
     paddingHorizontal: 8,

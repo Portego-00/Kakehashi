@@ -1,111 +1,677 @@
-import React, { useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { SettingsIcon } from "../../ui/settings/settings-icon";
+import { SettingsRowIcon } from "../../ui/settings/settings-row-icon";
+import type { SettingRowId } from "../../ui/settings/row-icons";
+import React, { useRef, useState } from "react";
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { useSettingsStore } from "../../utils/store";
 import { useOptionalSafeAreaInsets } from "../../utils/safe-area";
 import { useTheme } from "../../utils/theme";
-import { DEFAULT_STUDY_SHORTCUTS, STUDY_SHORTCUT_LABELS, type StudyShortcutAction } from "../../utils/bunpro-study-shortcuts";
+import {
+  DEFAULT_STUDY_SHORTCUTS,
+  STUDY_SHORTCUT_LABELS,
+  type StudyShortcutAction,
+} from "../../utils/bunpro-study-shortcuts";
 import type { ReviewOrderSetting } from "../../utils/reviewOrdering";
 import { useBunproApiKeyAdded } from "../../hooks/use-bunpro-api-key-added";
 import { ReviewPromptColorSetting } from "../../features/settings/components/review-prompt-color-setting";
 
-const orders: [ReviewOrderSetting, string][] = [["random", "Random"], ["ascendingSrsStage", "Lower SRS first"], ["descendingSrsStage", "Higher SRS first"], ["currentLevelFirst", "Current level first"], ["lowestLevelFirst", "Lowest level first"], ["newestAvailableFirst", "Newest available first"], ["oldestAvailableFirst", "Oldest available first"], ["longestRelativeWait", "Most overdue first"]];
+const orders: [ReviewOrderSetting, string][] = [
+  ["random", "Random"],
+  ["ascendingSrsStage", "Lower SRS first"],
+  ["descendingSrsStage", "Higher SRS first"],
+  ["currentLevelFirst", "Current level first"],
+  ["lowestLevelFirst", "Lowest level first"],
+  ["newestAvailableFirst", "Newest available first"],
+  ["oldestAvailableFirst", "Oldest available first"],
+  ["longestRelativeWait", "Most overdue first"],
+];
 
-function Choice<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void }) {
-  const { theme } = useTheme();
+function Choice<T extends string | number>({
+  icon,
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  icon: SettingRowId | "theme";
+  label: string;
+  value: T;
+  options: readonly (readonly [T, string])[];
+  onChange: (value: T) => void;
+}) {
+  const { theme, isDark } = useTheme();
+  const accent = isDark ? "#ff969e" : "#a73742";
   const [open, setOpen] = useState(false);
-  return <View>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[styles.row, { borderBottomColor: theme.border }]}>
-      <Text style={{ color: theme.textColor, flex: 1 }}>{label}</Text><Text style={{ color: theme.textSecondary }}>{options.find(option => option[0] === value)?.[1] ?? String(value)} ▾</Text>
-    </Pressable>
-    {open ? <View style={{ paddingLeft: 16 }}>{options.map(([key, title]) => <Pressable key={key} accessibilityRole="radio" accessibilityLabel={`${label}: ${title}`} accessibilityState={{ checked: value === key }} onPress={() => { onChange(key); setOpen(false); }} style={styles.option}><Text style={{ color: theme.textColor }}>{value === key ? "✓ " : ""}{title}</Text></Pressable>)}</View> : null}
-  </View>;
+  return (
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+        style={[styles.row, { borderBottomColor: theme.border }]}
+      >
+        {icon === "theme" ? (
+          <SettingsIcon name="theme" color={theme.primary} size={20} style={{ marginRight: 12 }} />
+        ) : (
+          <SettingsRowIcon setting={icon} color={theme.primary} />
+        )}
+        <Text style={[styles.rowLabel, { color: theme.textColor }]}>{label}</Text>
+        <Text
+          style={{
+            color: open ? accent : theme.textSecondary,
+            maxWidth: "48%",
+            textAlign: "right",
+            fontSize: 15,
+          }}
+        >
+          {options.find((option) => option[0] === value)?.[1] ?? String(value)}
+        </Text>
+        <SettingsIcon name={open ? "chevron-up" : "chevron-down"} color={theme.textSecondary} size={16} />
+      </Pressable>
+      {open ? (
+        <View style={[styles.options, { backgroundColor: theme.backgroundColor }]}>
+          {options.map(([key, title]) => (
+            <Pressable
+              key={key}
+              accessibilityRole="radio"
+              accessibilityLabel={`${label}: ${title}`}
+              accessibilityState={{ checked: value === key }}
+              onPress={() => {
+                onChange(key);
+                setOpen(false);
+              }}
+              style={[
+                styles.option,
+                { borderColor: theme.border },
+                value === key && { backgroundColor: isDark ? "#502931" : "#fce4e6", borderColor: accent },
+              ]}
+            >
+              <Text
+                style={{
+                  color: value === key ? accent : theme.textColor,
+                  fontWeight: value === key ? "600" : "400",
+                }}
+              >
+                {title}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
-export function BunproReviewSettingsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function BunproReviewSettingsSheet({
+  visible,
+  onClose,
+  mixed = false,
+}: {
+  visible: boolean;
+  onClose: () => void;
+  mixed?: boolean;
+}) {
   const hasBunproApiKey = useBunproApiKeyAdded(visible);
   const { theme, themeMode, setThemeMode } = useTheme();
   const insets = useOptionalSafeAreaInsets();
-  const settings = useSettingsStore(state => state);
+  const settings = useSettingsStore((state) => state);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const sections = useRef<Record<string, number>>({});
+  const links = ["Appearance", "Anki", "Ordering", "Answers", "Audio"];
+  const accent = theme.isDark ? "#ff969e" : "#a73742";
   if (!visible) return null;
-  const toggle = (key: keyof typeof settings, setter: keyof typeof settings, label: string, disabled = false) => <View key={key} style={[styles.row, { borderBottomColor: theme.border }]}>
-    <Text style={{ color: theme.textColor, flex: 1 }}>{label}</Text><Switch accessibilityLabel={label} value={Boolean(settings[key])} disabled={disabled} onValueChange={value => (settings[setter] as (value: boolean) => void)(value)} trackColor={{ false: "#767577", true: theme.primary }} thumbColor="#f4f3f4" />
-  </View>;
-  const heading = (title: string) => <Text accessibilityRole="header" style={[styles.heading, { color: theme.textColor }]}>{title}</Text>;
-  return <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-    <View style={[styles.overlay, { paddingLeft: 20 + insets.left, paddingRight: 20 + insets.right, paddingTop: Math.max(20, insets.top + 12), paddingBottom: Math.max(20, insets.bottom + 12) }]}>
-      <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close Bunpro review settings" onPress={onClose} />
-      <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: theme.cardBackground || theme.backgroundColor, borderColor: theme.border }]}>
-        <Text accessibilityRole="header" style={[styles.title, { color: theme.textColor }]}>Bunpro review settings</Text>
-        <ScrollView contentContainerStyle={{ paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
-          <Text style={{ color: theme.textSecondary }}>Changes save automatically. Your current question and answer stay in place; ordering changes apply to remaining questions.</Text>
-          {heading("Appearance")}
-          <ReviewPromptColorSetting provider="bunpro" />
-          <Choice label="Theme" value={themeMode ?? "system"} options={[["system", "System"], ["light", "Light"], ["dark", "Dark"], ["midnight", "Midnight"], ["sepia", "Sepia"]]} onChange={setThemeMode} />
-          <Choice label="Question text size" value={settings.reviewCharacterFontScale ?? 1} options={[0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.4].map(value => [value, `${Math.round(value * 100)}%`])} onChange={settings.setReviewCharacterFontScale} />
-          <Choice label="Answer text size" value={settings.reviewInputFontScale ?? 1} options={[0.7, 0.8, 0.9, 1, 1.1, 1.2].map(value => [value, `${Math.round(value * 100)}%`])} onChange={settings.setReviewInputFontScale} />
-          {toggle("showReviewItemLevelAndSrsStage", "setShowReviewItemLevelAndSrsStage", "Show level and SRS stage")}
-          {toggle("showVocabularyFrequency", "setShowVocabularyFrequency", "Show vocabulary frequency")}
-          {toggle("showVocabContextSentencesInReviews", "setShowVocabContextSentencesInReviews", "Show context sentences")}
-          {toggle("jitaiEnabled", "setJitaiEnabled", "Jitai font randomization")}
-          <Choice label="SRS progression display" value={settings.srsProgressionCardDisplayMode ?? "normal"} options={[["normal", "Full"], ["compact", "Minimal"], ["hidden", "Off"]]} onChange={settings.setSrsProgressionCardDisplayMode} />
-          {hasBunproApiKey ? <>
-            {toggle("bunproHideFurigana", "setBunproHideFurigana", "Hide Bunpro furigana")}
-            <Text style={{ color: theme.textSecondary }}>Tap a word to keep its reading visible. Tap again to hide it. Readings reset on the next question.</Text>
-          </> : null}
-          {heading("Anki mode")}
-          {toggle("ankiCardMode", "setAnkiCardMode", "Anki mode")}
-          {settings.ankiCardMode ? <>
-            <Choice label="Anki questions" value={settings.ankiCardModeScope ?? "both"} options={[["both", "Meanings and readings"], ["meaning", "Meanings only"], ["reading", "Readings only"]]} onChange={value => { settings.setAnkiCardModeScope(value); if (value !== "both") settings.setAnkiGroupQuestions(false); }} />
-            {toggle("ankiGroupQuestions", "setAnkiGroupQuestions", "Group meaning and reading", settings.ankiCardModeScope !== "both")}
-            {toggle("ankiHideAnswerCompletely", "setAnkiHideAnswerCompletely", "Hide answer completely")}
-            {toggle("ankiButtonlessMode", "setAnkiButtonlessMode", "Buttonless Anki mode")}
-            {toggle("ankiShowOtherAcceptedAnswersAndUserSynonyms", "setAnkiShowOtherAcceptedAnswersAndUserSynonyms", "Show other accepted answers")}
-            {toggle("ankiShowWaniKaniGrammarTags", "setAnkiShowWaniKaniGrammarTags", "Show parts of speech")}
-            {toggle("ankiShowPitchAccentNumbers", "setAnkiShowPitchAccentNumbers", "Show pitch accent numbers")}
-            {toggle("ankiShowPitchAccentGraph", "setAnkiShowPitchAccentGraph", "Show pitch accent graph")}
-            {toggle("ankiShowReplayAudioButton", "setAnkiShowReplayAudioButton", "Show replay audio button")}
-          </> : null}
-          {heading("Ordering")}
-          <Choice label="Review subject order" value={settings.reviewOrder ?? "random"} options={orders} onChange={settings.setReviewOrder} />
-          {toggle("reviewTypeOrderEnabled", "setReviewTypeOrderEnabled", "Group by item type")}
-          {settings.reviewTypeOrderEnabled ? (settings.reviewTypeOrder ?? []).map((type, index) => <Choice key={index} label={`${["First", "Second", "Third"][index]} item type`} value={type} options={[["radical", "Radical"], ["kanji", "Kanji"], ["vocabulary", "Vocabulary"]]} onChange={value => { const order = [...settings.reviewTypeOrder]; const other = order.indexOf(value); [order[index], order[other]] = [order[other], order[index]]; settings.setReviewTypeOrder(order); }} />) : null}
-          {toggle("prioritizeCriticalItems", "setPrioritizeCriticalItems", "Prioritize critical items")}
-          {toggle("reviewQuestionOrderEnabled", "setReviewQuestionOrderEnabled", "Force meaning/reading order")}
-          {settings.reviewQuestionOrderEnabled ? <Choice label="Question order" value={settings.meaningFirst ? "meaning" : "reading"} options={[["meaning", "Meaning first"], ["reading", "Reading first"]]} onChange={value => settings.setMeaningFirst(value === "meaning")} /> : null}
-          {toggle("backToBackQuestions", "setBackToBackQuestions", "Back-to-back questions", settings.ankiCardMode && settings.ankiGroupQuestions)}
-          {settings.backToBackQuestions ? toggle("backToBackImmediateRetryIncorrect", "setBackToBackImmediateRetryIncorrect", "Immediate retry on wrong") : null}
-          {toggle("reviewBatchSizeEnabled", "setReviewBatchSizeEnabled", "Limit review batch")}
-          {settings.reviewBatchSizeEnabled ? <Choice label="Review batch size" value={settings.reviewBatchSize ?? 50} options={Array.from({ length: 20 }, (_, i) => [(i + 1) * 5, String((i + 1) * 5)])} onChange={settings.setReviewBatchSize} /> : null}
-          <Choice label="Wrap-up size" value={settings.reviewWrapUpTargetSubjects ?? 10} options={[5, 10, 15, 20].map(value => [value, String(value)])} onChange={settings.setReviewWrapUpTargetSubjects} />
-          {heading("Answers and audio")}
-          {toggle("disableAutoProgressOnWrong", "setDisableAutoProgressOnWrong", "Pause on wrong answer")}
-          {toggle("disableAutoProgressOnCloseAnswer", "setDisableAutoProgressOnCloseAnswer", "Pause on close answer", settings.disableAutoProgressOnCorrect)}
-          {toggle("disableAutoProgressOnCorrect", "setDisableAutoProgressOnCorrect", "Pause on correct answer")}
-          {toggle("showDetailsOnWrongAnswer", "setShowDetailsOnWrongAnswer", "Show details on wrong answer")}
-          {toggle("showAnswerStopSubjectDetails", "setShowAnswerStopSubjectDetails", "Show details on answer pause")}
-          {toggle("answerFeedbackSoundEnabled", "setAnswerFeedbackSoundEnabled", "Answer feedback sounds")}
-          {toggle("reviewKeyboardShortcutsEnabled", "setReviewKeyboardShortcutsEnabled", "Keyboard shortcuts")}
-          {settings.reviewKeyboardShortcutsEnabled ? (Object.keys(DEFAULT_STUDY_SHORTCUTS) as StudyShortcutAction[]).filter(key => key !== "addSynonym").map(key => <Choice key={key} label={STUDY_SHORTCUT_LABELS[key]} value={(settings.bunproStudyShortcuts ?? DEFAULT_STUDY_SHORTCUTS)[key]} options={["Enter", ..."abcdefghijklmnopqrstuvwxyz1234567890"].filter(value => value === (settings.bunproStudyShortcuts ?? DEFAULT_STUDY_SHORTCUTS)[key] || !Object.values(settings.bunproStudyShortcuts ?? DEFAULT_STUDY_SHORTCUTS).includes(value)).map(value => [value, value.length === 1 ? value.toUpperCase() : value])} onChange={value => settings.setBunproStudyShortcuts({ ...(settings.bunproStudyShortcuts ?? DEFAULT_STUDY_SHORTCUTS), [key]: value })} />) : null}
-          {toggle("allowSkippingReviews", "setAllowSkippingReviews", "Allow skipping reviews")}
-          {toggle("acceptUserSynonymsAsAnswers", "setAcceptUserSynonymsAsAnswers", "Accept user synonyms")}
-          {toggle("acceptAnyKanjiOnyomiReading", "setAcceptAnyKanjiOnyomiReading", "Accept any kanji on’yomi reading")}
-          {toggle("reviewSearchButtonEnabled", "setReviewSearchButtonEnabled", "Show search button")}
-          {toggle("autoplayVocabularyAudio", "setAutoplayVocabularyAudio", "Autoplay vocabulary audio")}
-          {toggle("voiceReviewAnswersEnabled", "setVoiceReviewAnswersEnabled", "Voice answers")}
-          <Choice label="Voice actor" value={settings.vocabularyAudioVoice ?? "female"} options={[["female", "Female · Kyoko"], ["male", "Male · Kenichi"], ["random", "Random"], ["both", "Both"]]} onChange={settings.setVocabularyAudioVoice} />
-        </ScrollView>
-        <Pressable accessibilityRole="button" accessibilityLabel="Done with Bunpro review settings" onPress={onClose} style={styles.done}><Text style={{ color: theme.textColor, fontWeight: "600" }}>Done</Text></Pressable>
-      </View>
+  const toggle = (
+    icon: SettingRowId,
+    key: keyof typeof settings,
+    setter: keyof typeof settings,
+    label: string,
+    disabled = false,
+  ) => (
+    <View key={key} style={[styles.row, { borderBottomColor: theme.border }]}>
+      <SettingsRowIcon setting={icon} color={disabled ? theme.textSecondary : theme.primary} />
+      <Text style={[styles.rowLabel, { color: theme.textColor, opacity: disabled ? 0.5 : 1 }]}>{label}</Text>
+      <Switch
+        accessibilityLabel={label}
+        value={Boolean(settings[key])}
+        disabled={disabled}
+        onValueChange={(value) => (settings[setter] as (value: boolean) => void)(value)}
+        trackColor={{ false: "#767577", true: theme.primary }}
+        thumbColor="#f4f3f4"
+      />
     </View>
-  </Modal>;
+  );
+  const heading = (title: string) => (
+    <Text
+      onLayout={(e) => {
+        sections.current[title] = e.nativeEvent.layout.y;
+      }}
+      accessibilityRole="header"
+      style={[styles.heading, { color: theme.textSecondary }]}
+    >
+      {title}
+    </Text>
+  );
+  const group = [styles.group, { backgroundColor: theme.cardBackground, borderColor: theme.border }];
+  return (
+    <Modal
+      visible
+      animationType="slide"
+      presentationStyle={Platform.OS === "ios" ? "pageSheet" : "fullScreen"}
+      allowSwipeDismissal
+      onRequestClose={onClose}
+    >
+      <View
+        accessibilityViewIsModal
+        style={[
+          styles.sheet,
+          {
+            backgroundColor: theme.backgroundColor,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+            paddingTop: Platform.OS === "ios" ? 0 : insets.top,
+          },
+        ]}
+      >
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Text accessibilityRole="header" style={[styles.title, { color: theme.textColor }]}>
+              {mixed ? "Mixed review settings" : "Bunpro review settings"}
+            </Text>
+            <Text style={[styles.subtitle, { color: theme.textSecondary }]}>Changes save automatically</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Done with Bunpro review settings"
+            onPress={onClose}
+            style={styles.done}
+          >
+            <Text style={{ color: "white", fontWeight: "600", fontSize: 16 }}>Done</Text>
+          </Pressable>
+        </View>
+        <View style={{ borderColor: theme.border, borderBottomWidth: StyleSheet.hairlineWidth }}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.links}
+          >
+            {links.map((title) => (
+              <Pressable
+                key={title}
+                accessibilityRole="button"
+                accessibilityLabel={`Jump to ${title}`}
+                style={styles.link}
+                onPress={() =>
+                  scroll.current?.scrollTo({ y: Math.max(0, (sections.current[title] ?? 0) - 12) })
+                }
+              >
+                <Text style={{ color: accent, fontSize: 15, fontWeight: "600" }}>{title}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+        <ScrollView
+          ref={scroll}
+          automaticallyAdjustKeyboardInsets
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[styles.content, { paddingBottom: 24 + insets.bottom }]}
+        >
+          {heading("Appearance")}
+          <View style={group}>
+            <Choice
+              icon="theme"
+              label="Theme"
+              value={themeMode ?? "system"}
+              options={[
+                ["system", "System"],
+                ["light", "Light"],
+                ["dark", "Dark"],
+                ["midnight", "Midnight"],
+                ["sepia", "Sepia"],
+              ]}
+              onChange={setThemeMode}
+            />
+            <Choice
+              icon="character-size"
+              label="Question text size"
+              value={settings.reviewCharacterFontScale ?? 1}
+              options={[0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.4].map((value) => [
+                value,
+                `${Math.round(value * 100)}%`,
+              ])}
+              onChange={settings.setReviewCharacterFontScale}
+            />
+            <Choice
+              icon="input-size"
+              label="Answer text size"
+              value={settings.reviewInputFontScale ?? 1}
+              options={[0.7, 0.8, 0.9, 1, 1.1, 1.2].map((value) => [value, `${Math.round(value * 100)}%`])}
+              onChange={settings.setReviewInputFontScale}
+            />
+            <ReviewPromptColorSetting provider="bunpro" />
+            {mixed && <ReviewPromptColorSetting provider="wanikani" />}
+          </View>
+          {heading("Review information")}
+          <View style={group}>
+            {toggle(
+              "subject-meta",
+              "showReviewItemLevelAndSrsStage",
+              "setShowReviewItemLevelAndSrsStage",
+              "Show level and SRS stage",
+            )}
+            {toggle(
+              "vocab-frequency",
+              "showVocabularyFrequency",
+              "setShowVocabularyFrequency",
+              "Show vocabulary frequency",
+            )}
+            {toggle(
+              "review-context",
+              "showVocabContextSentencesInReviews",
+              "setShowVocabContextSentencesInReviews",
+              "Show context sentences",
+            )}
+            {toggle("font-shuffle", "jitaiEnabled", "setJitaiEnabled", "Jitai font randomization")}
+            <Choice
+              icon="srs-progress"
+              label="SRS progression display"
+              value={settings.srsProgressionCardDisplayMode ?? "normal"}
+              options={[
+                ["normal", "Full"],
+                ["compact", "Minimal"],
+                ["hidden", "Off"],
+              ]}
+              onChange={settings.setSrsProgressionCardDisplayMode}
+            />
+            {hasBunproApiKey ? (
+              <>
+                {toggle("furigana", "bunproHideFurigana", "setBunproHideFurigana", "Hide Bunpro furigana")}
+                <Text style={[styles.help, { color: theme.textSecondary }]}>
+                  Tap a word to keep its reading visible. Tap again to hide it. Readings reset on the next
+                  question.
+                </Text>
+              </>
+            ) : null}
+          </View>
+          {heading("Anki")}
+          <View style={group}>
+            {toggle("anki-tab", "ankiCardMode", "setAnkiCardMode", "Anki mode")}
+            {settings.ankiCardMode ? (
+              <>
+                <Choice
+                  icon="anki-advanced"
+                  label="Anki questions"
+                  value={settings.ankiCardModeScope ?? "both"}
+                  options={[
+                    ["both", "Meanings and readings"],
+                    ["meaning", "Meanings only"],
+                    ["reading", "Readings only"],
+                  ]}
+                  onChange={(value) => {
+                    settings.setAnkiCardModeScope(value);
+                    if (value !== "both") settings.setAnkiGroupQuestions(false);
+                  }}
+                />
+                {toggle(
+                  "group-anki",
+                  "ankiGroupQuestions",
+                  "setAnkiGroupQuestions",
+                  "Group meaning and reading",
+                  settings.ankiCardModeScope !== "both",
+                )}
+                {toggle(
+                  "hide-answer",
+                  "ankiHideAnswerCompletely",
+                  "setAnkiHideAnswerCompletely",
+                  "Hide answer completely",
+                )}
+                {toggle(
+                  "anki-gesture",
+                  "ankiButtonlessMode",
+                  "setAnkiButtonlessMode",
+                  "Buttonless Anki mode",
+                )}
+                {settings.ankiButtonlessMode && (
+                  <Text style={[styles.help, { color: theme.textSecondary }]}>
+                    {settings.reviewLeftHandedMode
+                      ? "Tap left for correct or right for wrong."
+                      : "Tap left for wrong or right for correct."}{" "}
+                    Swipe up for details{settings.allowSkippingReviews ? " or down to skip" : ""} when the
+                    card fits.
+                  </Text>
+                )}
+                {toggle(
+                  "alternate-answers",
+                  "ankiShowOtherAcceptedAnswersAndUserSynonyms",
+                  "setAnkiShowOtherAcceptedAnswersAndUserSynonyms",
+                  "Show other accepted answers",
+                )}
+                {toggle(
+                  "parts-of-speech",
+                  "ankiShowWaniKaniGrammarTags",
+                  "setAnkiShowWaniKaniGrammarTags",
+                  "Show parts of speech",
+                )}
+                {toggle(
+                  "pitch-numbers",
+                  "ankiShowPitchAccentNumbers",
+                  "setAnkiShowPitchAccentNumbers",
+                  "Show pitch accent numbers",
+                )}
+                {toggle(
+                  "pitch-graph",
+                  "ankiShowPitchAccentGraph",
+                  "setAnkiShowPitchAccentGraph",
+                  "Show pitch accent graph",
+                )}
+                {toggle(
+                  "replay-audio",
+                  "ankiShowReplayAudioButton",
+                  "setAnkiShowReplayAudioButton",
+                  "Show replay audio button",
+                )}
+              </>
+            ) : null}
+          </View>
+          {heading("Ordering")}
+          <View style={group}>
+            <Choice
+              icon="subject-order"
+              label="Review subject order"
+              value={settings.reviewOrder ?? "random"}
+              options={orders}
+              onChange={settings.setReviewOrder}
+            />
+            {toggle(
+              "review-cap",
+              "reviewBatchSizeEnabled",
+              "setReviewBatchSizeEnabled",
+              "Limit review batch",
+            )}
+            {settings.reviewBatchSizeEnabled ? (
+              <Choice
+                icon="review-count"
+                label="Review batch size"
+                value={settings.reviewBatchSize ?? 50}
+                options={Array.from({ length: 20 }, (_, i) => [(i + 1) * 5, String((i + 1) * 5)])}
+                onChange={settings.setReviewBatchSize}
+              />
+            ) : null}
+            <Choice
+              icon="wrap-up"
+              label="Wrap-up size"
+              value={settings.reviewWrapUpTargetSubjects ?? 10}
+              options={[5, 10, 15, 20].map((value) => [value, String(value)])}
+              onChange={settings.setReviewWrapUpTargetSubjects}
+            />
+            {toggle(
+              "back-to-back",
+              "backToBackQuestions",
+              "setBackToBackQuestions",
+              "Back-to-back questions",
+            )}
+            {settings.backToBackQuestions
+              ? toggle(
+                  "retry",
+                  "backToBackImmediateRetryIncorrect",
+                  "setBackToBackImmediateRetryIncorrect",
+                  "Immediate retry on wrong",
+                )
+              : null}
+          </View>
+          {mixed ? (
+            <>
+              {heading("WaniKani ordering")}
+              <View style={group}>
+                {toggle(
+                  "group-types",
+                  "reviewTypeOrderEnabled",
+                  "setReviewTypeOrderEnabled",
+                  "Group by item type",
+                )}
+                {settings.reviewTypeOrderEnabled
+                  ? (settings.reviewTypeOrder ?? []).map((type, index) => (
+                      <Choice
+                        icon="group-types"
+                        key={index}
+                        label={`${["First", "Second", "Third"][index]} item type`}
+                        value={type}
+                        options={[
+                          ["radical", "Radical"],
+                          ["kanji", "Kanji"],
+                          ["vocabulary", "Vocabulary"],
+                        ]}
+                        onChange={(value) => {
+                          const order = [...settings.reviewTypeOrder];
+                          const other = order.indexOf(value);
+                          [order[index], order[other]] = [order[other], order[index]];
+                          settings.setReviewTypeOrder(order);
+                        }}
+                      />
+                    ))
+                  : null}
+                {toggle(
+                  "priority",
+                  "prioritizeCriticalItems",
+                  "setPrioritizeCriticalItems",
+                  "Prioritize critical items",
+                )}
+                {toggle(
+                  "question-order",
+                  "reviewQuestionOrderEnabled",
+                  "setReviewQuestionOrderEnabled",
+                  "Force meaning/reading order",
+                )}
+                {settings.reviewQuestionOrderEnabled ? (
+                  <Choice
+                    icon="question-order"
+                    label="Question order"
+                    value={settings.meaningFirst ? "meaning" : "reading"}
+                    options={[
+                      ["meaning", "Meaning first"],
+                      ["reading", "Reading first"],
+                    ]}
+                    onChange={(value) => settings.setMeaningFirst(value === "meaning")}
+                  />
+                ) : null}
+              </View>
+            </>
+          ) : null}
+          {heading("Answers")}
+          <View style={group}>
+            {toggle(
+              "pause-wrong",
+              "disableAutoProgressOnWrong",
+              "setDisableAutoProgressOnWrong",
+              "Pause on wrong answer",
+            )}
+            {mixed
+              ? toggle(
+                  "pause-close",
+                  "disableAutoProgressOnCloseAnswer",
+                  "setDisableAutoProgressOnCloseAnswer",
+                  "Pause on close answer",
+                  settings.disableAutoProgressOnCorrect,
+                )
+              : null}
+            {toggle(
+              "pause-correct",
+              "disableAutoProgressOnCorrect",
+              "setDisableAutoProgressOnCorrect",
+              "Pause on correct answer",
+            )}
+            {toggle(
+              "details-auto",
+              "showDetailsOnWrongAnswer",
+              "setShowDetailsOnWrongAnswer",
+              "Show details on wrong answer",
+            )}
+            {toggle(
+              "details-default",
+              "showAnswerStopSubjectDetails",
+              "setShowAnswerStopSubjectDetails",
+              "Show details on answer pause",
+            )}
+            {toggle(
+              "shortcuts",
+              "reviewKeyboardShortcutsEnabled",
+              "setReviewKeyboardShortcutsEnabled",
+              "Keyboard shortcuts",
+            )}
+            {settings.reviewKeyboardShortcutsEnabled
+              ? (Object.keys(DEFAULT_STUDY_SHORTCUTS) as StudyShortcutAction[])
+                  .filter((key) => key !== "addSynonym")
+                  .map((key) => (
+                    <Choice
+                      icon="shortcuts"
+                      key={key}
+                      label={STUDY_SHORTCUT_LABELS[key]}
+                      value={(settings.bunproStudyShortcuts ?? DEFAULT_STUDY_SHORTCUTS)[key]}
+                      options={["Enter", ..."abcdefghijklmnopqrstuvwxyz1234567890"]
+                        .filter(
+                          (value) =>
+                            value === (settings.bunproStudyShortcuts ?? DEFAULT_STUDY_SHORTCUTS)[key] ||
+                            !Object.values(settings.bunproStudyShortcuts ?? DEFAULT_STUDY_SHORTCUTS).includes(
+                              value,
+                            ),
+                        )
+                        .map((value) => [value, value.length === 1 ? value.toUpperCase() : value])}
+                      onChange={(value) =>
+                        settings.setBunproStudyShortcuts({
+                          ...(settings.bunproStudyShortcuts ?? DEFAULT_STUDY_SHORTCUTS),
+                          [key]: value,
+                        })
+                      }
+                    />
+                  ))
+              : null}
+            {toggle("left-handed", "reviewLeftHandedMode", "setReviewLeftHandedMode", "Left-handed controls")}
+            {toggle("skip", "allowSkippingReviews", "setAllowSkippingReviews", "Allow skipping reviews")}
+            {mixed
+              ? toggle(
+                  "synonyms",
+                  "acceptUserSynonymsAsAnswers",
+                  "setAcceptUserSynonymsAsAnswers",
+                  "Accept user synonyms",
+                )
+              : null}
+            {mixed
+              ? toggle(
+                  "onyomi",
+                  "acceptAnyKanjiOnyomiReading",
+                  "setAcceptAnyKanjiOnyomiReading",
+                  "Accept any kanji on’yomi reading",
+                )
+              : null}
+            {toggle(
+              "review-search",
+              "reviewSearchButtonEnabled",
+              "setReviewSearchButtonEnabled",
+              "Show search button",
+            )}
+            {toggle(
+              "japanese-keyboard",
+              "autoSwitchKeyboard",
+              "setAutoSwitchKeyboard",
+              "Switch keyboard by question",
+            )}
+          </View>
+          {heading("Audio")}
+          <View style={group}>
+            {toggle(
+              "feedback-sound",
+              "answerFeedbackSoundEnabled",
+              "setAnswerFeedbackSoundEnabled",
+              "Answer feedback sounds",
+            )}
+            {toggle(
+              "autoplay-vocabulary",
+              "autoplayVocabularyAudio",
+              "setAutoplayVocabularyAudio",
+              "Autoplay vocabulary audio",
+            )}
+            {toggle(
+              "voice-input",
+              "voiceReviewAnswersEnabled",
+              "setVoiceReviewAnswersEnabled",
+              "Voice answers",
+            )}
+            <Choice
+              icon="voice-actor"
+              label="Voice actor"
+              value={settings.vocabularyAudioVoice ?? "female"}
+              options={[
+                ["female", "Female · Kyoko"],
+                ["male", "Male · Kenichi"],
+                ["random", "Random"],
+                ["both", "Both"],
+              ]}
+              onChange={settings.setVocabularyAudioVoice}
+            />
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: "center", padding: 20, backgroundColor: "rgba(0,0,0,0.45)" },
-  sheet: { maxHeight: "90%", maxWidth: 560, width: "100%", alignSelf: "center", borderWidth: 1, borderRadius: 12, padding: 20, gap: 12 },
-  title: { fontSize: 20, fontWeight: "600" },
-  heading: { fontSize: 17, fontWeight: "600", marginTop: 24, marginBottom: 8 },
-  row: { minHeight: 48, paddingVertical: 10, flexDirection: "row", alignItems: "center", gap: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  option: { minHeight: 44, justifyContent: "center", paddingVertical: 10 },
-  done: { alignSelf: "flex-end", minHeight: 44, minWidth: 64, alignItems: "center", justifyContent: "center" },
+  sheet: { flex: 1 },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 20,
+    paddingTop: 22,
+    paddingBottom: 6,
+  },
+  title: { fontSize: 21, fontWeight: "700", letterSpacing: -0.5 },
+  subtitle: { fontSize: 13, marginTop: 3 },
+  done: {
+    minHeight: 44,
+    paddingHorizontal: 18,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#ab3943",
+  },
+  content: { paddingHorizontal: 16, alignSelf: "center", maxWidth: 680, width: "100%" },
+  links: { paddingHorizontal: 18, gap: 22 },
+  link: { minHeight: 44, justifyContent: "center" },
+  group: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 18,
+    overflow: "hidden",
+  },
+  heading: { fontSize: 14, fontWeight: "600", marginTop: 22, marginBottom: 8, marginLeft: 8 },
+  row: {
+    minHeight: 54,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  rowLabel: { fontSize: 15, flex: 1, marginRight: 10, fontWeight: "500" },
+  options: {
+    padding: 8,
+    margin: 8,
+    flexWrap: "wrap",
+    flexDirection: "row",
+    gap: 6,
+    borderRadius: 14,
+  },
+  option: {
+    minHeight: 44,
+    minWidth: 58,
+    maxWidth: "100%",
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 11,
+  },
+  help: { paddingHorizontal: 14, fontSize: 14, lineHeight: 20, paddingVertical: 12 },
 });

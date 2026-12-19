@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, BackHandler, Keyboard, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Alert, BackHandler, Keyboard, Platform, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import ReviewScreen from "./reviews";
@@ -11,10 +11,10 @@ import { isPortegoUsername } from "../../src/utils/portegoAccess";
 import { useAuthStore, useSettingsStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 import { useActivityTracking } from "../../src/hooks/useActivityTracking";
-import { useBunproAudio, bunproAudioUrls } from "../../src/hooks/useBunproAudio";
+import { BunproResults } from "../../src/components/bunpro/bunpro-results";
 import type { BunproProgression } from "../../src/utils/bunpro-progression";
 import { BunproReviewSettingsSheet } from "../../src/components/bunpro/bunpro-review-settings-sheet";
-import { BunproProgressionCard } from "../../src/components/bunpro/bunpro-progression-card";
+import { BunproStageIndicator } from "../../src/components/bunpro/bunpro-stage-indicator";
 import { createBunproReviewSavePolicy } from "../../src/utils/bunproReviewSavePolicy";
 import { resolveReviewOverlayTopAnchor } from "../../src/utils/safe-area";
 import {
@@ -36,8 +36,6 @@ const MixedWaniKaniScreen = React.memo(ReviewScreen, (before, after) =>
 const MixedBunproScreen = React.memo(BunproReviewScreen, (before, after) =>
   before?.mixed?.active === false && after?.mixed?.active === false &&
   before.mixed?.wrapUpRequest?.id === after.mixed?.wrapUpRequest?.id && before.savePolicy === after.savePolicy);
-
-const LANE_NAMES = { wanikani: "WaniKani", grammar: "Bunpro grammar", vocab: "Bunpro vocabulary" };
 
 export default function MixedReviewsRoute() {
   const username = useAuthStore((state) => state.userData?.username);
@@ -68,15 +66,12 @@ export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab"
   const adaptiveDuoReviewLayout = useFeatureFlag("adaptive_duo_review_layout");
   const systemOcclusion = useSystemOcclusion(insets, windowWidth, windowHeight);
   const duoPosture = getIosDuoPosture(insets, windowWidth, windowHeight, systemOcclusion);
-  const startedAt = useRef(Date.now());
-  const [duration, setDuration] = useState(0);
+  const [startedAt] = useState(Date.now);
   const [state, setState] = useState(() => createMixedReviewState(mode));
-  useEffect(() => { if (state.complete) { Keyboard.dismiss(); setDuration(Date.now() - startedAt.current); } }, [state.complete]);
+  useEffect(() => { if (state.complete) Keyboard.dismiss(); }, [state.complete]);
   const latestAnswer = useRef<MixedReviewAnswer | null>(null);
-  const reportBunproProgression = useCallback((value: BunproProgression) => { if (latestAnswer.current?.id === `bunpro:${value.id}` && latestAnswer.current.correct) setBunproProgression(value); }, []);
   const [bunproProgression, setBunproProgression] = useState<BunproProgression | null>(null);
-  const audio = useBunproAudio();
-  const audioVoice = useSettingsStore(state => state.vocabularyAudioVoice) ?? "female";
+  const reportBunproProgression = useCallback((value: BunproProgression) => { if (latestAnswer.current?.id === `bunpro:${value.id}` && latestAnswer.current.correct) setBunproProgression(value); }, []);
   const promotion = state.promotion;
   const promotionAction = promotion ? state.heads[promotion.lane]?.activate : undefined;
   useEffect(() => { if (promotion) promotionAction?.(promotion.id); }, [promotion, promotionAction]);
@@ -88,7 +83,6 @@ export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab"
   const [saving, setSaving] = useState<Partial<Record<MixedReviewLane, boolean>>>({});
   const [previous, setPrevious] = useState<MixedReviewAnswer | null>(null);
   const [answers, setAnswers] = useState<Record<string, MixedReviewAnswer>>({});
-  const [resultFilter, setResultFilter] = useState<"all" | "correct" | "missed">("all");
   const [wrapUp, setWrapUp] = useState<{ id: number; limits: Record<MixedReviewLane, number> } | null>(null);
   const progress = state.lanes.reduce((sum, lane) => ({ completed: sum.completed + (laneProgress[lane]?.completed ?? 0), total: sum.total + (laneProgress[lane]?.total ?? 0) }), { completed: 0, total: 0 });
   const accuracy = state.lanes.reduce((sum, lane) => ({ correct: sum.correct + (laneAccuracy[lane]?.correct ?? 0), answered: sum.answered + (laneAccuracy[lane]?.answered ?? 0) }), { correct: 0, answered: 0 });
@@ -113,6 +107,17 @@ export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab"
     return () => subscription.remove();
   }, [exit]));
 
+  const recordResult = useCallback((answer: MixedReviewAnswer) => {
+    setAnswers(current => {
+      const first = current[answer.id];
+      // A retry can update the save status and stage, but keep the first miss.
+      const result = first && !first.correct
+        ? { ...first, stage: answer.stage ?? first.stage, saveStatus: answer.saveStatus, saveError: answer.saveError }
+        : answer;
+      return { ...current, [answer.id]: result };
+    });
+  }, []);
+
   const callbacks = useMemo(() => Object.fromEntries(state.lanes.map((lane) => [lane, {
     report: (head: Parameters<MixedReviewBridge["report"]>[0]) => setState((current) => reportMixedReviewHead(current, lane, head)),
     reportError: (message: string | null) => setState((current) => reportMixedReviewError(current, lane, message)),
@@ -121,18 +126,18 @@ export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab"
     reportPending: (count: number) => setPending((current) => current[lane] === count ? current : { ...current, [lane]: count }),
     reportSaving: (value: boolean) => setSaving((current) => current[lane] === value ? current : { ...current, [lane]: value }),
     onSaveSettled: (answer: MixedReviewAnswer) => {
-      setAnswers((current) => ({ ...current, [answer.id]: { ...answer, correct: (current[answer.id]?.correct ?? true) && answer.correct } }));
+      recordResult(answer);
     },
     onAnswer: (answer: MixedReviewAnswer) => {
       latestAnswer.current = answer;
       setPrevious(answer);
       setState(current => recordMixedReviewAnswer(current, lane, answer.id, answer.correct));
-      if (answer.source === "wanikani") setBunproProgression(null);
+      setBunproProgression(null);
       if (answer.practiceOnly) return;
       // Preserve an earlier miss when the same item is later mastered.
-      setAnswers((current) => ({ ...current, [answer.id]: { ...answer, correct: (current[answer.id]?.correct ?? true) && answer.correct } }));
+      recordResult(answer);
     },
-  }])) as Record<MixedReviewLane, Pick<MixedReviewBridge, "report" | "reportError" | "reportProgress" | "reportAccuracy" | "reportPending" | "reportSaving" | "onAnswer" | "onSaveSettled">>, [state.lanes]);
+  }])) as Record<MixedReviewLane, Pick<MixedReviewBridge, "report" | "reportError" | "reportProgress" | "reportAccuracy" | "reportPending" | "reportSaving" | "onAnswer" | "onSaveSettled">>, [state.lanes, recordResult]);
   const onWrapUp = () => {
     if (isSaving) { Alert.alert("Saving answer", "Please wait until this answer has been saved before wrapping up."); return; }
     if (wrapUp) return;
@@ -146,7 +151,6 @@ export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab"
     wrapUpRequest: wrapUp ? { id: wrapUp.id, limit: wrapUp.limits[lane] } : undefined,
   });
   const allAnswers = Object.values(answers);
-  const displayedAnswers = allAnswers.filter((answer) => resultFilter === "all" || (resultFilter === "correct" ? answer.correct : !answer.correct));
   const openAnswer = (answer: MixedReviewAnswer) => {
     if (answer.subjectId) router.push({ pathname: "/subject/[id]", params: { id: String(answer.subjectId) } });
     else if (answer.bunproSubject?.slug) router.push({ pathname: "/bunpro-reviewable/[kind]/[slug]", params: answer.bunproSubject });
@@ -157,42 +161,19 @@ export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab"
       <Text style={[styles.loading, { color: theme.textColor }]}>Loading mixed reviews…</Text>
       <TouchableOpacity accessibilityRole="button" onPress={exit} style={styles.button}><Text style={{ color: theme.textSecondary }}>Back</Text></TouchableOpacity>
     </SafeAreaView> : null}
-    {state.complete ? <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.results}>
-        {audio.error ? <Text accessibilityRole="alert" style={{ color: theme.textSecondary }}>{audio.error}</Text> : null}
-        <Text style={[styles.title, { color: theme.textColor }]}>Mixed reviews complete</Text>
-        <Text style={[styles.summary, { color: theme.textSecondary }]}>{progress.completed} completed · {accuracy.answered ? Math.round(accuracy.correct / accuracy.answered * 100) : 0}% accuracy</Text>
-        <Text style={{ color: theme.textSecondary }}>Session time: {Math.floor(duration / 60000)}m {Math.floor(duration / 1000) % 60}s</Text>
-        <BunproProgressionCard progression={bunproProgression} />
-        {state.lanes.map((lane) => <View key={lane} style={[styles.resultRow, { borderBottomColor: theme.border }]}>
-          <Text style={{ color: theme.textColor, fontSize: 16 }}>{LANE_NAMES[lane]}</Text>
-          <Text style={{ color: theme.textSecondary, fontSize: 16 }}>{laneProgress[lane]?.completed ?? 0} completed</Text>
-        </View>)}
-        {pendingCount > 0 ? <Text style={[styles.note, { color: theme.textSecondary }]}>{pendingCount} WaniKani review{pendingCount === 1 ? " is" : "s are"} saved on this device and waiting to sync.</Text> : null}
-        {unconfirmedCount ? <Text accessibilityRole="alert" style={[styles.note, { color: theme.textSecondary }]}>{unconfirmedCount} Bunpro answer{unconfirmedCount === 1 ? " has" : "s have"} an unconfirmed save and may still be due in Bunpro.</Text> : null}
-        {allAnswers.length ? <>
-          <Text style={[styles.subtitle, { color: theme.textColor }]}>Reviewed items</Text>
-          <View style={styles.filters}>
-            {(["all", "correct", "missed"] as const).map((filter) => <TouchableOpacity key={filter} accessibilityRole="tab" accessibilityState={{ selected: resultFilter === filter }} onPress={() => setResultFilter(filter)} style={[styles.filter, { borderBottomColor: resultFilter === filter ? theme.primary : "transparent" }]}>
-              <Text style={{ color: resultFilter === filter ? theme.primary : theme.textSecondary, fontWeight: resultFilter === filter ? "600" : "400" }}>{filter === "all" ? "All" : filter === "correct" ? "Correct" : "Missed"} ({allAnswers.filter((answer) => filter === "all" || (filter === "correct" ? answer.correct : !answer.correct)).length})</Text>
-            </TouchableOpacity>)}
-          </View>
-          {displayedAnswers.map(answer => <View key={answer.id} style={{ paddingVertical: 16, gap: 8, borderBottomWidth: 1, borderBottomColor: theme.border }}>
-            <TouchableOpacity accessibilityRole="button" disabled={!answer.subjectId && !answer.bunproSubject?.slug} onPress={() => openAnswer(answer)}><Text style={[styles.itemTitle, { color: theme.textColor }]}>{answer.title}</Text><Text style={{ color: theme.textSecondary }}>{answer.meaning}</Text></TouchableOpacity>
-            <Text style={{ color: answer.correct ? "#017b37" : theme.textSecondary }}>{answer.source === "wanikani" ? "WaniKani" : "Bunpro"} · {answer.correct ? "Correct" : "Missed"}</Text>
-            {answer.question ? <Text selectable style={{ color: theme.textColor }}>{answer.question.replace(/(?:_{2,}|＿{2,})/g, answer.correctAnswer ?? answer.enteredAnswer ?? "____")}</Text> : null}
-            {answer.reading ? <Text selectable style={{ color: theme.textSecondary }}>{answer.reading}</Text> : null}
-            {answer.translation ? <Text selectable style={{ color: theme.textSecondary }}>{answer.translation}</Text> : null}
-            {answer.enteredAnswer ? <Text selectable style={{ color: theme.textColor }}>Your answer: {answer.enteredAnswer}</Text> : null}
-            {answer.stage || answer.previousStage ? <Text style={{ color: theme.textSecondary }}>{answer.previousStage}{answer.stage ? ` → ${answer.stage}` : ""}</Text> : null}
-            {answer.audioSources && bunproAudioUrls(answer.audioSources, audioVoice).length ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Replay ${answer.title}`} onPress={() => { void audio.play(answer.id, bunproAudioUrls(answer.audioSources ?? {}, audioVoice), audioVoice === "both"); }} style={{ minHeight: 44, justifyContent: "center" }}><Text style={{ color: theme.textColor }}>{audio.playingKey === answer.id ? "Stop audio" : "Replay audio"}</Text></TouchableOpacity> : null}
-            {answer.saveStatus === "unconfirmed" ? <Text style={{ color: theme.textSecondary }}>Save unconfirmed</Text> : null}
-          </View>)}
-          {!displayedAnswers.length ? <Text style={{ color: theme.textSecondary }}>No {resultFilter} items.</Text> : null}
-        </> : null}
-        <TouchableOpacity accessibilityRole="button" style={[styles.done, { backgroundColor: theme.primary }]} onPress={leave}><Text style={styles.doneLabel}>Back to home</Text></TouchableOpacity>
-      </ScrollView>
-    </SafeAreaView> : null}
+    {state.complete ? (
+      <BunproResults
+        mixed
+        title="Mixed reviews complete"
+        items={allAnswers}
+        startedAt={startedAt}
+        pendingCount={pendingCount}
+        onOpen={openAnswer}
+        onBack={leave}
+        doneLabel="Back to home"
+        onDone={leave}
+      />
+    ) : null}
     {state.lanes.map((lane) => {
       const laneBridge = bridge(lane);
       return <View key={lane}
@@ -263,10 +244,10 @@ export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab"
       return <>
         {/* Align settings button with ReviewQuestionScreen's floating tools across Duo Cover 0-LA/1-LA, compact SE, Unfolded Portrait, and standard phones. */}
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mixed review settings" disabled={isSaving} onPress={() => { Keyboard.dismiss(); setSettingsOpen(true); }} style={{ position: "absolute", top: settingsPosition.top, right: settingsPosition.right, minHeight: 44, minWidth: 36, padding: 8, zIndex: 40 }}><Text style={{ color: theme.textColor }}>⚙</Text></TouchableOpacity>
-        {bunproProgression ? <View pointerEvents="none" style={{ position: "absolute", bottom: insets.bottom + 96, left: 24 + insets.left, right: 24 + insets.right }}><BunproProgressionCard progression={bunproProgression} /></View> : null}
+        {bunproProgression ? <View pointerEvents="none" style={{ position: "absolute", top: Math.max(settingsPosition.top + 48, topAnchor.headerBottom + 6), right: 16 + insets.right, maxWidth: "50%" }}><BunproStageIndicator overlay progression={bunproProgression} /></View> : null}
       </>;
     })() : null}
-    <BunproReviewSettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} />
+    <BunproReviewSettingsSheet mixed visible={settingsOpen} onClose={() => setSettingsOpen(false)} />
     {!state.complete && previous ? <ReviewPreviousAnswerCard answer={previous} /> : null}
   </View>;
 }
@@ -276,15 +257,4 @@ const styles = StyleSheet.create({
   center: { flex: 1, justifyContent: "center", alignItems: "center", padding: 24 },
   loading: { fontSize: 16, marginTop: 16 },
   button: { padding: 18, minHeight: 48 },
-  results: { padding: 24, gap: 16, maxWidth: 640, width: "100%", alignSelf: "center" },
-  title: { fontSize: 26, fontWeight: "700" },
-  summary: { fontSize: 17, lineHeight: 24, marginBottom: 12 },
-  subtitle: { fontSize: 18, fontWeight: "600", marginTop: 16 },
-  resultRow: { flexDirection: "row", justifyContent: "space-between", gap: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
-  itemTitle: { fontSize: 20, flex: 1 },
-  filters: { flexDirection: "row", gap: 16 },
-  filter: { paddingVertical: 12, borderBottomWidth: 2, minHeight: 44 },
-  note: { fontSize: 14, lineHeight: 21 },
-  done: { alignItems: "center", padding: 16, borderRadius: 10, marginTop: 24 },
-  doneLabel: { color: "white", fontSize: 16, fontWeight: "600" },
 });

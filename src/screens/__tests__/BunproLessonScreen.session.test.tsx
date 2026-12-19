@@ -24,7 +24,8 @@ jest.mock("react-native-pager-view", () => {
   return { __esModule: true, default: React.forwardRef(function Pager(props: any, ref: any) {
     const [page, setPage] = React.useState(props.initialPage ?? 0);
     React.useImperativeHandle(ref, () => ({ setPage, setPageWithoutAnimation: setPage }));
-    return React.createElement(View, { testID: "lesson-pager" }, React.Children.toArray(props.children)[page]);
+    const pagerProps = { testID: "lesson-pager", onPageSelected: props.onPageSelected };
+    return React.createElement(View, pagerProps, React.Children.toArray(props.children)[page]);
   }) };
 });
 jest.mock("../BunproReviewScreen", () => {
@@ -158,4 +159,30 @@ it("keeps vocabulary knowledge checks and conjugation practice in the native les
   expect(view.getByLabelText("Knowledge Check").props.accessibilityState.disabled).toBe(false);
   expect(getBunproCoverage).toHaveBeenCalledWith([2], expect.anything());
   expect(view.getByLabelText("Start Quiz")).toBeTruthy();
+});
+
+it("advances only past the final tab, including the extra vocabulary context tab", async () => {
+  const base = await jest.mocked(getBunproQueue).getMockImplementation()!();
+  jest.mocked(getBunproQueue).mockResolvedValue({
+    ...base, data: [{ ...base.data[0], attributes: { ...base.data[0].attributes, batch_size: 2 } }],
+  });
+  jest.mocked(getBunproLearnIndex).mockResolvedValue({ content: [
+    { data: { id: "1", type: "grammar_point", attributes: { title: "Grammar lesson", meaning: "One" } } },
+    { data: { id: "2", type: "vocab", attributes: { title: "猫", meaning: "Cat" } } },
+  ] } as any);
+  jest.mocked(getBunproLearnQuiz).mockResolvedValue({ review_session_id: 42, pending_attempt: [{ data: { id: "1" } }] } as any);
+  const view = render(<BunproLessonScreen />);
+  const page = (position: number) => fireEvent(view.getByTestId("lesson-pager"), "pageSelected", { nativeEvent: { position } });
+  await view.findByText("Grammar lesson");
+  page(2);
+  expect(view.getByText("Grammar lesson")).toBeTruthy();
+  page(3);
+  expect(view.getByText("猫")).toBeTruthy();
+  expect(view.getByRole("tab", { name: "Meaning" }).props.accessibilityState.selected).toBe(true);
+  page(3);
+  expect(getBunproLearnQuiz).not.toHaveBeenCalled();
+  page(4);
+  await view.findByText("Complete quiz");
+  expect(getBunproLearnQuiz).toHaveBeenCalledTimes(1);
+  expect(getBunproLearnQuiz).toHaveBeenCalledWith({ deckId: 1, reviewables: [["GrammarPoint", 1], ["Vocab", 2]] });
 });
