@@ -85,7 +85,7 @@ export default function BunproLessonScreen() {
     // Refresh provider counts and content after every quiz, as on web.
     void load(requestedDeck);
   };
-  const button = (label: string, onPress: () => void, disabled = false) => <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} style={{ minHeight: 48, padding: 12, justifyContent: "center", opacity: disabled ? .4 : 1 }}><Text style={{ color: theme.textColor, fontWeight: "600" }}>{label}</Text></Pressable>;
+  const button = (label: string, onPress: () => void, disabled = false) => <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} style={{ minHeight: 48, padding: 12, flexShrink: 1, justifyContent: "center", opacity: disabled ? .4 : 1 }}><Text style={{ color: label === "Start Quiz" ? theme.isDark ? "#ff9699" : "#ad3940" : theme.textColor, fontWeight: "600" }}>{label}</Text></Pressable>;
   if (!allowed) return <SafeAreaView style={{ flex: 1, padding: 24, backgroundColor: theme.backgroundColor }}><Text style={{ color: theme.textColor }}>Lessons are currently enabled only for the Portego account.</Text></SafeAreaView>;
   if (phase === "quiz" && quiz) return <BunproReviewScreen key={quiz.review_session_id} initialQueue={quizQueue} initialReviewSessionId={quiz.review_session_id} initialMode="all" submissionContext="learn" completeTitle="Lesson quiz complete" completeButtonLabel="Continue lessons" onComplete={nextBatch} onBack={() => router.back()} />;
   if (phase === "details" && current) return <BunproNativeDetails
@@ -98,7 +98,7 @@ export default function BunproLessonScreen() {
     onBack={() => router.back()}
     footer={<>
       {error ? <Text accessibilityRole="alert" style={{ paddingVertical: 12, paddingLeft: 12 + insets.left, paddingRight: 12 + insets.right, color: theme.error }}>{error}</Text> : null}
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 12 + insets.left, paddingRight: 12 + insets.right }}>
+      <View style={{ width: "100%", maxWidth: 800, alignSelf: "center", flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 12 + insets.left, paddingRight: 12 + insets.right }}>
         {button("Previous", () => setIndex(value => value - 1), index === 0)}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="Lesson batch" style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: "center", flexDirection: "row" }}>{items.map((item, i) => <Pressable key={item.data.id} accessibilityRole="button" accessibilityLabel={`Lesson ${i + 1}: ${String(item.data.attributes.title)}`} accessibilityState={{ selected: i === index }} onPress={() => setIndex(i)} style={{ minWidth: 28, minHeight: 44, alignItems: "center", justifyContent: "center" }}><View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: i === index ? "#cc5b5d" : theme.border }} /></Pressable>)}</ScrollView>
         {button(index + 1 < items.length ? "Next" : "Start Quiz", () => { if (index + 1 < items.length) setIndex(value => value + 1); else void startQuiz(); })}

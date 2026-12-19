@@ -29,3 +29,15 @@ it("edits shortcuts and excludes conflicting keys", async () => {
   fireEvent.press(view.getByLabelText("Bunpro hint: Z"));
   expect(useSettingsStore.getState().bunproStudyShortcuts.hint).toBe("z");
 });
+
+it("limits WaniKani-specific settings to mixed sessions and exposes keyboard switching", async () => {
+  const view = render(<BunproReviewSettingsSheet visible onClose={jest.fn()} />);
+  await act(async () => {});
+  expect(view.queryByLabelText("Group by item type")).toBeNull();
+  expect(view.queryByLabelText("Accept any kanji on’yomi reading")).toBeNull();
+  fireEvent(view.getByLabelText("Switch keyboard by question"), "valueChange", true);
+  expect(useSettingsStore.getState().autoSwitchKeyboard).toBe(true);
+  view.rerender(<BunproReviewSettingsSheet mixed visible onClose={jest.fn()} />);
+  expect(view.getByLabelText("Group by item type")).toBeTruthy();
+  expect(view.getByLabelText("Accept any kanji on’yomi reading")).toBeTruthy();
+});

@@ -266,7 +266,7 @@ export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab"
         {bunproProgression ? <View pointerEvents="none" style={{ position: "absolute", bottom: insets.bottom + 96, left: 24 + insets.left, right: 24 + insets.right }}><BunproProgressionCard progression={bunproProgression} /></View> : null}
       </>;
     })() : null}
-    <BunproReviewSettingsSheet visible={settingsOpen} onClose={() => setSettingsOpen(false)} />
+    <BunproReviewSettingsSheet mixed visible={settingsOpen} onClose={() => setSettingsOpen(false)} />
     {!state.complete && previous ? <ReviewPreviousAnswerCard answer={previous} /> : null}
   </View>;
 }

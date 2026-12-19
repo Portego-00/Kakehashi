@@ -406,6 +406,9 @@ export default function BunproSearchScreen() {
         </View>
       ) : (
         <SectionList
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets
           sections={sections}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.listContent}
@@ -479,7 +482,7 @@ export default function BunproSearchScreen() {
                 <View style={styles.itemTopRow}>
                   <Text
                     style={[styles.itemTitle, { color: theme.isDark ? "#f4f5f8" : theme.textColor }]}
-                    numberOfLines={1}
+                    numberOfLines={2}
                     ellipsizeMode="tail"
                   >
                     {item.title}
@@ -501,7 +504,7 @@ export default function BunproSearchScreen() {
                 {item.meaning.length > 0 ? (
                   <Text
                     style={[styles.itemMeaning, { color: theme.isDark ? "#c2c4c9" : theme.textSecondary }]}
-                    numberOfLines={1}
+                    numberOfLines={2}
                     ellipsizeMode="tail"
                   >
                     {item.meaning}
@@ -656,6 +659,7 @@ const styles = StyleSheet.create({
   itemTopRow: {
     flexDirection: "row",
     alignItems: "baseline",
+    flexWrap: "wrap",
     gap: 10,
     minHeight: 24,
   },

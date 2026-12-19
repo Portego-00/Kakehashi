@@ -9,7 +9,7 @@ import type { BunproReviewQueueItem } from "../../types/bunpro";
 import { createBunproReviewSavePolicy } from "../../utils/bunproReviewSavePolicy";
 import type { MixedReviewBridge } from "../../types/mixedReviews";
 
-const mockReviewSettings = { autoSwitchKeyboard: false, disableAutoProgressOnCorrect: true, disableAutoProgressOnWrong: true, autoplayVocabularyAudio: false, vocabularyAudioVoice: "female", allowSkippingReviews: false, ankiCardMode: false, ankiCardModeScope: "both", ankiHideAnswerCompletely: false, ankiShowOtherAcceptedAnswersAndUserSynonyms: false, ankiShowReplayAudioButton: false, ankiButtonlessMode: false, ankiGroupQuestions: false, reviewSearchButtonEnabled: false, bunproHideFurigana: false, setBunproHideFurigana: jest.fn() };
+const mockReviewSettings = { voiceReviewAnswersEnabled: false, showDetailsOnWrongAnswer: false, autoSwitchKeyboard: false, disableAutoProgressOnCorrect: true, disableAutoProgressOnWrong: true, autoplayVocabularyAudio: false, vocabularyAudioVoice: "female", allowSkippingReviews: false, ankiCardMode: false, ankiCardModeScope: "both", ankiHideAnswerCompletely: false, ankiShowOtherAcceptedAnswersAndUserSynonyms: false, ankiShowReplayAudioButton: false, ankiButtonlessMode: false, ankiGroupQuestions: false, reviewSearchButtonEnabled: false, bunproHideFurigana: false, setBunproHideFurigana: jest.fn() };
 const mockPush = jest.fn();
 let mockAnimatedStyleObserver: (() => void) | undefined;
 let mockReviewNativeFrame: { pageY: number; height: number } | null = null;
@@ -74,7 +74,11 @@ jest.mock("react-native-reanimated", () => {
   };
 });
 jest.mock("../../utils/haptics", () => ({ notificationAsync: jest.fn(), NotificationFeedbackType: { Success: "success", Error: "error", Warning: "warning" } }));
-jest.mock("../../hooks/use-bunpro-voice-answer", () => ({ useBunproVoiceAnswer: () => ({ listening: false, error: "", start: jest.fn(), stop: jest.fn() }) }));
+const mockVoiceStart = jest.fn();
+const mockVoice = jest.fn((_options: { onAnswer: (text: string) => void; language: string; enabled: boolean }) => ({
+  listening: false, error: "", start: mockVoiceStart, stop: jest.fn(),
+}));
+jest.mock("../../hooks/use-bunpro-voice-answer", () => ({ useBunproVoiceAnswer: (options: Parameters<typeof mockVoice>[0]) => mockVoice(options) }));
 jest.mock("../../hooks/use-bunpro-jitai-font", () => ({ useBunproJitaiFont: () => undefined }));
 jest.mock("../../components/bunpro/bunpro-review-shortcuts", () => ({ BunproReviewShortcuts: () => null }));
 jest.mock("../../components/bunpro/bunpro-details-content", () => ({ BunproDetailsContent: () => null }));
@@ -134,6 +138,11 @@ beforeEach(() => {
   mockNativeKeyboardHeight.value = 0;
   mockNativeKeyboardState.value = 4;
   mockReviewNativeFrame = null;
+  mockReviewSettings.voiceReviewAnswersEnabled = false;
+  mockReviewSettings.showDetailsOnWrongAnswer = false;
+  mockReviewSettings.ankiShowOtherAcceptedAnswersAndUserSynonyms = false;
+  mockReviewSettings.ankiHideAnswerCompletely = false;
+  mockReviewSettings.autoSwitchKeyboard = false;
 });
 
 it("moves the Bunpro answer with native keyboard frames without remounting or losing typed text", () => {
@@ -1165,5 +1174,150 @@ it("clears dismissed Cover keyboard state on fold and disables iOS avoidance on 
       emitFrame({ height: 951, width: 669, screenX: 0, screenY: 0 });
     });
     expect(StyleSheet.flatten(view.getByTestId("bunpro-review-keyboard-pane").props.style).paddingBottom ?? 0).toBe(0);
+  });
+});
+
+it("keeps an unseen typed draft out of the Anki front and restores it when returning to typing", () => {
+  const queue = [item("1")];
+  const screen = <BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} />;
+  const view = render(screen);
+  fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ね");
+  mockReviewSettings.ankiCardMode = true;
+  mockReviewSettings.ankiHideAnswerCompletely = true;
+  view.rerender(React.cloneElement(screen));
+  expect(view.queryByText("ね")).toBeNull();
+  expect(view.queryByText("ねこ", { includeHiddenElements: true })).toBeNull();
+  expect(view.queryByLabelText("Bunpro answer")).toBeNull();
+  mockReviewSettings.ankiCardMode = false;
+  view.rerender(React.cloneElement(screen));
+  expect(view.getByLabelText("Bunpro answer").props.value).toBe("ね");
+  expect(updateBunproReview).not.toHaveBeenCalled();
+});
+
+it("keeps Anki grading reachable outside the scrollable answer and reveals kana alongside kanji", () => {
+  mockReviewSettings.ankiCardMode = true;
+  mockReviewSettings.ankiShowOtherAcceptedAnswersAndUserSynonyms = true;
+  mockReviewSettings.ankiButtonlessMode = true;
+  const question = item("1");
+  Object.assign(question.included![0].attributes, { content: "Pet", kanji_answer: "猫", alternate_grammar: ["ネコ"] });
+  const view = render(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} />);
+  expect(view.queryByLabelText("Undo answer")).toBeNull();
+  fireEvent.press(view.getByLabelText("Reveal Bunpro answer"));
+  const prompt = within(view.getByTestId("bunpro-review-prompt"));
+  expect(prompt.getByText("猫")).toBeTruthy();
+  expect(prompt.getByText("ねこ · ネコ")).toBeTruthy();
+  expect(within(view.getByTestId("bunpro-review-footer")).getByLabelText("Mark Bunpro correct")).toBeTruthy();
+  expect(view.queryByText("Correct")).toBeNull();
+  fireEvent.press(view.getByLabelText("Show alternatives"));
+  expect(prompt.getByText("ねこ")).toBeTruthy();
+  expect(updateBunproReview).not.toHaveBeenCalled();
+});
+
+it("keeps a paused typed grade through an Anki setting change and starts the next question face down", async () => {
+  const queue = [item("1"), item("2")];
+  const view = render(<BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} />);
+  fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ねこ");
+  fireEvent.press(view.getByLabelText("Check answer"));
+  mockReviewSettings.ankiCardMode = true;
+  view.rerender(<BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} />);
+  expect(view.queryByLabelText("Reveal Bunpro answer")).toBeNull();
+  fireEvent.press(view.getByLabelText("Next question"));
+  await view.findByLabelText("Reveal Bunpro answer");
+  expect(updateBunproReview).toHaveBeenCalledTimes(1);
+});
+
+it("shows the expected answer even when a meaning prompt has no cloze", () => {
+  const question = item("1", "cat");
+  question.included![0].attributes.content = "猫";
+  const view = render(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} />);
+  fireEvent.changeText(view.getByLabelText("Bunpro answer"), "dog");
+  fireEvent.press(view.getByLabelText("Check answer"));
+  fireEvent.press(view.getByLabelText("Show answer"));
+  expect(view.getByText("Expected answer · cat")).toBeTruthy();
+  expect(view.getByLabelText("Bunpro answer").props.value).toBe("dog");
+  expect(updateBunproReview).not.toHaveBeenCalled();
+});
+
+it("puts a voice transcript into an English draft without submitting and disables capture in settings", () => {
+  mockReviewSettings.voiceReviewAnswersEnabled = true;
+  mockReviewSettings.autoSwitchKeyboard = true;
+  const view = render(<BunproReviewScreen initialQueue={[item("1", "cat")]} initialReviewSessionId={42} />);
+  expect(view.getByLabelText("Bunpro answer").props.preferEnglishKeyboard).toBe(true);
+  fireEvent.press(view.getByLabelText("Answer with voice"));
+  expect(mockVoiceStart).toHaveBeenCalledTimes(1);
+  const capture = mockVoice.mock.calls.at(-1)![0];
+  expect(capture).toMatchObject({ enabled: true, language: "en-US" });
+  act(() => capture.onAnswer("cat"));
+  expect(view.getByLabelText("Bunpro answer").props.value).toBe("cat");
+  expect(view.getByLabelText("Check answer")).toBeTruthy();
+  fireEvent.press(view.getByLabelText("Bunpro review settings"));
+  expect(mockVoice.mock.calls.at(-1)![0].enabled).toBe(false);
+  expect(updateBunproReview).not.toHaveBeenCalled();
+});
+
+it("shows the saved stage from the nested update and distinguishes self-assessment in results", async () => {
+  mockReviewSettings.ankiCardMode = true;
+  jest.mocked(updateBunproReview).mockResolvedValueOnce({ updated_review: { attributes: { streak: 4 } } });
+  const view = render(<BunproReviewScreen initialQueue={[item("1")]} initialReviewSessionId={42} />);
+  fireEvent.press(view.getByLabelText("Reveal Bunpro answer"));
+  fireEvent.press(view.getByLabelText("Mark Bunpro correct"));
+  await view.findByText("Self-assessment");
+  expect(view.getByText("Adept 1")).toBeTruthy();
+  expect(view.queryByText("Your answer")).toBeNull();
+});
+
+it("keeps a revealed alternative out of the typed draft after switching modes", () => {
+  const question = item("1", "cat");
+  Object.assign(question.included![0].attributes, { content: "猫", alternate_grammar: ["kitten"] });
+  const screen = <BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} />;
+  const view = render(screen);
+  fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ca");
+  mockReviewSettings.ankiCardMode = true;
+  view.rerender(React.cloneElement(screen));
+  fireEvent.press(view.getByLabelText("Reveal Bunpro answer"));
+  fireEvent.press(view.getByLabelText("Show alternatives"));
+  expect(view.getByText("kitten")).toBeTruthy();
+  mockReviewSettings.ankiCardMode = false;
+  view.rerender(React.cloneElement(screen));
+  expect(view.queryByText(/Expected answer/)).toBeNull();
+  expect(view.getByLabelText("Bunpro answer").props.value).toBe("ca");
+  expect(updateBunproReview).not.toHaveBeenCalled();
+});
+
+it("pauses an incorrect self-grade for details and lets Undo turn the card face down", () => {
+  mockReviewSettings.ankiCardMode = true;
+  mockReviewSettings.showDetailsOnWrongAnswer = true;
+  mockReviewSettings.disableAutoProgressOnWrong = false;
+  const view = render(<BunproReviewScreen initialQueue={[item("1")]} initialReviewSessionId={42} />);
+  fireEvent.press(view.getByLabelText("Reveal Bunpro answer"));
+  fireEvent.press(view.getByLabelText("Mark Bunpro incorrect"));
+  expect(view.getByLabelText("Next question")).toBeTruthy();
+  fireEvent.press(view.getByLabelText("Undo answer"));
+  expect(view.getByLabelText("Reveal Bunpro answer")).toBeTruthy();
+  expect(updateBunproReview).not.toHaveBeenCalled();
+});
+
+it("checks the continued draft once after folding from Duo landscape to the cover keyboard", () => {
+  mockReviewSettings.ankiCardMode = true;
+  mockReviewSettings.ankiCardModeScope = "meaning";
+  withBunproDuoHarness(45, { width: 951, height: 669 }, ({ view, setWindow, emitFrame }) => {
+    const input = view.getByLabelText("Bunpro answer");
+    fireEvent.changeText(input, "で");
+    act(() => {
+      mockNativeKeyboardState.value = 2;
+      mockNativeKeyboardHeight.value = 265;
+      emitFrame(
+        { height: 265, width: 466, screenX: 0, screenY: 413 },
+        { height: 240, width: 951, screenX: 0, screenY: 429 },
+      );
+    });
+    setWindow(466, 678);
+    expect(view.getByLabelText("Bunpro answer")).toBe(input);
+    expect(input.props.value).toBe("で");
+    fireEvent.changeText(input, "です");
+    fireEvent.press(view.getByLabelText("Check answer"));
+    expect(view.getByLabelText("Next question")).toBeTruthy();
+    expect(view.getByText("Correct")).toBeTruthy();
+    expect(updateBunproReview).not.toHaveBeenCalled();
   });
 });

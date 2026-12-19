@@ -15,13 +15,13 @@ function Choice<T extends string | number>({ label, value, options, onChange }: 
   const [open, setOpen] = useState(false);
   return <View>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={[styles.row, { borderBottomColor: theme.border }]}>
-      <Text style={{ color: theme.textColor, flex: 1 }}>{label}</Text><Text style={{ color: theme.textSecondary }}>{options.find(option => option[0] === value)?.[1] ?? String(value)} ▾</Text>
+      <Text style={{ color: theme.textColor, flex: 1 }}>{label}</Text><Text style={{ color: theme.textSecondary, maxWidth: "54%", textAlign: "right" }}>{options.find(option => option[0] === value)?.[1] ?? String(value)} ▾</Text>
     </Pressable>
     {open ? <View style={{ paddingLeft: 16 }}>{options.map(([key, title]) => <Pressable key={key} accessibilityRole="radio" accessibilityLabel={`${label}: ${title}`} accessibilityState={{ checked: value === key }} onPress={() => { onChange(key); setOpen(false); }} style={styles.option}><Text style={{ color: theme.textColor }}>{value === key ? "✓ " : ""}{title}</Text></Pressable>)}</View> : null}
   </View>;
 }
 
-export function BunproReviewSettingsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function BunproReviewSettingsSheet({ visible, onClose, mixed = false }: { visible: boolean; onClose: () => void; mixed?: boolean }) {
   const hasBunproApiKey = useBunproApiKeyAdded(visible);
   const { theme, themeMode, setThemeMode } = useTheme();
   const insets = useOptionalSafeAreaInsets();
@@ -37,7 +37,7 @@ export function BunproReviewSettingsSheet({ visible, onClose }: { visible: boole
       <View accessibilityViewIsModal style={[styles.sheet, { backgroundColor: theme.cardBackground || theme.backgroundColor, borderColor: theme.border }]}>
         <Text accessibilityRole="header" style={[styles.title, { color: theme.textColor }]}>Bunpro review settings</Text>
         <ScrollView contentContainerStyle={{ paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
-          <Text style={{ color: theme.textSecondary }}>Changes save automatically. Your current question and answer stay in place; ordering changes apply to remaining questions.</Text>
+          <Text style={{ color: theme.textSecondary }}>Changes save automatically. New ordering applies to the remaining questions.</Text>
           {heading("Appearance")}
           <ReviewPromptColorSetting provider="bunpro" />
           <Choice label="Theme" value={themeMode ?? "system"} options={[["system", "System"], ["light", "Light"], ["dark", "Dark"], ["midnight", "Midnight"], ["sepia", "Sepia"]]} onChange={setThemeMode} />
@@ -67,19 +67,22 @@ export function BunproReviewSettingsSheet({ visible, onClose }: { visible: boole
           </> : null}
           {heading("Ordering")}
           <Choice label="Review subject order" value={settings.reviewOrder ?? "random"} options={orders} onChange={settings.setReviewOrder} />
-          {toggle("reviewTypeOrderEnabled", "setReviewTypeOrderEnabled", "Group by item type")}
-          {settings.reviewTypeOrderEnabled ? (settings.reviewTypeOrder ?? []).map((type, index) => <Choice key={index} label={`${["First", "Second", "Third"][index]} item type`} value={type} options={[["radical", "Radical"], ["kanji", "Kanji"], ["vocabulary", "Vocabulary"]]} onChange={value => { const order = [...settings.reviewTypeOrder]; const other = order.indexOf(value); [order[index], order[other]] = [order[other], order[index]]; settings.setReviewTypeOrder(order); }} />) : null}
-          {toggle("prioritizeCriticalItems", "setPrioritizeCriticalItems", "Prioritize critical items")}
-          {toggle("reviewQuestionOrderEnabled", "setReviewQuestionOrderEnabled", "Force meaning/reading order")}
-          {settings.reviewQuestionOrderEnabled ? <Choice label="Question order" value={settings.meaningFirst ? "meaning" : "reading"} options={[["meaning", "Meaning first"], ["reading", "Reading first"]]} onChange={value => settings.setMeaningFirst(value === "meaning")} /> : null}
-          {toggle("backToBackQuestions", "setBackToBackQuestions", "Back-to-back questions", settings.ankiCardMode && settings.ankiGroupQuestions)}
-          {settings.backToBackQuestions ? toggle("backToBackImmediateRetryIncorrect", "setBackToBackImmediateRetryIncorrect", "Immediate retry on wrong") : null}
           {toggle("reviewBatchSizeEnabled", "setReviewBatchSizeEnabled", "Limit review batch")}
           {settings.reviewBatchSizeEnabled ? <Choice label="Review batch size" value={settings.reviewBatchSize ?? 50} options={Array.from({ length: 20 }, (_, i) => [(i + 1) * 5, String((i + 1) * 5)])} onChange={settings.setReviewBatchSize} /> : null}
           <Choice label="Wrap-up size" value={settings.reviewWrapUpTargetSubjects ?? 10} options={[5, 10, 15, 20].map(value => [value, String(value)])} onChange={settings.setReviewWrapUpTargetSubjects} />
+          {mixed ? <>
+            {heading("WaniKani ordering")}
+            {toggle("reviewTypeOrderEnabled", "setReviewTypeOrderEnabled", "Group by item type")}
+            {settings.reviewTypeOrderEnabled ? (settings.reviewTypeOrder ?? []).map((type, index) => <Choice key={index} label={`${["First", "Second", "Third"][index]} item type`} value={type} options={[["radical", "Radical"], ["kanji", "Kanji"], ["vocabulary", "Vocabulary"]]} onChange={value => { const order = [...settings.reviewTypeOrder]; const other = order.indexOf(value); [order[index], order[other]] = [order[other], order[index]]; settings.setReviewTypeOrder(order); }} />) : null}
+            {toggle("prioritizeCriticalItems", "setPrioritizeCriticalItems", "Prioritize critical items")}
+            {toggle("reviewQuestionOrderEnabled", "setReviewQuestionOrderEnabled", "Force meaning/reading order")}
+            {settings.reviewQuestionOrderEnabled ? <Choice label="Question order" value={settings.meaningFirst ? "meaning" : "reading"} options={[["meaning", "Meaning first"], ["reading", "Reading first"]]} onChange={value => settings.setMeaningFirst(value === "meaning")} /> : null}
+            {toggle("backToBackQuestions", "setBackToBackQuestions", "Back-to-back questions", settings.ankiCardMode && settings.ankiGroupQuestions)}
+            {settings.backToBackQuestions ? toggle("backToBackImmediateRetryIncorrect", "setBackToBackImmediateRetryIncorrect", "Immediate retry on wrong") : null}
+          </> : null}
           {heading("Answers and audio")}
           {toggle("disableAutoProgressOnWrong", "setDisableAutoProgressOnWrong", "Pause on wrong answer")}
-          {toggle("disableAutoProgressOnCloseAnswer", "setDisableAutoProgressOnCloseAnswer", "Pause on close answer", settings.disableAutoProgressOnCorrect)}
+          {mixed ? toggle("disableAutoProgressOnCloseAnswer", "setDisableAutoProgressOnCloseAnswer", "Pause on close answer", settings.disableAutoProgressOnCorrect) : null}
           {toggle("disableAutoProgressOnCorrect", "setDisableAutoProgressOnCorrect", "Pause on correct answer")}
           {toggle("showDetailsOnWrongAnswer", "setShowDetailsOnWrongAnswer", "Show details on wrong answer")}
           {toggle("showAnswerStopSubjectDetails", "setShowAnswerStopSubjectDetails", "Show details on answer pause")}
@@ -87,10 +90,11 @@ export function BunproReviewSettingsSheet({ visible, onClose }: { visible: boole
           {toggle("reviewKeyboardShortcutsEnabled", "setReviewKeyboardShortcutsEnabled", "Keyboard shortcuts")}
           {settings.reviewKeyboardShortcutsEnabled ? (Object.keys(DEFAULT_STUDY_SHORTCUTS) as StudyShortcutAction[]).filter(key => key !== "addSynonym").map(key => <Choice key={key} label={STUDY_SHORTCUT_LABELS[key]} value={(settings.bunproStudyShortcuts ?? DEFAULT_STUDY_SHORTCUTS)[key]} options={["Enter", ..."abcdefghijklmnopqrstuvwxyz1234567890"].filter(value => value === (settings.bunproStudyShortcuts ?? DEFAULT_STUDY_SHORTCUTS)[key] || !Object.values(settings.bunproStudyShortcuts ?? DEFAULT_STUDY_SHORTCUTS).includes(value)).map(value => [value, value.length === 1 ? value.toUpperCase() : value])} onChange={value => settings.setBunproStudyShortcuts({ ...(settings.bunproStudyShortcuts ?? DEFAULT_STUDY_SHORTCUTS), [key]: value })} />) : null}
           {toggle("allowSkippingReviews", "setAllowSkippingReviews", "Allow skipping reviews")}
-          {toggle("acceptUserSynonymsAsAnswers", "setAcceptUserSynonymsAsAnswers", "Accept user synonyms")}
-          {toggle("acceptAnyKanjiOnyomiReading", "setAcceptAnyKanjiOnyomiReading", "Accept any kanji on’yomi reading")}
+          {mixed ? toggle("acceptUserSynonymsAsAnswers", "setAcceptUserSynonymsAsAnswers", "Accept user synonyms") : null}
+          {mixed ? toggle("acceptAnyKanjiOnyomiReading", "setAcceptAnyKanjiOnyomiReading", "Accept any kanji on’yomi reading") : null}
           {toggle("reviewSearchButtonEnabled", "setReviewSearchButtonEnabled", "Show search button")}
           {toggle("autoplayVocabularyAudio", "setAutoplayVocabularyAudio", "Autoplay vocabulary audio")}
+          {toggle("autoSwitchKeyboard", "setAutoSwitchKeyboard", "Switch keyboard by question")}
           {toggle("voiceReviewAnswersEnabled", "setVoiceReviewAnswersEnabled", "Voice answers")}
           <Choice label="Voice actor" value={settings.vocabularyAudioVoice ?? "female"} options={[["female", "Female · Kyoko"], ["male", "Male · Kenichi"], ["random", "Random"], ["both", "Both"]]} onChange={settings.setVocabularyAudioVoice} />
         </ScrollView>
