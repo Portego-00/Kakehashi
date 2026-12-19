@@ -349,6 +349,9 @@ public class SubjectDetailsResponsivenessTest extends Instrumentation {
     Bundle text = new Bundle();
     text.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, synonym);
     assertTrue(input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, text));
+    // Add uses a coordinate tap. Let the 300 ms sheet animation finish
+    // before reading its bounds, or the button moves out from under the tap.
+    SystemClock.sleep(350);
     tap("Add");
     long draftDeadline = SystemClock.elapsedRealtime() + 2000;
     while (true) {
