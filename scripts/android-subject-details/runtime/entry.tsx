@@ -36,9 +36,30 @@ function Heartbeat() {
   }, []);
   return <Text accessibilityLabel={`Heartbeat ${beat}; JS latest gap ${responsiveness.latestGap} ms; JS max gap ${responsiveness.maxGap} ms`} style={{fontSize: 10}}>{beat}</Text>;
 }
+const swipeBatch = [subject, catalog[2], catalog[3]].map(item => ({id: item.id, subject: item}));
+
+function SwipeLesson() {
+  const [index, setIndex] = useState(0);
+  const [complete, setComplete] = useState(false);
+  if (complete) return <Text>Lesson completed</Text>;
+  return <>
+    <Text>Lesson card {index + 1}</Text>
+    <LessonDetailScreen
+      item={swipeBatch[index]} batchItems={swipeBatch} currentBatchIndex={index}
+      onBatchItemPress={setIndex} canGoBack={index > 0} canGoForward
+      typeCounts={{radical: 0, kanji: 0, vocabulary: swipeBatch.length}}
+      progress={{current: index + 1, total: swipeBatch.length, batchCurrent: 1, batchTotal: 1}}
+      onNext={() => setComplete(true)} onPrev={() => {}} onExit={() => {}}
+    />
+  </>;
+}
+
 function Content() {
   const [view, setView] = useState('details');
   const [revision, setRevision] = useState(0);
+  if (process.env.EXPO_PUBLIC_DETAIL_SCENARIO === 'swipes') {
+    return <SafeAreaView style={{flex: 1, backgroundColor: '#fff'}}><Heartbeat/><SwipeLesson/></SafeAreaView>;
+  }
   const lessonItem = {id: subject.id, subject};
   const relatedSubjects = Object.fromEntries(catalog.filter(item => subject.data.component_subject_ids.includes(item.id)).map(item => [item.id, item]));
 

@@ -29,6 +29,7 @@ it("restores portable preferences and configuration on a fresh device", () => {
   };
   useSettingsStore.setState({
     lessonBatchSize: 8,
+    limitLessonCardSwipes: true,
     hapticFeedbackEnabled: false,
     dailyLessonLimit: 0,
     reviewPresets: [{
@@ -50,6 +51,7 @@ it("restores portable preferences and configuration on a fresh device", () => {
   expect(decoded.themeMode).toBe("midnight");
   expect(useSettingsStore.getState()).toMatchObject({
     lessonBatchSize: 8,
+    limitLessonCardSwipes: true,
     hapticFeedbackEnabled: false,
     dailyLessonLimit: 0,
     reviewPresets: [{

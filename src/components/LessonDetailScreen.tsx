@@ -72,6 +72,7 @@ import {
 import { mergeStudyMaterialUpdate, saveMeaningSynonyms } from "../utils/studyMaterialSynonyms";
 import { getAllSubjects } from "../utils/cache";
 import { azureSpeechService } from "../utils/azureSpeech";
+import { LessonSwipeArea } from "./LessonSwipeArea";
 import { SynonymsModal } from "./SynonymsModal";
 import { CopyTooltip, useCopyTooltip } from "./CopyTooltip";
 import {
@@ -4765,6 +4766,7 @@ export default function LessonDetailScreen({
   const {
     appTextSizeScale,
     singlePageLessonView,
+    limitLessonCardSwipes,
     showJLPTLevel,
     lessonSearchButtonEnabled,
     autoplayLessonReadingAudio,
@@ -5180,62 +5182,70 @@ export default function LessonDetailScreen({
     [onBatchItemPress, setIndex]
   );
 
-  const isLastSubjectAndLastTab = useCallback(() => {
-    const lastSubjectIndex = (batchItems?.length || 1) - 1;
-    if ((currentBatchIndex ?? 0) !== lastSubjectIndex) {
-      return false;
-    }
+  // Get tab routes for a specific subject
+  const getTabRoutesForSubject = (subject: any) => {
+    const subjectType = subject.object;
+    const subjectRoutes = [];
 
-    if (singlePageLessonView) {
-      return true;
-    }
-
-    const currentSubject =
-      batchItems?.[currentBatchIndex ?? 0]?.subject ?? item.subject;
-    let tabCount = 1;
-
-    switch (currentSubject.object) {
+    switch (subjectType) {
       case "radical":
-        tabCount = 2;
+        subjectRoutes.push({ key: "name", title: "Name & Mnemonic" });
+        subjectRoutes.push({ key: "kanji", title: "Found in Kanji" });
         break;
       case "kanji":
-        tabCount = 4;
+        subjectRoutes.push({ key: "radicals", title: "Radicals" });
+        subjectRoutes.push({ key: "meaning", title: "Meaning" });
+        subjectRoutes.push({ key: "readings", title: "Readings" });
+        subjectRoutes.push({ key: "examples", title: "Examples" });
         break;
       case "vocabulary":
-        tabCount = 4;
+        subjectRoutes.push({ key: "kanji", title: "Kanji" });
+        subjectRoutes.push({ key: "meaning", title: "Meaning" });
+        subjectRoutes.push({ key: "reading", title: "Reading" });
+        subjectRoutes.push({ key: "context", title: "Context" });
         break;
       case "kana_vocabulary":
-        tabCount = 2;
+        subjectRoutes.push({ key: "meaning", title: "Meaning" });
+        subjectRoutes.push({ key: "context", title: "Context" });
         break;
       default:
-        tabCount = 1;
+        subjectRoutes.push({ key: "info", title: "Info" });
     }
 
-    return index >= tabCount - 1;
-  }, [
-    batchItems,
-    currentBatchIndex,
-    index,
-    item.subject,
-    singlePageLessonView,
-  ]);
+    return subjectRoutes;
+  };
+
+  const lastSubjectIndex = (batchItems.length || 1) - 1;
+  const isLastTab =
+    singlePageLessonView || index >= getTabRoutesForSubject(activeLessonSubject).length - 1;
+  const isLastSubjectAndLastTab = (currentBatchIndex ?? 0) === lastSubjectIndex && isLastTab;
+
+  const allowCardSwipe = !limitLessonCardSwipes || isLastTab;
+  const swipeCard = (step: -1 | 1) => {
+    if (!allowCardSwipe) return;
+    const target = (currentBatchIndex ?? 0) + step;
+    if (target >= 0 && target <= lastSubjectIndex) {
+      pagerRef.current?.setPage(target);
+    } else if (step === 1 && isLastSubjectAndLastTab) {
+      setIndex(0);
+      onNext();
+    }
+  };
 
   const onPageScroll = useCallback(
     (e: { nativeEvent: { position: number; offset: number } }) => {
       const { position, offset } = e.nativeEvent;
-      const lastIndex = (batchItems?.length || 1) - 1;
-      const canTriggerQuizSwipe = isLastSubjectAndLastTab();
 
       if (
         swipeAttemptFromLastEndRef.current &&
-        position < lastIndex
+        position < lastSubjectIndex
       ) {
         // User dragged toward previous subject; don't treat this as "finish lesson" swipe.
         draggedTowardPreviousRef.current = true;
       }
 
       // On the final subject + final tab, swiping forward should start quiz.
-      if (position === lastIndex && canTriggerQuizSwipe) {
+      if (position === lastSubjectIndex && isLastSubjectAndLastTab) {
         lastScrollOffsetRef.current = offset;
         // offset > 0 means trying to go to next (non-existent) page
         if (offset > 0.02 && !overscrollTriggeredRef.current) {
@@ -5245,14 +5255,13 @@ export default function LessonDetailScreen({
         overscrollTriggeredRef.current = false;
       }
     },
-    [batchItems?.length, isLastSubjectAndLastTab]
+    [lastSubjectIndex, isLastSubjectAndLastTab]
   );
 
   const onPageScrollStateChanged = useCallback(
     (e: { nativeEvent: { pageScrollState: string } }) => {
       if (e.nativeEvent.pageScrollState === "dragging") {
-        const shouldArmAttempt = isLastSubjectAndLastTab();
-        swipeAttemptFromLastEndRef.current = shouldArmAttempt;
+        swipeAttemptFromLastEndRef.current = isLastSubjectAndLastTab;
         pageChangedDuringSwipeAttemptRef.current = false;
         draggedTowardPreviousRef.current = false;
         return;
@@ -5260,7 +5269,7 @@ export default function LessonDetailScreen({
 
       if (
         e.nativeEvent.pageScrollState === "idle" &&
-        isLastSubjectAndLastTab() &&
+        isLastSubjectAndLastTab &&
         (
           overscrollTriggeredRef.current ||
           (
@@ -5295,39 +5304,6 @@ export default function LessonDetailScreen({
       params: { id: subjectId, rootId: subjectId, constellationDepth: "1" },
     });
   }, []);
-
-  // Get tab routes for a specific subject
-  const getTabRoutesForSubject = (subject: any) => {
-    const subjectType = subject.object;
-    const subjectRoutes = [];
-
-    switch (subjectType) {
-      case "radical":
-        subjectRoutes.push({ key: "name", title: "Name & Mnemonic" });
-        subjectRoutes.push({ key: "kanji", title: "Found in Kanji" });
-        break;
-      case "kanji":
-        subjectRoutes.push({ key: "radicals", title: "Radicals" });
-        subjectRoutes.push({ key: "meaning", title: "Meaning" });
-        subjectRoutes.push({ key: "readings", title: "Readings" });
-        subjectRoutes.push({ key: "examples", title: "Examples" });
-        break;
-      case "vocabulary":
-        subjectRoutes.push({ key: "kanji", title: "Kanji" });
-        subjectRoutes.push({ key: "meaning", title: "Meaning" });
-        subjectRoutes.push({ key: "reading", title: "Reading" });
-        subjectRoutes.push({ key: "context", title: "Context" });
-        break;
-      case "kana_vocabulary":
-        subjectRoutes.push({ key: "meaning", title: "Meaning" });
-        subjectRoutes.push({ key: "context", title: "Context" });
-        break;
-      default:
-        subjectRoutes.push({ key: "info", title: "Info" });
-    }
-
-    return subjectRoutes;
-  };
 
   const lessonShortcutsEnabled = isScreenFocused && !noteSubjectPreviewOpen && !editingNote;
   const handleLessonShortcutKeyDown = (event: OnKeyPress) => {
@@ -5508,18 +5484,20 @@ export default function LessonDetailScreen({
         </View>
       </View>
 
-      {/* PagerView for smooth subject-to-subject navigation */}
+      {/* In Android Tabs, let the inner pager own drags. Only the character
+          and outward edge swipes explicitly request a card change. */}
       <PagerView
         ref={pagerRef}
         style={styles.pagerContainer}
         initialPage={currentBatchIndex || 0}
+        scrollEnabled={singlePageLessonView || (Platform.OS !== "android" && allowCardSwipe)}
         onPageSelected={onPageSelected}
         onPageScroll={onPageScroll}
         onPageScrollStateChanged={onPageScrollStateChanged}
         offscreenPageLimit={1}
       >
         {batchItems?.map((batchItem, pageIndex) => {
-          const isCurrentPage = pageIndex === currentBatchIndex;
+          const isCurrentPage = pageIndex === (currentBatchIndex ?? 0);
           const pageSubject = batchItem.subject;
           const isBookmarked = bookmarkedSubjectIds.has(pageSubject.id);
           const pageRoutes = getTabRoutesForSubject(pageSubject);
@@ -5528,9 +5506,11 @@ export default function LessonDetailScreen({
             ? getJLPTLevelForSubject(pageSubject)
             : null;
 
-          return (
-            <View key={batchItem.id} style={styles.pageContainer}>
-              {/* Character/Subject Display Section */}
+          const characterArea = (
+            <LessonSwipeArea
+              enabled={isCurrentPage && !singlePageLessonView && allowCardSwipe}
+              onSwipe={swipeCard}
+            >
               <ScrollView
                 style={[
                   styles.subjectDisplayScroll,
@@ -5736,6 +5716,12 @@ export default function LessonDetailScreen({
                   style={styles.subjectDisplayEndMarker}
                 />
               </ScrollView>
+            </LessonSwipeArea>
+          );
+
+          return (
+            <View key={batchItem.id} style={styles.pageContainer}>
+              {characterArea}
 
               {/* Content area - either TabView or scrollable single page */}
               <View
@@ -5778,71 +5764,90 @@ export default function LessonDetailScreen({
                       index: isCurrentPage ? index : 0,
                       routes: pageRoutes,
                     }}
-                    renderScene={({ route }) => (
-                      <SubjectContent
-                        onNoteVisibilityChange={setEditingNote}
-                        subject={pageSubject}
-                        active={isCurrentPage && index === pageRoutes.findIndex((item) => item.key === route.key)}
-                        onYouGlishSelect={stopLessonContextAudio}
-                        tabIndex={pageRoutes.findIndex(
-                          (r) => r.key === route.key
-                        )}
-                        relatedSubjects={relatedSubjects}
-                        onSubjectPress={onSubjectPress}
-                        playingAudioId={playingAudioId}
-                        playAudio={playAudio}
-                        loadingAudioId={loadingAudioId}
-                        setLoadingAudioId={setLoadingAudioId}
-                        sound={sound}
-                        setSound={setSound}
-                        setPlayingAudioId={setPlayingAudioId}
-                        speakingSentenceId={speakingSentenceId}
-                        speakJapanese={speakJapanese}
-                        setSpeakingSentenceId={setSpeakingSentenceId}
-                        subjectTypeColor={pageBackgroundColor}
-                      />
-                    )}
+                    renderScene={({ route }) => {
+                      const tabIndex = pageRoutes.findIndex((tab) => tab.key === route.key);
+                      const active = isCurrentPage && index === tabIndex;
+                      const edge = tabIndex === 0 ? "first" :
+                        tabIndex === pageRoutes.length - 1 ? "last" : "interior";
+                      return (
+                        <LessonSwipeArea
+                          enabled={active && allowCardSwipe}
+                          edge={edge}
+                          onSwipe={swipeCard}
+                        >
+                          <SubjectContent
+                            onNoteVisibilityChange={setEditingNote}
+                            subject={pageSubject}
+                            active={active}
+                            onYouGlishSelect={stopLessonContextAudio}
+                            tabIndex={tabIndex}
+                            relatedSubjects={relatedSubjects}
+                            onSubjectPress={onSubjectPress}
+                            playingAudioId={playingAudioId}
+                            playAudio={playAudio}
+                            loadingAudioId={loadingAudioId}
+                            setLoadingAudioId={setLoadingAudioId}
+                            sound={sound}
+                            setSound={setSound}
+                            setPlayingAudioId={setPlayingAudioId}
+                            speakingSentenceId={speakingSentenceId}
+                            speakJapanese={speakJapanese}
+                            setSpeakingSentenceId={setSpeakingSentenceId}
+                            subjectTypeColor={pageBackgroundColor}
+                          />
+                        </LessonSwipeArea>
+                      );
+                    }}
                     renderTabBar={(props) => (
-                      <TabBar
-                        {...props}
-                        indicatorStyle={{ backgroundColor: pageBackgroundColor }}
-                        style={{
-                          backgroundColor: theme.cardBackground,
-                          paddingLeft: lessonHeroLayout.tabBarLeftInset > bodyHorizontalInsets.left
-                            ? lessonHeroLayout.tabBarLeftInset - bodyHorizontalInsets.left
-                            : 0,
-                          paddingRight: lessonHeroLayout.tabBarRightInset > bodyHorizontalInsets.right
-                            ? lessonHeroLayout.tabBarRightInset - bodyHorizontalInsets.right
-                            : 0,
+                      <LessonSwipeArea
+                        enabled={isCurrentPage && !usesLargeText}
+                        onSwipe={(step) => {
+                          const next = pageRoutes[index + step];
+                          if (next) props.jumpTo(next.key);
+                          else swipeCard(step);
                         }}
-                        scrollEnabled={usesLargeText}
-                        tabStyle={
-                          usesLargeText
-                            ? styles.scrollableLessonTab
-                            : styles.equalLessonTab
-                        }
-                        contentContainerStyle={
-                          usesLargeText
-                            ? styles.scrollableLessonTabs
-                            : styles.equalLessonTabs
-                        }
-                        options={Object.fromEntries(
-                          pageRoutes.map((route) => [
-                            route.key,
-                            {
-                              labelText: route.title,
-                              labelStyle: styles.lessonTabLabel,
-                            },
-                          ])
-                        )}
-                        activeColor={pageBackgroundColor}
-                        inactiveColor={theme.textLight}
-                        pressColor={
-                          theme.isDark
-                            ? "rgba(255, 255, 255, 0.08)"
-                            : "rgba(0, 0, 0, 0.08)"
-                        }
-                      />
+                      >
+                        <TabBar
+                          {...props}
+                          indicatorStyle={{ backgroundColor: pageBackgroundColor }}
+                          style={{
+                            backgroundColor: theme.cardBackground,
+                            paddingLeft: lessonHeroLayout.tabBarLeftInset > bodyHorizontalInsets.left
+                              ? lessonHeroLayout.tabBarLeftInset - bodyHorizontalInsets.left
+                              : 0,
+                            paddingRight: lessonHeroLayout.tabBarRightInset > bodyHorizontalInsets.right
+                              ? lessonHeroLayout.tabBarRightInset - bodyHorizontalInsets.right
+                              : 0,
+                          }}
+                          scrollEnabled={usesLargeText}
+                          tabStyle={
+                            usesLargeText
+                              ? styles.scrollableLessonTab
+                              : styles.equalLessonTab
+                          }
+                          contentContainerStyle={
+                            usesLargeText
+                              ? styles.scrollableLessonTabs
+                              : styles.equalLessonTabs
+                          }
+                          options={Object.fromEntries(
+                            pageRoutes.map((route) => [
+                              route.key,
+                              {
+                                labelText: route.title,
+                                labelStyle: styles.lessonTabLabel,
+                              },
+                            ])
+                          )}
+                          activeColor={pageBackgroundColor}
+                          inactiveColor={theme.textLight}
+                          pressColor={
+                            theme.isDark
+                              ? "rgba(255, 255, 255, 0.08)"
+                              : "rgba(0, 0, 0, 0.08)"
+                          }
+                        />
+                      </LessonSwipeArea>
                     )}
                     onIndexChange={
                       isCurrentPage
@@ -5856,6 +5861,8 @@ export default function LessonDetailScreen({
                         : () => {}
                     }
                     initialLayout={{ width: safeViewportWidth }}
+                    // Reset inactive Android tabs immediately so returning to a card opens its first tab.
+                    animationEnabled={Platform.OS !== "android" || isCurrentPage}
                     swipeEnabled={true}
                     lazy
                   />

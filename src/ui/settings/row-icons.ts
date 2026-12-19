@@ -21,6 +21,7 @@ export const settingRowIcons = {
   "review-cap": "rowListEnd",
   "review-count": "rowLayers",
   "lesson-count": "rowLayers",
+  "lesson-card-swipes": "rowColumns2",
   "skip": "rowSkipForward",
   "skip-lesson-quiz": "rowSkipForward",
   "details-auto": "rowPanelBottom",

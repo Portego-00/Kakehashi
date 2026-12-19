@@ -1,14 +1,16 @@
 import {SentenceExplanation} from "../../features/translation-packages/SentenceExplanation";
-import {within} from "@testing-library/react-native";
 import translationData from "../../../tests/fixtures/translation-packages/tr-learning-pilot.json";
 import {parseTranslationPackage} from "../../features/translation-packages/resolver";
 import {packageManager} from "../../features/translation-packages/package-store";
 import {useLearningContentStore} from "../../features/translation-packages/store";
-import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native";
 import React from "react";
 import { Alert, Keyboard, KeyboardAvoidingView, Modal, Platform, StyleSheet, View } from "react-native";
 
+import PagerView from "react-native-pager-view";
+import { TabView } from "react-native-tab-view";
 import LessonDetailScreen from "../LessonDetailScreen";
+import { LessonSwipeArea } from "../LessonSwipeArea";
 import { searchImmersionKit } from "../../services/immersionKitService";
 import { getWaniKaniVocabularyPatterns } from "../../utils/wanikaniVocabularyPatterns";
 import { createStudyMaterial, getStudyMaterials, updateStudyMaterial } from "../../utils/api";
@@ -32,6 +34,7 @@ let mockRenderContextTab = false;
 let mockRenderMeaningTab = false;
 let mockRenderRadicalsTab = false;
 const mockContextSettings = {
+  limitLessonCardSwipes: false,
   showJLPTLevel: false,
   showVocabularyFrequency: false,
   showSimilarVocabulary: false,
@@ -110,6 +113,8 @@ jest.mock("react-native-gesture-handler", () => {
     jest.requireActual<typeof import("react-native")>("react-native");
 
   return {
+    GestureDetector: ({ children }: { children: React.ReactNode }) => children,
+    usePanGesture: (config: unknown) => config,
     GestureHandlerRootView: ({ children, ...props }: React.ComponentProps<typeof View>) => (
       <View {...props}>{children}</View>
     ),
@@ -300,6 +305,129 @@ jest.mock("../VocabularyFrequencyBadge", () => () => null);
 jest.mock("../CustomContextSentencesSection", () => ({ CustomContextSentencesSection: () => null }));
 jest.mock("../../utils/wanikaniVocabularyPatterns", () => ({ getWaniKaniVocabularyPatterns: jest.fn(() => []) }));
 jest.mock("../../services/immersionKitService", () => ({ searchImmersionKit: jest.fn(), getCategoryColor: () => "#9c38d9", getCategoryDisplayName: () => "Anime" }));
+
+describe("Lesson card swipes", () => {
+  afterEach(() => {
+    mockContextSettings.limitLessonCardSwipes = false;
+    mockSinglePageLessonView = false;
+  });
+
+  function renderLesson(object: string) {
+    const batchItems = [object, "kanji"].map((type, index) => ({
+      id: index + 1,
+      subject: {
+        id: index + 1,
+        object: type,
+        data: { characters: "橋", meanings: [{ meaning: "Bridge", primary: true }], readings: [] },
+      },
+    }));
+    const onNext = jest.fn();
+    function LessonBatch() {
+      const [current, setCurrent] = React.useState(0);
+      return (
+        <LessonDetailScreen
+          item={batchItems[current]}
+          batchItems={batchItems}
+          currentBatchIndex={current}
+          onBatchItemPress={setCurrent}
+          onNext={onNext}
+          onPrev={jest.fn()}
+          canGoBack={current > 0}
+          canGoForward
+          progress={{ current: current + 1, total: 2, batchCurrent: 1, batchTotal: 1 }}
+          onExit={jest.fn()}
+        />
+      );
+    }
+    const screen = render(<LessonBatch />);
+    return {
+      pager: () => screen.UNSAFE_getByType(PagerView).props,
+      character: () => screen.UNSAFE_getAllByType(LessonSwipeArea)[0].props,
+      tabs: (index = 0) => screen.UNSAFE_getAllByType(TabView)[index].props,
+      onNext,
+    };
+  }
+
+  it("allows native card swipes on the first tab by default on iOS", () => {
+    expect(renderLesson("kanji").pager().scrollEnabled).toBe(true);
+  });
+
+  it("leaves horizontal dragging in the Android tab body to TabView", () => {
+    const platform = jest.replaceProperty(Platform, "OS", "android");
+    try {
+      const { pager, tabs, character } = renderLesson("kanji");
+      for (let index = 0; index < 4; index++) {
+        act(() => tabs().onIndexChange(index));
+        expect(tabs().swipeEnabled).toBe(true);
+        expect(pager().scrollEnabled).toBe(false);
+        expect(character().enabled).toBe(true);
+      }
+    } finally {
+      platform.restore();
+    }
+  });
+
+  it("only limits Android character swipes when the preference is on", () => {
+    const platform = jest.replaceProperty(Platform, "OS", "android");
+    try {
+      mockContextSettings.limitLessonCardSwipes = true;
+      const { character, tabs } = renderLesson("radical");
+      expect(character().enabled).toBe(false);
+      act(() => tabs().onIndexChange(1));
+      expect(character().enabled).toBe(true);
+      act(() => tabs().onIndexChange(0));
+      expect(character().enabled).toBe(false);
+    } finally {
+      platform.restore();
+    }
+  });
+
+  it.each(["android", "ios"] as const)("keeps native card swipes in Single page on %s", (os) => {
+    const platform = jest.replaceProperty(Platform, "OS", os);
+    try {
+      mockSinglePageLessonView = true;
+      mockContextSettings.limitLessonCardSwipes = true;
+      expect(renderLesson("kanji").pager().scrollEnabled).toBe(true);
+    } finally {
+      platform.restore();
+    }
+  });
+
+  it.each([
+    ["radical", 1],
+    ["kana_vocabulary", 1],
+    ["kanji", 3],
+    ["vocabulary", 3],
+  ] as const)("limits %s card swipes to the last tab", (object, lastTab) => {
+    mockContextSettings.limitLessonCardSwipes = true;
+    const { pager, tabs } = renderLesson(object);
+    for (let index = 0; index < lastTab; index++) {
+      expect(tabs().swipeEnabled).toBe(true);
+      expect(pager().scrollEnabled).toBe(false);
+      act(() => tabs().onIndexChange(index + 1));
+    }
+    expect(pager().scrollEnabled).toBe(true);
+    act(() => tabs().onIndexChange(lastTab - 1));
+    expect(pager().scrollEnabled).toBe(false);
+  });
+
+  it("resets the limit on the next card and allows the final swipe into the quiz", () => {
+    mockContextSettings.limitLessonCardSwipes = true;
+    const { pager, tabs, onNext } = renderLesson("radical");
+    act(() => tabs().onIndexChange(1));
+    expect(pager().scrollEnabled).toBe(true);
+    act(() => pager().onPageSelected({ nativeEvent: { position: 1 } }));
+    expect(pager().scrollEnabled).toBe(false);
+    act(() => tabs(1).onIndexChange(3));
+    expect(pager().scrollEnabled).toBe(true);
+    act(() => {
+      pager().onPageScrollStateChanged({ nativeEvent: { pageScrollState: "dragging" } });
+      pager().onPageScrollStateChanged({ nativeEvent: { pageScrollState: "idle" } });
+    });
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(pager().scrollEnabled).toBe(false);
+  });
+});
 
 describe("LessonDetailScreen Japanese-only examples", () => {
   afterEach(() => {
