@@ -76,7 +76,8 @@ describe("mounted mixed review providers", () => {
     jest.spyOn(Math, "random").mockReturnValue(0);
     fireEvent.press(screen.getByTestId("answer-grammar"));
     await waitFor(() => expect(screen.getByText("Mixed reviews complete")).toBeTruthy());
-    expect(screen.getByText("4 completed · 100% accuracy")).toBeTruthy();
+    expect(screen.getByText("100%")).toBeTruthy();
+    expect(screen.getByText(/4 subjects ·/)).toBeTruthy();
     fireEvent.press(screen.getByText("Missed (0)"));
     expect(screen.getByText("No missed items.")).toBeTruthy();
     fireEvent.press(screen.getByText("Correct (4)"));
@@ -128,8 +129,8 @@ describe("mounted mixed review providers", () => {
     await waitFor(() => expect(mockBridges.wanikani.active).toBe(true));
     act(() => {
       mockBridges.grammar.onAnswer({ id: "bunpro:10", source: "bunpro", title: "Normal review", correct: true, saveStatus: "saved" });
-      mockBridges.grammar.onAnswer({ id: "bunpro:ghost_review:10", source: "bunpro", title: "Ghost review", correct: false, saveStatus: "unconfirmed" });
-      mockBridges.grammar.onAnswer({ id: "bunpro:ghost_review:10", source: "bunpro", title: "Ghost review", correct: true, saveStatus: "unconfirmed" });
+      mockBridges.grammar.onAnswer({ id: "bunpro:ghost_review:10", source: "bunpro", title: "Ghost review", enteredAnswer: "original miss", correct: false, saveStatus: "unconfirmed" });
+      mockBridges.grammar.onAnswer({ id: "bunpro:ghost_review:10", source: "bunpro", title: "Ghost review", enteredAnswer: "retry", correct: true, saveStatus: "unconfirmed" });
       mockBridges.grammar.report(null);
       mockBridges.wanikani.report(null);
     });
@@ -139,6 +140,7 @@ describe("mounted mixed review providers", () => {
     expect(screen.getByText("Normal review")).toBeTruthy();
     fireEvent.press(screen.getByText("Missed (1)"));
     expect(screen.getByText("Ghost review")).toBeTruthy();
+    expect(screen.getByText("original miss")).toBeTruthy();
     expect(screen.queryByText("Normal review")).toBeNull();
   });
 });

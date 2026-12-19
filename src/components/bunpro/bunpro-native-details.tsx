@@ -34,6 +34,7 @@ export type BunproNativeDetailsProps = {
   content?: BunproLearnContentItem;
   initialTab?: BunproDetailsTab;
   lessonSubtitle?: string;
+  advanceLesson?: { label: string; onAdvance: () => void };
   deckId?: number;
   footer?: React.ReactNode;
   onBack: () => void;
@@ -792,7 +793,7 @@ function DetailField({ label, value, color, mutedColor }: DetailFieldProps) {
 }
 
 /** Native presentation shared by Bunpro information pages and lesson batches. */
-export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content, initialTab: requestedTab = "Meaning", lessonSubtitle, deckId, footer, onBack }: BunproNativeDetailsProps) {
+export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content, initialTab: requestedTab = "Meaning", lessonSubtitle, advanceLesson, deckId, footer, onBack }: BunproNativeDetailsProps) {
   const { theme, isDark } = useTheme();
   const { userData } = useAuthStore();
   const insets = useSafeAreaInsets();
@@ -1344,6 +1345,12 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
         initialPage={initialTab}
         onPageSelected={(event) => {
           void stopActiveSound();
+          // A real trailing page distinguishes a completed swipe from a cancelled
+          // drag or a vertical scroll inside Resources on both iOS and Android.
+          if (advanceLesson && event.nativeEvent.position === tabs.length) {
+            advanceLesson.onAdvance();
+            return;
+          }
           setActiveTabIndex(event.nativeEvent.position);
         }}
       >
@@ -1686,6 +1693,12 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
             ) : null}
           </ScrollView>
         </View>
+        {advanceLesson ? (
+          <View key="advance" collapsable={false} style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: 12 }}>
+            <Ionicons name="arrow-forward-circle-outline" color={accent} size={36} />
+            <Text style={{ color: theme.textColor, fontWeight: "600", fontSize: 18 }}>{advanceLesson.label}</Text>
+          </View>
+        ) : null}
       </PagerView>
       {footer ? <View style={{ borderTopWidth: 1, borderTopColor: theme.border, backgroundColor: theme.cardBackground, paddingBottom: insets.bottom }}>{footer}</View> : null}
     </View>

@@ -63,7 +63,11 @@ export function reportMixedReviewHead(state: MixedReviewState, lane: MixedReview
   const eligible = eligibleReviewEntries(entries, state.turn);
   const choices = pool.filter(value => eligible.some(entry => entry.lane === value.lane));
   const overdue = eligible.some(entry => entry.retry && state.turn >= entry.retry.latest);
-  const active = chooseMixedReviewLane(choices.length ? choices : pool, state.active, !overdue && state.started && lane === state.active, random);
+  // As on web, only a hard retry deadline can interrupt a pair or immediate retry.
+  if (!overdue && state.started && lane === state.active && head?.keepTurn && head.ready !== false) {
+    return { ...next, promotion: undefined };
+  }
+  const active = chooseMixedReviewLane(choices.length ? choices : pool, state.active, false, random);
   const candidate = eligible.find(entry => entry.lane === active);
   const promotion = candidate && candidate.question.id !== (candidate.head.retryKey ?? candidate.head.id) && candidate.head.activate ? { lane: active, id: candidate.question.id } : undefined;
   return { ...next, started: true, complete: false, active, promotion };

@@ -35,6 +35,9 @@ it("limits WaniKani-specific settings to mixed sessions and exposes keyboard swi
   await act(async () => {});
   expect(view.queryByLabelText("Group by item type")).toBeNull();
   expect(view.queryByLabelText("Accept any kanji on’yomi reading")).toBeNull();
+  fireEvent(view.getByLabelText("Back-to-back questions"), "valueChange", true);
+  fireEvent(view.getByLabelText("Immediate retry on wrong"), "valueChange", true);
+  expect(useSettingsStore.getState().backToBackImmediateRetryIncorrect).toBe(true);
   fireEvent(view.getByLabelText("Switch keyboard by question"), "valueChange", true);
   expect(useSettingsStore.getState().autoSwitchKeyboard).toBe(true);
   view.rerender(<BunproReviewSettingsSheet mixed visible onClose={jest.fn()} />);

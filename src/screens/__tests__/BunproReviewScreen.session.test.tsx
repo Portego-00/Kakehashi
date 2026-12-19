@@ -921,18 +921,22 @@ it("reveals and cycles accepted answers in every sentence blank without changing
   expect(updateBunproReview).not.toHaveBeenCalled();
 });
 
-it("spaces Bunpro misses even when WaniKani immediate retries are enabled", async () => {
-  Object.assign(mockReviewSettings, { backToBackQuestions: true, backToBackImmediateRetryIncorrect: true });
+it.each([true, false])("matches web Bunpro retry order with immediate retry set to %s", async (immediate) => {
+  Object.assign(mockReviewSettings, { backToBackQuestions: true, backToBackImmediateRetryIncorrect: immediate });
   try {
-    const view = render(<BunproReviewScreen initialQueue={[item("1"), item("2"), item("3")]} initialReviewSessionId={42} />);
+    const mixed = bridge();
+    const view = render(<BunproReviewScreen mixed={mixed} initialQueue={[item("1"), item("2"), item("3")]} initialReviewSessionId={42} />);
     fireEvent.changeText(view.getByLabelText("Bunpro answer"), "いぬ");
     fireEvent.press(view.getByLabelText("Check answer"));
     fireEvent.press(view.getByLabelText("Next question"));
-    await waitFor(() => expect(view.getByText("Question 2 ")).toBeTruthy());
+    await waitFor(() => expect(mixed.report).toHaveBeenLastCalledWith(expect.objectContaining({
+      retryKey: immediate ? "1" : "2", keepTurn: immediate,
+    })));
+    expect(view.getByText(immediate ? "Question 1 " : "Question 2 ")).toBeTruthy();
     fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ねこ");
     fireEvent.press(view.getByLabelText("Check answer"));
     fireEvent.press(view.getByLabelText("Next question"));
-    await waitFor(() => expect(view.getByText("Question 3 ")).toBeTruthy());
+    await waitFor(() => expect(view.getByText(immediate ? "Question 2 " : "Question 3 ")).toBeTruthy());
   } finally { Object.assign(mockReviewSettings, { backToBackQuestions: false, backToBackImmediateRetryIncorrect: false }); }
 });
 
@@ -1320,4 +1324,42 @@ it("checks the continued draft once after folding from Duo landscape to the cove
     expect(view.getByText("Correct")).toBeTruthy();
     expect(updateBunproReview).not.toHaveBeenCalled();
   });
+});
+
+it("shows only the rank below vocabulary and makes the full Anki pane tappable", () => {
+  const settings = Object.assign(mockReviewSettings, { ankiCardMode: true, showVocabularyFrequency: true });
+  const question = item("1", "cat");
+  Object.assign(question.included![1].attributes, { frequency_dictionary: 8524 });
+  try {
+    const view = render(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} />);
+    expect(view.getByText("#8,524")).toBeTruthy();
+    expect(view.queryByText(/Frequency: Top/)).toBeNull();
+    fireEvent.press(view.getByTestId("bunpro-anki-pane"), { nativeEvent: { pageX: 0, pageY: 0 } });
+    expect(view.getByLabelText("Mark Bunpro correct")).toBeTruthy();
+    expect(updateBunproReview).not.toHaveBeenCalled();
+  } finally {
+    settings.showVocabularyFrequency = false;
+  }
+});
+
+it.each([false, true])("grades the buttonless pane by position and ignores drags (mirrored %s)", async mirrored => {
+  const settings = Object.assign(mockReviewSettings, { ankiCardMode: true, ankiButtonlessMode: true, reviewLeftHandedMode: mirrored });
+  try {
+    const view = render(<BunproReviewScreen initialQueue={[item("1")]} initialReviewSessionId={42} />);
+    fireEvent.press(view.getByLabelText("Reveal Bunpro answer"));
+    const pane = view.getByTestId("bunpro-anki-pane");
+    fireEvent(pane, "layout", { nativeEvent: { layout: { width: 400 } } });
+    const touch = (pageX: number) => ({ nativeEvent: { pageX, pageY: 80 } });
+    fireEvent(pane, "pressIn", touch(30));
+    fireEvent.press(pane, touch(380));
+    expect(updateBunproReview).not.toHaveBeenCalled();
+    const correctSide = touch(mirrored ? 20 : 350);
+    fireEvent(pane, "pressIn", correctSide);
+    fireEvent.press(pane, correctSide);
+    await view.findByText("Bunpro Results");
+    expect(updateBunproReview).toHaveBeenCalledTimes(1);
+    expect(updateBunproReview).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ correct: true }) }));
+  } finally {
+    settings.reviewLeftHandedMode = false;
+  }
 });

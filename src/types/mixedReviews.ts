@@ -6,7 +6,7 @@ export type MixedReviewLane = "wanikani" | "grammar" | "vocab";
 export type MixedReviewHead = {
   /** Changes for every new question occurrence, including an immediate retry. */
   id: string;
-  /** Keep paired WaniKani questions together when back-to-back is enabled. */
+  /** Keep a paired WaniKani question or an immediate Bunpro retry on this provider. */
   keepTurn?: boolean;
   retryKey?: string;
   pending?: { id: string; subjectId: string; open: boolean }[];
@@ -23,6 +23,7 @@ export type MixedReviewAnswer = {
   title: string;
   correct: boolean;
   practiceOnly?: boolean;
+  selfAssessed?: boolean;
   saveStatus?: "pending" | "saved" | "unconfirmed";
   saveError?: string;
   meaning?: string;
