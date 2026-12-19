@@ -42,7 +42,10 @@ public class SubjectDetailsResponsivenessTest extends Instrumentation {
     getTargetContext().startActivity(launch);
     Bundle result = new Bundle();
     try {
-      if ("lessons".equals(scenario)) {
+      if ("swipes".equals(scenario)) {
+        lessonSwipes();
+        result.putString("stream", "PASS: lesson swipes\n");
+      } else if ("lessons".equals(scenario)) {
         lessonSynonymsAndTabsStayResponsive();
         result.putString("stream", "PASS: lesson synonyms, tabs, exit and both threads responsive\n");
       } else {
@@ -113,6 +116,77 @@ public class SubjectDetailsResponsivenessTest extends Instrumentation {
     up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
     assertTrue(ui.injectInputEvent(down, true)); assertTrue(ui.injectInputEvent(up, true));
     down.recycle(); up.recycle();
+  }
+
+  // Drift diagonally for the first few samples, then finish horizontally.
+  // This used to let the outer Android pager take over mid-swipe (#172).
+  private void swipe(int y, int drift, boolean forward) {
+    int width = getTargetContext().getResources().getDisplayMetrics().widthPixels;
+    long start = SystemClock.uptimeMillis();
+    for (int step = 0; step <= 20; step++) {
+      int action = step == 0 ? MotionEvent.ACTION_DOWN : step == 20 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
+      float fraction = step / 20f;
+      float x = width * (forward ? 0.85f - 0.7f * fraction : 0.15f + 0.7f * fraction);
+      MotionEvent event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, x, y + drift * Math.min(fraction * 6, 1), 0);
+      event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+      assertTrue(ui.injectInputEvent(event, false));
+      event.recycle();
+      SystemClock.sleep(7);
+    }
+    SystemClock.sleep(850);
+  }
+
+  private void expectLesson(int card, String content, String step) throws Exception {
+    waitFor("Lesson card " + card, 3000);
+    waitFor(content, 3000);
+    System.out.println("LESSON_SWIPE " + step + " card=" + card + " content=" + content);
+  }
+
+  private void lessonSwipes() throws Exception {
+    awaitFixture();
+    waitFor("Lesson card 1", 5000);
+    Rect tab = new Rect();
+    waitFor("Reading", 5000).getBoundsInScreen(tab);
+    int body = tab.bottom + tab.height() * 2;
+    int header = tab.top - tab.height() * 3;
+    SystemClock.sleep(1000);
+    swipe(body, 0, true);
+    expectLesson(1, "Alternative Meanings:", "first tab forward");
+    for (int i = 0; i < 8; i++) {
+      swipe(body, -tab.height() / 2, true);
+      assertNotNull("A swipe inside Meaning changed cards", find(root(), "Lesson card 1"));
+      tap("Meaning");
+      SystemClock.sleep(500);
+    }
+    swipe(body, 0, true);
+    expectLesson(1, "せんじつ", "interior forward");
+    swipe(tab.centerY(), 0, true);
+    expectLesson(1, "Patterns of Use", "tab labels forward");
+    swipe(tab.centerY(), 0, false);
+    expectLesson(1, "せんじつ", "tab labels backward");
+    swipe(header, 0, true);
+    expectLesson(2, "Kanji Composition", "character forward");
+    swipe(body, 0, false);
+    expectLesson(1, "Kanji Composition", "first tab backward");
+    tap("Context");
+    SystemClock.sleep(600);
+    swipe(body, 0, false);
+    expectLesson(1, "せんじつ", "last tab backward");
+    swipe(body, 0, true);
+    expectLesson(1, "Patterns of Use", "interior to last tab");
+    swipe(body, 0, true);
+    expectLesson(2, "Kanji Composition", "last tab forward");
+    swipe(header, 0, false);
+    expectLesson(1, "Kanji Composition", "character backward");
+    screenshot("lesson-swipes");
+    swipe(header, 0, true);
+    expectLesson(2, "Kanji Composition", "character from first tab");
+    swipe(header, 0, true);
+    expectLesson(3, "Kanji Composition", "last card");
+    tap("Context");
+    SystemClock.sleep(650);
+    swipe(body, 0, true);
+    waitFor("Lesson completed", 3000);
   }
 
   private String heartbeat(AccessibilityNodeInfo node) {

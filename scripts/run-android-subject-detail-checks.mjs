@@ -11,7 +11,7 @@ const fixture = path.join(root, 'scripts/android-subject-details');
 const args = process.argv.slice(2);
 const option = (name, fallback) => args.includes(name) ? args[args.indexOf(name) + 1] : fallback;
 const scenario = option('--scenario', 'subjects');
-if (!['subjects', 'lessons'].includes(scenario)) throw new Error('Choose --scenario subjects or --scenario lessons.');
+if (!['subjects', 'lessons', 'swipes'].includes(scenario)) throw new Error('Choose --scenario subjects, lessons or swipes.');
 const output = path.resolve(option('--output', path.join(root, 'output/android-subject-details')));
 mkdirSync(output, {recursive: true});
 const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || path.join(homedir(), 'Library/Android/sdk');
@@ -63,7 +63,7 @@ try {
   });
   await new Promise((resolve, reject) => { audioServer.once('error', reject); audioServer.listen(8097, '127.0.0.1', resolve); });
   metro = spawn(process.execPath, [path.join(root, 'node_modules/expo/bin/cli'), 'start', '--dev-client', '--host', 'lan', '--port', '8096'], {
-    cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: {...process.env, EXPO_NO_DOTENV: '1', EXPO_PACKAGER_PROXY_URL: 'http://127.0.0.1:8096', EXPO_OVERRIDE_METRO_CONFIG: path.join(fixture, 'runtime/metro.config.cjs')},
+    cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: {...process.env, EXPO_NO_DOTENV: '1', EXPO_PUBLIC_DETAIL_SCENARIO: scenario, EXPO_PACKAGER_PROXY_URL: 'http://127.0.0.1:8096', EXPO_OVERRIDE_METRO_CONFIG: path.join(fixture, 'runtime/metro.config.cjs')},
   });
   metro.stdout.on('data', data => { writeFileSync(metroLog, data, {flag: 'a'}); });
   metro.stderr.on('data', data => { writeFileSync(metroLog, data, {flag: 'a'}); });
@@ -84,7 +84,7 @@ try {
   writeFileSync(path.join(output, 'native-test.log'), verdict);
   writeFileSync(path.join(output, 'runtime.log'), run(adb, [...adbArgs, 'logcat', '-d', '-t', '3500', 'ReactNativeJS:W', 'System.out:I', 'AndroidRuntime:E', '*:S']));
   run(adb, [...adbArgs, 'pull', `/sdcard/Android/data/${appId}/files/subject-details-proof`, output]);
-  const expected = scenario === 'lessons' ? 'PASS: lesson synonyms' : 'PASS: subject tabs';
+  const expected = scenario === 'swipes' ? 'PASS: lesson swipes' : scenario === 'lessons' ? 'PASS: lesson synonyms' : 'PASS: subject tabs';
   if (exitCode !== 0 || !verdict.includes(expected)) throw new Error(`Native regression failed; see ${output}`);
   console.log(`Android details checks passed. Screenshots and timings: ${output}`);
 } finally {

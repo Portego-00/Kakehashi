@@ -70,10 +70,10 @@ export const PATCH_NOTES: PatchNote[] = [
         link: { route: "/tab-settings", label: "Customize Tabs" },
       },
       {
-        type: "improvement",
+        type: "fix",
         title: "Lesson Card Swipes",
         description:
-          "Turn on “Limit Lesson Card Swipes” under Advanced lesson preferences to keep swipes on the current card until you reach the last tab.",
+          "Swiping between lesson tabs on Android no longer skips to another card. Swipe over the character to switch cards, or turn on “Limit Lesson Card Swipes” to allow this only on the last tab.",
         link: {
           route: "/settings",
           params: { category: "lessons" },

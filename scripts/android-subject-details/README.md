@@ -1,4 +1,4 @@
-These are the Android regressions for #110 and #132. They run the production
+These are the Android regressions for #110, #132 and #172. They run the production
 subject route, VocabularyDetails, typed review screen, LessonDetailScreen,
 SynonymsModal, cache, MMKV decoder, pager, animations and Expo audio. Only
 account/API responses, navigation entry and storage identities are isolated.
@@ -10,6 +10,17 @@ installed, Android SDK 36 and JDK 17. Stop anything using ports 8096/8097, then 
 ```sh
 node scripts/run-android-subject-detail-checks.mjs --device emulator-5554
 ```
+
+For #172, run the swipe scenario with the default lesson settings.
+
+```sh
+node scripts/run-android-subject-detail-checks.mjs --device emulator-5554 --scenario swipes --output output/android-lesson-swipes
+```
+
+The test opens a three-card vocabulary batch and injects touch events into
+the production lesson screen. Repeated swipes with a diagonal start in
+Meaning must stay on the same card. The test also checks tab labels, forward
+and backward swipes on the character, and both ends of the tab sequence.
 
 For #132, run the lesson scenario:
 
