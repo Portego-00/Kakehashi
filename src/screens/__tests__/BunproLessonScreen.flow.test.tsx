@@ -22,7 +22,7 @@ jest.mock("../../utils/haptics", () => ({ notificationAsync: jest.fn(), Notifica
 jest.mock("../../hooks/useFeatureFlags", () => ({ useFeatureFlag: () => true }));
 jest.mock("../../hooks/use-bunpro-voice-answer", () => ({ useBunproVoiceAnswer: () => ({ listening: false, error: "", start: jest.fn(), stop: jest.fn() }) }));
 jest.mock("../../hooks/use-bunpro-jitai-font", () => ({ useBunproJitaiFont: () => undefined }));
-jest.mock("../../components/bunpro/bunpro-review-shortcuts", () => ({ BunproReviewShortcuts: () => null }));
+jest.mock("../../components/review-shortcuts", () => ({ ReviewShortcuts: () => null }));
 jest.mock("../../components/bunpro/bunpro-details-content", () => ({ BunproDetailsContent: () => null }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn(), push: mockPush, replace: mockReplace }), useLocalSearchParams: () => ({}) }));

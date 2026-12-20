@@ -26,8 +26,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  type TextInputInstance,
-  type TextInputKeyPressEvent,
   type TextInputSubmitEditingEvent,
   TouchableOpacity,
   useWindowDimensions,
@@ -127,6 +125,7 @@ import {
   type ReviewAnswerChoice,
 } from "../utils/review-multiple-choice";
 import KanjiDetails from "./KanjiDetails";
+import { ReviewShortcuts } from "./review-shortcuts";
 import ReviewAnswerChoices from "./review-answer-choices";
 import ReviewKeyboardAvoidingView from "./ReviewKeyboardAvoidingView";
 import {
@@ -1316,8 +1315,6 @@ export default function ReviewQuestionScreen({
   const [retryCount, setRetryCount] = useState(0);
   const [navigatingToDetail, setNavigatingToDetail] = useState(false);
   const kanaInputRef = useRef<KanaInputHandle | null>(null);
-  const pausedShortcutInputRef = useRef<TextInputInstance | null>(null);
-  const ankiShortcutInputRef = useRef<TextInputInstance | null>(null);
   const [showRetryFeedback, setShowRetryFeedback] = useState(false);
   const retryShakeTokenRef = useRef(0);
   const [answerFeedback, setAnswerFeedback] = useState<
@@ -1512,7 +1509,16 @@ export default function ReviewQuestionScreen({
   );
   const buttonlessGestureStartRef = useRef({ x: 0, y: 0 });
   const buttonlessGestureDeltaRef = useRef({ dx: 0, dy: 0 });
-  const suppressSubmitUntilRef = useRef(0);
+  // Ignore a second event for the same key (e.g. Return on submit or Space
+  // on reveal), but let a distinct grading shortcut through immediately.
+  const shortcutGuard = useRef({ key: "", until: 0 });
+  const guardShortcut = (key: string, durationMs = 220) => {
+    shortcutGuard.current = { key, until: Date.now() + durationMs };
+  };
+  const isRepeatedShortcut = (key: string) =>
+    Date.now() < shortcutGuard.current.until &&
+    doesReviewShortcutMatchKey(key, shortcutGuard.current.key);
+
   const vocabularyAudioSoundRef = useRef<AudioSound | null>(null);
   const vocabularyAudioRequestIdRef = useRef(0);
   const vocabularyAudioFinalizeRef = useRef<(() => void) | null>(null);
@@ -2426,7 +2432,6 @@ export default function ReviewQuestionScreen({
     if (reviewActiveRef.current && (effectiveAnkiCardMode || usesMultipleChoice)) {
       // Dismiss the keyboard before switching to tap-based answers so the first
       // answer tap is not consumed by blur.
-      pausedShortcutInputRef.current?.blur();
       Keyboard.dismiss();
     }
     const wasFocused = Boolean(
@@ -2597,75 +2602,6 @@ export default function ReviewQuestionScreen({
       }
     }, [isIpadOrMacFormFactor, reviewActive, focusAnswerInput]),
   );
-
-  useEffect(() => {
-    if (!isScreenFocused || navigatingToDetail) {
-      pausedShortcutInputRef.current?.blur();
-      return;
-    }
-
-    if (
-      studyMaterialNoteModalVisible ||
-      noteSubjectPreviewOpen ||
-      (!isPausedOnWrong && !isPausedOnCloseAnswer && !isPausedOnCorrect)
-    ) {
-      pausedShortcutInputRef.current?.blur();
-      return;
-    }
-
-    // Keep shortcut capture on a hidden input so the visible answer input
-    // is not left in a stale focused state on iPad when progressing.
-    Keyboard.dismiss();
-
-    const focusTimer = setTimeout(() => {
-      if (mountedRef.current) {
-        pausedShortcutInputRef.current?.focus();
-      }
-    }, Platform.OS === "android" ? 140 : 90);
-
-    return () => clearTimeout(focusTimer);
-  }, [
-    isPausedOnWrong,
-    isPausedOnCloseAnswer,
-    isPausedOnCorrect,
-    isScreenFocused,
-    navigatingToDetail,
-    noteSubjectPreviewOpen,
-    studyMaterialNoteModalVisible,
-  ]);
-
-  useEffect(() => {
-    if (
-      !effectiveAnkiCardMode ||
-      !ankiKeyboardShortcuts ||
-      !isScreenFocused ||
-      navigatingToDetail ||
-      noteSubjectPreviewOpen ||
-      studyMaterialNoteModalVisible
-    ) {
-      ankiShortcutInputRef.current?.blur();
-      return;
-    }
-
-    // Anki mode has no visible answer field, so keep a hidden input focused to
-    // receive the same external-keyboard events used by regular reviews.
-    Keyboard.dismiss();
-    const focusTimer = setTimeout(() => {
-      if (mountedRef.current) {
-        ankiShortcutInputRef.current?.focus();
-      }
-    }, Platform.OS === "android" ? 140 : 90);
-
-    return () => clearTimeout(focusTimer);
-  }, [
-    currentQuestionKey,
-    effectiveAnkiCardMode,
-    ankiKeyboardShortcuts,
-    isScreenFocused,
-    navigatingToDetail,
-    noteSubjectPreviewOpen,
-    studyMaterialNoteModalVisible,
-  ]);
 
   const completeAnswer = (feedbackType: "correct" | "incorrect" | "close") => {
     if (!mountedRef.current) return Promise.resolve();
@@ -3028,10 +2964,6 @@ export default function ReviewQuestionScreen({
     }, SKIP_CUE_VISIBLE_MS);
   }, [skipCueOpacity, skipCueTranslateY]);
 
-  const releasePausedShortcutFocus = useCallback(() => {
-    pausedShortcutInputRef.current?.blur();
-  }, []);
-
   const handleSubmitAnswer = async (
     submission?:
       | { source: "keyboard" | "voice"; answer: string }
@@ -3147,7 +3079,7 @@ export default function ReviewQuestionScreen({
           setIsPausedOnCloseAnswer(true);
           setIsPausedOnWrong(false);
           setIsPausedOnCorrect(false);
-          suppressSubmitUntilRef.current = Date.now() + PAUSED_SHORTCUT_GUARD_MS;
+          guardShortcut("Enter", PAUSED_SHORTCUT_GUARD_MS);
           setCloseAnswerText(answer);
           setWrongAnswerText(null);
           setCorrectAnswerText(null);
@@ -3169,7 +3101,7 @@ export default function ReviewQuestionScreen({
           setIsPausedOnCloseAnswer(false);
           setIsPausedOnWrong(false);
           setIsPausedOnCorrect(true);
-          suppressSubmitUntilRef.current = Date.now() + PAUSED_SHORTCUT_GUARD_MS;
+          guardShortcut("Enter", PAUSED_SHORTCUT_GUARD_MS);
           setCorrectAnswerText(answer);
           setCloseAnswerText(null);
           setWrongAnswerText(null);
@@ -3265,7 +3197,7 @@ export default function ReviewQuestionScreen({
           setIsPausedOnWrong(true);
           setIsPausedOnCloseAnswer(false);
           setIsPausedOnCorrect(false);
-          suppressSubmitUntilRef.current = Date.now() + PAUSED_SHORTCUT_GUARD_MS;
+          guardShortcut("Enter", PAUSED_SHORTCUT_GUARD_MS);
           // Store the wrong answer to display it
           setWrongAnswerText(answer);
           setCloseAnswerText(null);
@@ -3537,8 +3469,6 @@ export default function ReviewQuestionScreen({
 
   // Improve the handleNextQuestion function to maintain focus
   const handleNextQuestion = () => {
-    releasePausedShortcutFocus();
-
     if (retryCount > 0 && !answered) {
       // If they've been retrying but decide to move on, mark it as incorrect
       emitAnswer(questionType, false, true, false);
@@ -3573,8 +3503,6 @@ export default function ReviewQuestionScreen({
   };
 
   const handleProgressAsCorrect = () => {
-    releasePausedShortcutFocus();
-
     // Store this item for the animation
     const characters =
       subject.data.characters ||
@@ -3625,7 +3553,6 @@ export default function ReviewQuestionScreen({
   // Handler for marking a paused non-correct answer as correct (user override)
   const handleMarkCorrect = () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    releasePausedShortcutFocus();
 
     // Store this item for the animation
     const characters =
@@ -3681,7 +3608,6 @@ export default function ReviewQuestionScreen({
     }
 
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    releasePausedShortcutFocus();
 
     // Clear input and wrong answer state
     userAnswerRef.current = "";
@@ -3783,7 +3709,6 @@ export default function ReviewQuestionScreen({
     (noteType: StudyMaterialNoteType) => {
       setNoteImageComposerOpen(false);
       setStudyMaterialNoteEditorSession((session) => session + 1);
-      releasePausedShortcutFocus();
       setEditingStudyMaterialNoteType(noteType);
       const initialNoteText =
         noteType === "meaning"
@@ -3795,7 +3720,7 @@ export default function ReviewQuestionScreen({
       setEditingStudyMaterialNoteText(initialNoteText);
       setStudyMaterialNoteModalVisible(true);
     },
-    [effectiveStudyMaterials, releasePausedShortcutFocus],
+    [effectiveStudyMaterials],
   );
 
   const closeStudyMaterialNoteModal = useCallback(async () => {
@@ -4436,8 +4361,6 @@ export default function ReviewQuestionScreen({
 
   // Handler for progressing with a paused incorrect/close answer as wrong.
   const handleProgressAsWrong = () => {
-    releasePausedShortcutFocus();
-
     // Store this item for the animation
     const incorrectCharacters =
       subject.data.characters ||
@@ -4485,7 +4408,7 @@ export default function ReviewQuestionScreen({
 
   const handleSubmitOrAdvance = (submittedText?: string) => {
     if (!reviewActiveRef.current) return;
-    if (Date.now() < suppressSubmitUntilRef.current) {
+    if (Date.now() < shortcutGuard.current.until) {
       return;
     }
 
@@ -4584,17 +4507,6 @@ export default function ReviewQuestionScreen({
     hasReplayableVocabularyAudio &&
     (isPronunciationAnswerQuestion || effectiveAnkiGroupQuestions);
 
-  const handlePausedShortcutKeyPress = (
-    event: TextInputKeyPressEvent,
-  ) => {
-    const pressedKey = event.nativeEvent.key;
-    if (!pressedKey) {
-      return;
-    }
-
-    tryHandlePausedShortcutKey(pressedKey);
-  };
-
   const tryHandlePausedShortcutKey = (pressedKey: string): boolean => {
     if (
       !isScreenFocused ||
@@ -4606,7 +4518,7 @@ export default function ReviewQuestionScreen({
       return false;
     }
 
-    if (Date.now() < suppressSubmitUntilRef.current) {
+    if (isRepeatedShortcut(pressedKey)) {
       return true;
     }
 
@@ -4614,13 +4526,9 @@ export default function ReviewQuestionScreen({
       return false;
     }
 
-    const suppressSubmitTemporarily = () => {
-      suppressSubmitUntilRef.current = Date.now() + 220;
-    };
-
     if (isPausedOnCorrect) {
       if ((currentSelectedChoice !== undefined || canMarkCorrectAnswerWrong) && doesReviewShortcutMatchKey(pressedKey, resolvedReviewIncorrectKeyboardShortcuts.markIncorrect)) {
-        suppressSubmitTemporarily();
+        guardShortcut(pressedKey);
         handleProgressAsWrong();
         return true;
       }
@@ -4631,7 +4539,7 @@ export default function ReviewQuestionScreen({
           resolvedReviewCorrectKeyboardShortcuts.replayAudio,
         )
       ) {
-        suppressSubmitTemporarily();
+        guardShortcut(pressedKey);
         void handleReplayAudio();
         return true;
       }
@@ -4642,7 +4550,7 @@ export default function ReviewQuestionScreen({
           resolvedReviewCorrectKeyboardShortcuts.advanceOnCorrect,
         )
       ) {
-        suppressSubmitTemporarily();
+        guardShortcut(pressedKey);
         handleProgressAsCorrect();
         return true;
       }
@@ -4653,7 +4561,7 @@ export default function ReviewQuestionScreen({
           resolvedReviewIncorrectKeyboardShortcuts.openDetails,
         )
       ) {
-        suppressSubmitTemporarily();
+        guardShortcut(pressedKey);
         handleViewDetails();
         return true;
       }
@@ -4668,7 +4576,7 @@ export default function ReviewQuestionScreen({
         resolvedReviewIncorrectKeyboardShortcuts.replayAudio,
       )
     ) {
-      suppressSubmitTemporarily();
+      guardShortcut(pressedKey);
       void handleReplayAudio();
       return true;
     }
@@ -4679,7 +4587,7 @@ export default function ReviewQuestionScreen({
         resolvedReviewIncorrectKeyboardShortcuts.markIncorrect,
       )
     ) {
-      suppressSubmitTemporarily();
+      guardShortcut(pressedKey);
       handleProgressAsWrong();
       return true;
     }
@@ -4690,7 +4598,7 @@ export default function ReviewQuestionScreen({
         resolvedReviewIncorrectKeyboardShortcuts.markCorrect,
       )
     ) {
-      suppressSubmitTemporarily();
+      guardShortcut(pressedKey);
       if (isPausedOnCloseAnswer) {
         handleProgressAsCorrect();
       } else {
@@ -4706,7 +4614,7 @@ export default function ReviewQuestionScreen({
         resolvedReviewIncorrectKeyboardShortcuts.askAgain,
       )
     ) {
-      suppressSubmitTemporarily();
+      guardShortcut(pressedKey);
       handlePausedSkip();
       return true;
     }
@@ -4721,7 +4629,7 @@ export default function ReviewQuestionScreen({
       ) &&
       !isAddingSynonym
     ) {
-      suppressSubmitTemporarily();
+      guardShortcut(pressedKey);
       void handleAddAsSynonym();
       return true;
     }
@@ -4732,7 +4640,7 @@ export default function ReviewQuestionScreen({
         resolvedReviewIncorrectKeyboardShortcuts.openDetails,
       )
     ) {
-      suppressSubmitTemporarily();
+      guardShortcut(pressedKey);
       handleViewDetails();
       return true;
     }
@@ -4742,7 +4650,7 @@ export default function ReviewQuestionScreen({
 
   const handleInputSubmitEditing = (event?: TextInputSubmitEditingEvent) => {
     if (!reviewActiveRef.current) return;
-    if (Date.now() < suppressSubmitUntilRef.current) {
+    if (Date.now() < shortcutGuard.current.until) {
       return;
     }
 
@@ -4961,7 +4869,7 @@ export default function ReviewQuestionScreen({
       return false;
     }
 
-    if (Date.now() < suppressSubmitUntilRef.current) {
+    if (isRepeatedShortcut(pressedKey)) {
       return true;
     }
 
@@ -4978,7 +4886,7 @@ export default function ReviewQuestionScreen({
       return false;
     }
 
-    suppressSubmitUntilRef.current = Date.now() + 220;
+    guardShortcut(pressedKey);
 
     switch (action) {
       case "reveal":
@@ -5002,17 +4910,6 @@ export default function ReviewQuestionScreen({
     }
 
     return true;
-  };
-
-  const handleAnkiShortcutKeyPress = (event: TextInputKeyPressEvent) => {
-    const pressedKey = event.nativeEvent.key;
-    if (pressedKey) {
-      tryHandleAnkiShortcutKey(pressedKey);
-    }
-  };
-
-  const handleAnkiShortcutSubmitEditing = () => {
-    tryHandleAnkiShortcutKey("Enter");
   };
 
   const beginButtonlessAnkiGesture = (event: GestureResponderEvent) => {
@@ -9557,12 +9454,11 @@ export default function ReviewQuestionScreen({
                       isPausedOnAnswer ? styles.pausedInputTextHidden : null,
                     ]}
                     onKanaChange={handleAnswerChange}
-                    onKeyPress={handlePausedShortcutKeyPress}
                     onFocus={syncAndroidKeyboardMetrics}
                     placeholder={
                       isPausedOnAnswer ? undefined : answerInputPlaceholder
                     }
-                    editable={!navigatingToDetail}
+                    editable={!navigatingToDetail && !isPausedOnAnswer}
                     showSoftInputOnFocus={!isPausedOnAnswer}
                     caretHidden={isPausedOnAnswer}
                     returnKeyType="done"
@@ -9728,25 +9624,6 @@ export default function ReviewQuestionScreen({
 
               {shouldShowPausedSubjectDetails && renderPausedDetailsActions()}
 
-              {isPausedOnAnswer &&
-                isScreenFocused &&
-                !noteSubjectPreviewOpen &&
-                !studyMaterialNoteModalVisible && (
-                  <TextInput
-                    ref={pausedShortcutInputRef}
-                    value=""
-                    onChangeText={() => {}}
-                    onKeyPress={handlePausedShortcutKeyPress}
-                    onSubmitEditing={handleInputSubmitEditing}
-                    style={styles.hiddenPausedShortcutInput}
-                    autoCorrect={false}
-                    autoCapitalize="none"
-                    blurOnSubmit={false}
-                    showSoftInputOnFocus={false}
-                    caretHidden
-                  />
-                )}
-
               {isVoiceReviewEnabled &&
                 (voiceSessionEnabled || voiceError || voiceInterimTranscript) && (
                   <VoiceAnswerStatus
@@ -9780,25 +9657,13 @@ export default function ReviewQuestionScreen({
         )}
         </Animated.View>
 
-        {effectiveAnkiCardMode &&
-          ankiKeyboardShortcuts &&
-          isScreenFocused &&
-          !noteSubjectPreviewOpen && (
-            <TextInput
-              ref={ankiShortcutInputRef}
-              value=""
-              onChangeText={() => {}}
-              onKeyPress={handleAnkiShortcutKeyPress}
-              onSubmitEditing={handleAnkiShortcutSubmitEditing}
-              style={styles.hiddenPausedShortcutInput}
-              autoCorrect={false}
-              autoCapitalize="none"
-              blurOnSubmit={false}
-              showSoftInputOnFocus={false}
-              caretHidden
-              accessible={false}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
+        {isScreenFocused && !navigatingToDetail && !noteSubjectPreviewOpen &&
+          !studyMaterialNoteModalVisible && !ankiWrongOptionsVisible &&
+          (effectiveAnkiCardMode ? ankiKeyboardShortcuts : isPausedOnAnswer) && (
+            <ReviewShortcuts
+              enabled
+              questionKey={currentQuestionKey}
+              onKey={effectiveAnkiCardMode ? tryHandleAnkiShortcutKey : tryHandlePausedShortcutKey}
             />
           )}
       </ReviewKeyboardAvoidingView>
@@ -11390,12 +11255,6 @@ const styles = StyleSheet.create({
   },
   pausedInputTextHidden: {
     color: "transparent",
-  },
-  hiddenPausedShortcutInput: {
-    position: "absolute",
-    opacity: 0,
-    width: 1,
-    height: 1,
   },
   wrongAnswerInput: {
     backgroundColor: "transparent",

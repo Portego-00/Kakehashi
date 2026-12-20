@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-export function BunproReviewShortcuts({ enabled, questionKey, onKey }: { enabled: boolean; questionKey: string; onKey: (key: string) => void }) {
+export function ReviewShortcuts({ enabled, questionKey, onKey }: { enabled: boolean; questionKey: string; onKey: (key: string) => void }) {
   useEffect(() => {
     if (!enabled) return;
     const handler = (event: KeyboardEvent) => {

@@ -351,7 +351,7 @@ export default function AnkiSettingsScreen() {
               <Ionicons name="keypad-outline" size={20} color={theme.primary} style={styles.settingIcon} />
               <View style={styles.settingTextContainer}>
                 <Text style={[styles.settingText, { color: theme.textColor }]}>Anki Keyboard Shortcuts</Text>
-                <Text style={[styles.settingSubtext, { color: theme.textSecondary }]}>Listen for hardware keyboard shortcuts. Turn off to hide the extra keyboard bar on iPad.</Text>
+                <Text style={[styles.settingSubtext, { color: theme.textSecondary }]}>Use your review shortcuts to reveal and grade cards with a hardware keyboard.</Text>
               </View>
               <Switch
                 accessibilityLabel="Anki Keyboard Shortcuts"

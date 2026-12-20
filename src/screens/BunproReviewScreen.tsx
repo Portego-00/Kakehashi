@@ -51,7 +51,7 @@ import { useBunproJitaiFont } from "../hooks/use-bunpro-jitai-font";
 import { playBunproFeedback } from "../utils/bunpro-feedback-audio";
 import { bunproStage, bunproProgression, type BunproProgression } from "../utils/bunpro-progression";
 import { DEFAULT_STUDY_SHORTCUTS, studyShortcutAction } from "../utils/bunpro-study-shortcuts";
-import { BunproReviewShortcuts } from "../components/bunpro/bunpro-review-shortcuts";
+import { ReviewShortcuts } from "../components/review-shortcuts";
 import { BunproStageIndicator } from "../components/bunpro/bunpro-stage-indicator";
 import { useBunproVoiceAnswer } from "../hooks/use-bunpro-voice-answer";
 import * as wanakana from "wanakana";
@@ -1877,7 +1877,7 @@ export default function BunproReviewScreen({
         </View>
       ) : null}
       {!mixed ? <ReviewPreviousAnswerCard answer={previousAnswer} /> : null}
-      <BunproReviewShortcuts enabled={shortcutsEnabled && isActive && !reviewSettingsOpen && selfAssessment} questionKey={occurrenceId} onKey={handleShortcut} />
+      <ReviewShortcuts enabled={shortcutsEnabled && isActive && !reviewSettingsOpen && selfAssessment} questionKey={occurrenceId} onKey={handleShortcut} />
       <BunproReviewSettingsSheet mixed={Boolean(mixed)} visible={reviewSettingsOpen} onClose={() => setReviewSettingsOpen(false)} />
       <ReviewKeyboardAvoidingView
         testID="bunpro-review-keyboard-pane"
