@@ -128,6 +128,7 @@ const mockSettings = {
   ankiHideAnswerCompletely: false,
   ankiButtonlessMode: false,
   ankiShowReplayAudioButton: false,
+  ankiKeyboardShortcuts: true,
   ankiShowOtherAcceptedAnswersAndUserSynonyms: false,
   ankiShowWaniKaniGrammarTags: false,
   ankiShowKanjiComposition: false,
@@ -531,6 +532,80 @@ function getSubmitButton(screen: ReturnType<typeof render>) {
 }
 
 describe("ReviewQuestionScreen question occurrences", () => {
+  it.each([["x", false], ["c", true]] as const)(
+    "grades with physical shortcut %s immediately after pausing on a wrong answer",
+    async (key, correct) => {
+      mockSettings.disableAutoProgressOnWrong = true;
+      const onAnswer = jest.fn();
+      const screen = renderQuestion({ onAnswer });
+      fireEvent(screen.getByTestId("answer-input"), "submitEditing", { nativeEvent: { text: "wrong" } });
+      await screen.findByText("Mark Correct");
+      const keyboard = screen.getByTestId("review-shortcuts");
+      fireEvent(keyboard, "keyUpPress", { nativeEvent: { unicodeChar: key, hasNoModifiers: true } });
+      expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", correct, !correct, false);
+      expect(screen.queryByTestId("review-shortcuts")).toBeNull();
+    },
+  );
+
+  it.each([["x", false], ["c", true]] as const)(
+    "grades with physical shortcut %s immediately after Space reveals an Anki card",
+    async (key, correct) => {
+      mockSettings.ankiCardMode = true;
+      const onAnswer = jest.fn();
+      const screen = renderQuestion({ onAnswer });
+      const keyboard = screen.getByTestId("review-shortcuts");
+      const space = { nativeEvent: { unicodeChar: " ", hasNoModifiers: true } };
+      fireEvent(keyboard, "keyUpPress", space);
+      fireEvent(keyboard, "keyUpPress", space);
+      expect(onAnswer).not.toHaveBeenCalled();
+      expect(screen.getByLabelText("Correct")).toBeTruthy();
+      fireEvent(keyboard, "keyUpPress", { nativeEvent: { unicodeChar: key, hasNoModifiers: true } });
+      await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", correct, false, false));
+    },
+  );
+
+  it("ignores the Return that submitted the answer but accepts a remapped grade", async () => {
+    mockSettings.disableAutoProgressOnWrong = true;
+    Object.assign(mockSettings, { reviewIncorrectKeyboardShortcuts: { markIncorrect: "Enter", markCorrect: "2" } });
+    const onAnswer = jest.fn();
+    const screen = renderQuestion({ onAnswer });
+    fireEvent(screen.getByTestId("answer-input"), "submitEditing", { nativeEvent: { text: "wrong" } });
+    const keyboard = await screen.findByTestId("review-shortcuts");
+    fireEvent(keyboard, "keyUpPress", { nativeEvent: { unicodeChar: "\r", hasNoModifiers: true } });
+    expect(onAnswer).not.toHaveBeenCalled();
+    fireEvent(keyboard, "keyUpPress", { nativeEvent: { unicodeChar: "", keyCode: 31, hasNoModifiers: true } });
+    expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", true, false, false);
+  });
+
+  it("only captures physical shortcuts in active reviews and honors the Anki switch", () => {
+    const screen = renderQuestion();
+    expect(screen.queryByTestId("review-shortcuts")).toBeNull();
+    mockSettings.ankiCardMode = true;
+    mockSettings.ankiKeyboardShortcuts = false;
+    const props = { item: radicalItem, questionType: "meaning" as const, onAnswer: jest.fn() };
+    screen.rerender(<ReviewQuestionScreen {...props} />);
+    expect(screen.queryByTestId("review-shortcuts")).toBeNull();
+    mockSettings.ankiKeyboardShortcuts = true;
+    screen.rerender(<ReviewQuestionScreen {...props} reviewActive={false} />);
+    expect(screen.queryByTestId("review-shortcuts")).toBeNull();
+  });
+
+  it("supports code-only iPad keys and ignores modified and unrevealed grades", async () => {
+    mockSettings.ankiCardMode = true;
+    const onAnswer = jest.fn();
+    const screen = renderQuestion({ onAnswer });
+    const keyboard = screen.getByTestId("review-shortcuts");
+    const release = (keyCode: number, hasNoModifiers = true) =>
+      fireEvent(keyboard, "keyUpPress", { nativeEvent: { keyCode, unicodeChar: "", hasNoModifiers } });
+    release(27); // X before reveal
+    release(44); // Space
+    expect(screen.getByLabelText("Correct")).toBeTruthy();
+    release(27, false);
+    release(6); // C
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", true, false, false));
+    expect(onAnswer).toHaveBeenCalledTimes(1);
+  });
+
   it.each([false, true])("positions submit and voice controls for left-handed mode %s", async (leftHanded) => {
     mockSettings.reviewLeftHandedMode = leftHanded;
     mockSettings.voiceReviewAnswersEnabled = true;
@@ -1261,6 +1336,48 @@ describe("ReviewQuestionScreen question occurrences", () => {
       },
     },
   };
+
+  it.each([
+    ["reading", false, true, 1],
+    ["meaning", true, true, 1],
+    ["meaning", false, true, 0],
+    ["reading", false, false, 0],
+  ] as const)(
+    "uses vocabulary autoplay when Space reveals an Anki %s card (grouped %s, autoplay %s)",
+    async (questionType, grouped, autoplay, plays) => {
+      mockSettings.ankiCardMode = true;
+      mockSettings.ankiGroupQuestions = grouped;
+      mockSettings.autoplayVocabularyAudio = autoplay;
+      const clip = {
+        url: "file:///cat.mp3",
+        content_type: "audio/mpeg",
+        metadata: { voice_actor_name: "Kyoko", gender: "female", pronunciation: "ねこ" },
+      };
+      const item = {
+        ...audioItem,
+        subject: {
+          ...audioItem.subject,
+          id: -2,
+          data: { ...audioItem.subject.data, pronunciation_audios: [clip] },
+        },
+      };
+      jest.mocked(Audio.Sound.createAsync).mockResolvedValue({ sound: {
+        setOnPlaybackStatusUpdate: (callback: ((status: unknown) => void) | null) =>
+          callback?.({ isLoaded: true, didJustFinish: true }),
+        stopAsync: jest.fn(async () => {}),
+        unloadAsync: jest.fn(async () => {}),
+      } } as never);
+      const screen = render(<ReviewQuestionScreen item={item} questionType={questionType} onAnswer={jest.fn()} />);
+      expect(Audio.Sound.createAsync).not.toHaveBeenCalled();
+      await act(async () => {
+        fireEvent(screen.getByTestId("review-shortcuts"), "keyUpPress", {
+          nativeEvent: { unicodeChar: " ", hasNoModifiers: true },
+        });
+      });
+      expect(screen.getByLabelText("Correct")).toBeTruthy();
+      expect(Audio.Sound.createAsync).toHaveBeenCalledTimes(plays);
+    },
+  );
 
   it.each([true, false])("keeps custom kana pronunciation hidden until an answer, with autoplay %s", async (autoplay) => {
     mockSettings.autoplayVocabularyAudio = autoplay;
