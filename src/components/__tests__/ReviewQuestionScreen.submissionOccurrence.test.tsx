@@ -532,49 +532,86 @@ function getSubmitButton(screen: ReturnType<typeof render>) {
 }
 
 describe("ReviewQuestionScreen question occurrences", () => {
-  it.each([["x", false], ["c", true]] as const)(
-    "grades with physical shortcut %s immediately after pausing on a wrong answer",
-    async (key, correct) => {
+  describe("shortcut timing", () => {
+    let elapsed: number;
+    let clock: jest.SpyInstance;
+
+    beforeEach(() => {
+      // Rendering the revealed card can take longer than the repeat guard on CI.
+      // Control the key timestamps without changing React's scheduler or timers.
+      elapsed = 0;
+      const start = Date.now();
+      clock = jest.spyOn(Date, "now").mockImplementation(() => start + elapsed);
+    });
+
+    afterEach(() => {
+      clock.mockRestore();
+    });
+
+    it.each([["x", false], ["c", true]] as const)(
+      "grades with physical shortcut %s immediately after pausing on a wrong answer",
+      async (key, correct) => {
+        mockSettings.disableAutoProgressOnWrong = true;
+        const onAnswer = jest.fn();
+        const screen = renderQuestion({ onAnswer });
+        fireEvent(screen.getByTestId("answer-input"), "submitEditing", { nativeEvent: { text: "wrong" } });
+        await screen.findByText("Mark Correct");
+        const keyboard = screen.getByTestId("review-shortcuts");
+        elapsed = 150;
+        fireEvent(keyboard, "keyUpPress", { nativeEvent: { unicodeChar: key, hasNoModifiers: true } });
+        expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", correct, !correct, false);
+        expect(screen.queryByTestId("review-shortcuts")).toBeNull();
+      },
+    );
+
+    it.each([["x", false], ["c", true]] as const)(
+      "grades with physical shortcut %s immediately after Space reveals an Anki card",
+      async (key, correct) => {
+        mockSettings.ankiCardMode = true;
+        const onAnswer = jest.fn();
+        const screen = renderQuestion({ onAnswer });
+        const keyboard = screen.getByTestId("review-shortcuts");
+        const space = { nativeEvent: { unicodeChar: " ", hasNoModifiers: true } };
+        fireEvent(keyboard, "keyUpPress", space);
+        elapsed = 100;
+        fireEvent(keyboard, "keyUpPress", space);
+        expect(onAnswer).not.toHaveBeenCalled();
+        expect(screen.getByLabelText("Correct")).toBeTruthy();
+        elapsed = 150;
+        fireEvent(keyboard, "keyUpPress", { nativeEvent: { unicodeChar: key, hasNoModifiers: true } });
+        await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", correct, false, false));
+      },
+    );
+
+    it("ignores the Return that submitted the answer but accepts a remapped grade", async () => {
       mockSettings.disableAutoProgressOnWrong = true;
+      Object.assign(mockSettings, { reviewIncorrectKeyboardShortcuts: { markIncorrect: "Enter", markCorrect: "2" } });
       const onAnswer = jest.fn();
       const screen = renderQuestion({ onAnswer });
       fireEvent(screen.getByTestId("answer-input"), "submitEditing", { nativeEvent: { text: "wrong" } });
-      await screen.findByText("Mark Correct");
-      const keyboard = screen.getByTestId("review-shortcuts");
-      fireEvent(keyboard, "keyUpPress", { nativeEvent: { unicodeChar: key, hasNoModifiers: true } });
-      expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", correct, !correct, false);
-      expect(screen.queryByTestId("review-shortcuts")).toBeNull();
-    },
-  );
+      const keyboard = await screen.findByTestId("review-shortcuts");
+      elapsed = 100;
+      fireEvent(keyboard, "keyUpPress", { nativeEvent: { unicodeChar: "\r", hasNoModifiers: true } });
+      expect(onAnswer).not.toHaveBeenCalled();
+      fireEvent(keyboard, "keyUpPress", { nativeEvent: { unicodeChar: "", keyCode: 31, hasNoModifiers: true } });
+      expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", true, false, false);
+    });
 
-  it.each([["x", false], ["c", true]] as const)(
-    "grades with physical shortcut %s immediately after Space reveals an Anki card",
-    async (key, correct) => {
+    it("accepts Space again after the reveal guard expires", () => {
       mockSettings.ankiCardMode = true;
       const onAnswer = jest.fn();
       const screen = renderQuestion({ onAnswer });
       const keyboard = screen.getByTestId("review-shortcuts");
       const space = { nativeEvent: { unicodeChar: " ", hasNoModifiers: true } };
       fireEvent(keyboard, "keyUpPress", space);
+      elapsed = 219;
       fireEvent(keyboard, "keyUpPress", space);
       expect(onAnswer).not.toHaveBeenCalled();
-      expect(screen.getByLabelText("Correct")).toBeTruthy();
-      fireEvent(keyboard, "keyUpPress", { nativeEvent: { unicodeChar: key, hasNoModifiers: true } });
-      await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", correct, false, false));
-    },
-  );
-
-  it("ignores the Return that submitted the answer but accepts a remapped grade", async () => {
-    mockSettings.disableAutoProgressOnWrong = true;
-    Object.assign(mockSettings, { reviewIncorrectKeyboardShortcuts: { markIncorrect: "Enter", markCorrect: "2" } });
-    const onAnswer = jest.fn();
-    const screen = renderQuestion({ onAnswer });
-    fireEvent(screen.getByTestId("answer-input"), "submitEditing", { nativeEvent: { text: "wrong" } });
-    const keyboard = await screen.findByTestId("review-shortcuts");
-    fireEvent(keyboard, "keyUpPress", { nativeEvent: { unicodeChar: "\r", hasNoModifiers: true } });
-    expect(onAnswer).not.toHaveBeenCalled();
-    fireEvent(keyboard, "keyUpPress", { nativeEvent: { unicodeChar: "", keyCode: 31, hasNoModifiers: true } });
-    expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", true, false, false);
+      elapsed = 220;
+      fireEvent(keyboard, "keyUpPress", space);
+      expect(onAnswer).toHaveBeenCalledTimes(1);
+      expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", true, false, false);
+    });
   });
 
   it("only captures physical shortcuts in active reviews and honors the Anki switch", () => {
