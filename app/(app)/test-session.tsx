@@ -1412,8 +1412,27 @@ function TestSessionScreen() {
     );
   }
 
+  const currentQuestion = testQuestions[currentQuestionIndex];
+  const shouldUseGroupedQuestions =
+    ankiCardMode &&
+    ankiGroupQuestions &&
+    ankiCardModeScope === "both" &&
+    !!config?.includeMeaning &&
+    !!config?.includeReading;
+
   if (isTestComplete && !shouldRevealResults) {
-    return <ExtraStudyCompletionTransition />;
+    const finalItem = reviewItems.find(
+      (item) => item.subjectId === currentQuestion.subject.id,
+    );
+    // A grouped card can have a correct reading but an incorrect meaning.
+    const lastAnswerCorrect = finalItem && (
+      shouldUseGroupedQuestions && finalItem.readingApplicable
+        ? finalItem.meaningCorrectlyAnswered && finalItem.readingCorrectlyAnswered
+        : currentQuestion.questionType === "meaning"
+          ? finalItem.meaningCorrectlyAnswered
+          : finalItem.readingCorrectlyAnswered
+    );
+    return <ExtraStudyCompletionTransition lastAnswerCorrect={lastAnswerCorrect} />;
   }
 
   if (isTestComplete) {
@@ -1450,16 +1469,9 @@ function TestSessionScreen() {
     );
   }
 
-  const currentQuestion = testQuestions[currentQuestionIndex];
   const audioVocabCard = isAudioVocabMode
     ? createAudioVocabCard(currentQuestion.subject, vocabularyAudioVoice, config?.audioSource)
     : null;
-  const shouldUseGroupedQuestions =
-    ankiCardMode &&
-    ankiGroupQuestions &&
-    ankiCardModeScope === "both" &&
-    !!config?.includeMeaning &&
-    !!config?.includeReading;
   const sessionProgress = {
     totalItems: reviewItems.length,
     currentItem: progress.answeredCount,

@@ -31,8 +31,17 @@ export function useExtraStudyResultsReveal(isComplete: boolean): boolean {
   return isComplete && resultsReady;
 }
 
-export default function ExtraStudyCompletionTransition() {
+export default function ExtraStudyCompletionTransition({
+  lastAnswerCorrect,
+}: {
+  lastAnswerCorrect?: boolean;
+}) {
   const { theme } = useTheme();
+  const feedback = lastAnswerCorrect === undefined
+    ? { title: "Complete!", label: "Session complete", color: theme.primary }
+    : lastAnswerCorrect
+      ? { title: "Correct!", label: "Last answer correct", color: "#4caf50" }
+      : { title: "Incorrect", label: "Last answer incorrect", color: "#f44336" };
   const opacity = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(0.82)).current;
   const translateY = useRef(new Animated.Value(12)).current;
@@ -64,7 +73,7 @@ export default function ExtraStudyCompletionTransition() {
   return (
     <View
       accessible
-      accessibilityLabel="Session complete. Preparing your results."
+      accessibilityLabel={`${feedback.label}. Preparing your results.`}
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
     >
       <Animated.View
@@ -76,16 +85,16 @@ export default function ExtraStudyCompletionTransition() {
           },
         ]}
       >
-        <View style={[styles.checkCircle, { backgroundColor: theme.primary }]}>
-          <Ionicons name="checkmark" size={48} color="#ffffff" />
+        <View style={[styles.statusCircle, { backgroundColor: feedback.color }]}>
+          <Ionicons name={lastAnswerCorrect === false ? "close" : "checkmark"} size={48} color="#ffffff" />
         </View>
-        <Text style={[styles.title, { color: theme.textColor }]}>Complete!</Text>
+        <Text style={[styles.title, { color: theme.textColor }]}>{feedback.title}</Text>
         <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
           Preparing your results…
         </Text>
         <ActivityIndicator
           accessibilityElementsHidden
-          color={theme.primary}
+          color={feedback.color}
           size="small"
           style={styles.spinner}
         />
@@ -104,7 +113,7 @@ const styles = StyleSheet.create({
   content: {
     alignItems: "center",
   },
-  checkCircle: {
+  statusCircle: {
     width: 88,
     height: 88,
     borderRadius: 44,
