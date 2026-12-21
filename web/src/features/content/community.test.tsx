@@ -1,4 +1,5 @@
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -25,6 +26,10 @@ vi.mock("@/features/settings/use-workspace-preferences", () => ({
 }));
 
 import { CommunityWorkspace, IssueDetailWorkspace, NewIssueWorkspace } from "./community";
+
+function renderBoard() {
+  return render(<QueryClientProvider client={new QueryClient()}><CommunityWorkspace /></QueryClientProvider>);
+}
 
 const CREATED_AT = "2026-08-30T10:00:00.000Z";
 const ISSUE_GRAVATAR_HASH = "b58996c504c5638798eb6b511e6f49af";
@@ -77,7 +82,7 @@ describe("community author identity", () => {
       }],
     })));
 
-    render(<CommunityWorkspace />);
+    renderBoard();
 
     const issue = (await screen.findByRole("heading", { name: "Profile identity issue" })).closest("article");
     expect(issue).not.toBeNull();
@@ -112,7 +117,7 @@ describe("community author identity", () => {
       }],
     })));
 
-    render(<CommunityWorkspace />);
+    renderBoard();
 
     const issue = (await screen.findByRole("heading", { name: "Issue without a Gravatar" })).closest("article");
     expect(issue).not.toBeNull();
@@ -284,7 +289,8 @@ describe("liker tooltips across community views", () => {
       return jsonResponse({ configured: true, writable: true, items: [issue], issue, comments: [comment] });
     });
     vi.stubGlobal("fetch", fetchMock);
-    render(view === "board" ? <CommunityWorkspace /> : <IssueDetailWorkspace id={issue.id} />);
+    if (view === "board") renderBoard();
+    else render(<IssueDetailWorkspace id={issue.id} />);
     fireEvent.mouseEnter(await screen.findByRole("button", { name: label }));
     await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Liker"));
     const request = fetchMock.mock.calls.map(([url]) => new URL(String(url), "http://localhost")).find((url) => url.searchParams.get("action") === "likes");
