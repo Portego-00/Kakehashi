@@ -43,7 +43,7 @@ export function StudyHub() {
           <div><h2 id="bunpro-practice-heading">Bunpro grammar practice</h2><p className={styles.modeCopy}>Extra repetitions on your schedule. Your Bunpro SRS stays unchanged.</p></div>
           <div className={styles.modeGrid}>{BUNPRO_PRACTICE_MODES.map(mode => {
             const Icon = practiceIcons[mode.id];
-            return <Link key={mode.id} href={`/bunpro-practice/${mode.id}`} className={styles.modeCard}>
+            return <Link prefetch={false} key={mode.id} href={`/bunpro-practice/${mode.id}`} className={styles.modeCard}>
               <span className={styles.modeIcon} aria-hidden="true"><Icon size={21} strokeWidth={1.8} /></span>
               <span className={styles.modeCopy}><strong>{mode.title}</strong><span>{mode.description}</span></span>
               <ArrowRight className={styles.modeArrow} size={18} aria-hidden="true" />

@@ -18,7 +18,7 @@ import {
 import styles from "./dashboard.module.css";
 
 function WidgetHeader({ title, detail, href }: { title: string; detail: string; href?: string }) {
-  return <div className={styles.widgetHeader}><div><h2>{title}</h2><p>{detail}</p></div>{href ? <Link className={styles.widgetTextLink} href={href}>Show more <ArrowRight size={15} aria-hidden /></Link> : null}</div>;
+  return <div className={styles.widgetHeader}><div><h2>{title}</h2><p>{detail}</p></div>{href ? <Link prefetch={false} className={styles.widgetTextLink} href={href}>Show more <ArrowRight size={15} aria-hidden /></Link> : null}</div>;
 }
 
 function percent(correct: number, incorrect: number) {

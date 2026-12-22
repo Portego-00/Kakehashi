@@ -7,8 +7,12 @@ fi
 # Compare the whole push, including any changes since a failed deployment.
 # On a first deploy or if the shallow checkout lacks the base, build safely.
 base=${VERCEL_GIT_PREVIOUS_SHA:-}
-[[ -n "$base" ]] || exit 1
-cd "$(git rev-parse --show-toplevel)" || exit 1
+if [[ -z "$base" ]]; then
+  echo "No previous deployment. Building web."
+  exit 1
+fi
+root=$(git rev-parse --show-toplevel) || exit 1
+cd "$root" || exit 1
 
 inputs=(web shared .vercelignore)
 # Reuse the web upload list. Parent directories like !src/utils only allow

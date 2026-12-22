@@ -1,9 +1,43 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { cachedSubjectsById, fetchAvailableReviewCount, userQuery, wkKeys } from "./queries";
+import { focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
+import { availableReviewCountQuery, cachedSubjectsById, fetchAvailableReviewCount, userQuery, wkKeys } from "./queries";
 
 describe("WaniKani queries", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it("refreshes the review count on the hour, after changes and every five visible minutes", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-21T10:57:00Z"));
+    focusManager.setFocused(true);
+    const fetchMock = vi.fn(async () => Response.json({ total_count: 7 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new QueryClient();
+    client.mount();
+    const observer = new QueryObserver(client, availableReviewCountQuery());
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      await vi.advanceTimersByTimeAsync(180_000);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+      await client.invalidateQueries({ queryKey: wkKeys.assignments() });
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      focusManager.setFocused(false);
+      await vi.advanceTimersByTimeAsync(600_000);
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      focusManager.setFocused(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(fetchMock).toHaveBeenCalledTimes(5);
+    } finally {
+      unsubscribe();
+      client.unmount();
+      client.clear();
+      focusManager.setFocused(undefined);
+      vi.useRealTimers();
+    }
+  });
 
   it("checks Vacation Mode on mount without polling every minute", async () => {
     vi.useFakeTimers();

@@ -1,5 +1,25 @@
 import { expect, test } from "@playwright/test";
 
+test("the navigation bar and More menu load destinations only on click", async ({ page }) => {
+  const prefetched = new Set<string>();
+  page.on("request", request => {
+    if (request.headers()["next-router-prefetch"]) prefetched.add(new URL(request.url()).pathname);
+  });
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Explore the demo" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.locator('button[aria-controls="more-navigation"]:visible').first().click();
+  const menu = page.getByRole("navigation", { name: "All destinations" });
+  const settings = menu.getByRole("link", { name: "Settings", exact: true });
+  await settings.hover();
+  await page.waitForLoadState("networkidle");
+  const destinations = await page.locator('header a, nav a').evaluateAll(links =>
+    links.map(link => new URL((link as HTMLAnchorElement).href).pathname));
+  expect([...prefetched].filter(path => destinations.includes(path))).toEqual([]);
+  await settings.click();
+  await expect(page).toHaveURL(/\/settings$/);
+});
+
 test("dashboard subject links only fetch details on demand", async ({ page }) => {
   const requests: string[] = [];
   page.on("request", request => {

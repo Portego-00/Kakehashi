@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import config from "../../vercel.json";
 
@@ -23,9 +23,9 @@ function commit(...files) {
   return git("rev-parse", "HEAD");
 }
 
-function decision(base, overrides = {}) {
+function decision(base, overrides = {}, cwd = web) {
   return spawnSync(config.ignoreCommand, {
-    cwd: web,
+    cwd,
     shell: true,
     env: {
       PATH: process.env.PATH,
@@ -43,8 +43,31 @@ beforeAll(() => {
   copyFileSync(join(import.meta.dirname, "../../../.vercelignore"), join(repo, ".vercelignore"));
   copyFileSync(join(import.meta.dirname, "../ignore-build.sh"), join(web, "scripts/ignore-build.sh"));
   commit("README.md");
+  commit("web/src/initial.tsx");
+  commit("app/initial.tsx");
+  git("branch", "mobile-only");
 });
 afterAll(() => rmSync(repo, { recursive: true, force: true }));
+
+it("can still compare a shallow clone after Vercel removes ignored files", () => {
+  const clone = mkdtempSync(join(tmpdir(), "web-clone-"));
+  try {
+    git("clone", "--quiet", "--no-local", "--depth=3", "--branch=mobile-only", repo, clone);
+    const files = readdirSync(clone, { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile())
+      .map(entry => relative(clone, join(entry.parentPath, entry.name)));
+    const ignored = execFileSync("git", [
+      "-c", `core.excludesFile=${join(clone, ".vercelignore")}`, "check-ignore", "--no-index", "--stdin",
+    ], { cwd: clone, input: files.join("\n"), encoding: "utf8" }).trim().split("\n");
+    expect(ignored).toContain("app/initial.tsx");
+    expect(ignored).toContain(".git/config");
+    for (const file of ignored) rmSync(join(clone, file));
+    expect(decision(git("rev-parse", "mobile-only^"), {}, join(clone, "web"))).toBe(0);
+    expect(decision(git("rev-parse", "mobile-only^^"), {}, join(clone, "web"))).toBe(1);
+  } finally {
+    rmSync(clone, { recursive: true, force: true });
+  }
+});
 
 it("blocks branches and PR previews before checking the diff", () => {
   expect(config.git.deploymentEnabled).toEqual({ "**": false, main: true });
