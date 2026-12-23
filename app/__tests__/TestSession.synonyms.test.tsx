@@ -149,7 +149,7 @@ describe("Random test session", () => {
     expect(mockQuestionProps).toMatchObject({
       completedCount: 1, currentItem: 1, correctAnswersCount: Number(correct),
     });
-    act(() => jest.advanceTimersByTime(1999));
+    act(() => jest.advanceTimersByTime(999));
     expect(screen.queryByText("Results")).toBeNull();
     act(() => jest.advanceTimersByTime(1));
     expect(screen.getByText("Results")).toBeTruthy();
@@ -192,7 +192,7 @@ describe("Random test session", () => {
     };
     grade(false);
     expect(screen.getByText("Final feedback")).toBeTruthy();
-    act(() => jest.advanceTimersByTime(2000));
+    act(() => jest.advanceTimersByTime(1000));
     expect(mockResultsProps.progress.correctAnswersCount).toBe(0);
     await act(async () => mockResultsProps.onUndoLastAnswer?.());
     await screen.findByText("Meaning question");
@@ -200,7 +200,7 @@ describe("Random test session", () => {
     expect(mockQuestionProps?.onUndoLastAnswer).toBeUndefined();
     grade(true);
     expect(screen.getByText("Final feedback")).toBeTruthy();
-    act(() => jest.advanceTimersByTime(2000));
+    act(() => jest.advanceTimersByTime(1000));
     expect(mockResultsProps.progress).toMatchObject({ answeredCount: 1, correctAnswersCount: 1 });
     expect(mockResultsProps.reviewItems[0].meaningIncorrect).toBe(0);
   });

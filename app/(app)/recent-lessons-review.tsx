@@ -3,7 +3,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useActivityTracking } from "../../src/hooks/useActivityTracking";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, StyleSheet, Text, View } from "react-native";
-import { useExtraStudyResultsReveal } from "../../src/components/ExtraStudyCompletionTransition";
+import { ExtraStudyQuiz } from "../../src/components/ExtraStudyCompletionTransition";
 import RecentLessonsResultsScreen from "../../src/components/RecentLessonsResultsScreen";
 import ReviewQuestionScreen from "../../src/components/ReviewQuestionScreen";
 import { useSession } from "../../src/contexts/AuthContext";
@@ -82,7 +82,6 @@ export default function RecentLessonsReview() {
     readingCorrect: 0,
   });
   const [allCompleted, setAllCompleted] = useState(false);
-  const shouldRevealResults = useExtraStudyResultsReveal(allCompleted, "last-answer");
 
   // Wrap up mode state
   const [isWrapUpMode, setIsWrapUpMode] = useState(false);
@@ -810,19 +809,21 @@ export default function RecentLessonsReview() {
   return (
     <View style={styles.container}>
       <View style={styles.content}>
-        {shouldRevealResults ? (
-          <RecentLessonsResultsScreen
-            onUndoLastAnswer={undo.undo}
-            reviewItems={reviewItems}
-            answerStats={answerStats}
-            incorrectAnswers={incorrectAnswers}
-            answeredParts={answeredParts}
-            onRestart={() => { undo.close(); handleRestart(); }}
-            onBackToDashboard={handleBackToDashboard}
-          />
-        ) : (
-          renderCurrentQuestion()
-        )}
+        <ExtraStudyQuiz
+          complete={allCompleted}
+          question={renderCurrentQuestion()}
+          results={
+            <RecentLessonsResultsScreen
+              onUndoLastAnswer={undo.undo}
+              reviewItems={reviewItems}
+              answerStats={answerStats}
+              incorrectAnswers={incorrectAnswers}
+              answeredParts={answeredParts}
+              onRestart={() => { undo.close(); handleRestart(); }}
+              onBackToDashboard={handleBackToDashboard}
+            />
+          }
+        />
       </View>
     </View>
   );

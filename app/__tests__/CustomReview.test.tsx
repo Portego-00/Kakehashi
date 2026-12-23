@@ -181,7 +181,7 @@ describe('CustomReview Screen', () => {
       act(() => mockReviewProps.onAnswer(mockReviewProps.item, 'reading', true, false, false));
     }
     expect(mockReviewProps.extraStudyComplete).toBe(true);
-    act(() => jest.advanceTimersByTime(2000));
+    act(() => jest.advanceTimersByTime(1000));
     await screen.findByText('Custom review results');
     expect(mockResultsProps.progress.answeredCount).toBe(grouped ? 1 : 2);
     if (reviewMode === 'flashcard') {
@@ -196,7 +196,7 @@ describe('CustomReview Screen', () => {
         last.onAnswer(last.item, 'reading', true, false, grouped);
       });
       expect(mockReviewProps.extraStudyComplete).toBe(true);
-      act(() => jest.advanceTimersByTime(2000));
+      act(() => jest.advanceTimersByTime(1000));
       await screen.findByText('Custom review results');
       expect(mockResultsProps.progress.answeredCount).toBe(grouped ? 1 : 2);
     } else {
@@ -258,7 +258,7 @@ describe('CustomReview Screen', () => {
         });
       }
       expect(mockReviewProps.extraStudyComplete).toBe(true);
-      act(() => jest.advanceTimersByTime(2000));
+      act(() => jest.advanceTimersByTime(1000));
       await resumed.findByText('Custom review results');
       fireEvent.press(resumed.getByLabelText('Redo'));
       expect(mockReviewProps.ankiSettingsOverride).toEqual(expectedSettings);
@@ -304,7 +304,7 @@ describe('CustomReview Screen', () => {
         answer(true);
       }
       expect(mockReviewProps.extraStudyComplete).toBe(true);
-      act(() => jest.advanceTimersByTime(2000));
+      act(() => jest.advanceTimersByTime(1000));
       await screen.findByText('Custom review results');
     };
 
@@ -351,14 +351,14 @@ describe('CustomReview Screen', () => {
     expect(mockReviewProps.item.subject.id).toBe(1001);
     act(() => mockReviewProps.onAnswer(mockReviewProps.item, 'meaning', true, false, false));
     expect(mockReviewProps.extraStudyComplete).toBe(true);
-    act(() => jest.advanceTimersByTime(2000));
+    act(() => jest.advanceTimersByTime(1000));
     await screen.findByText('Custom review results');
     fireEvent.press(screen.getByLabelText('Redo'));
     expect(mockReviewProps.isWrapUpMode).toBe(false);
     expect(mockReviewProps.correctAnswersCount).toBe(0);
     act(() => mockReviewProps.onAnswer(mockReviewProps.item, 'meaning', true, false, false));
     expect(mockReviewProps.extraStudyComplete).toBe(true);
-    act(() => jest.advanceTimersByTime(2000));
+    act(() => jest.advanceTimersByTime(1000));
     await screen.findByText('Custom review results');
     expect(mockResultsProps.reviewItems[0].meaningIncorrect).toBe(0);
     expect(mockResultsProps.progress.completedItems).toBe(1);
@@ -447,7 +447,7 @@ describe('CustomReview Screen', () => {
       retry.onAnswer(retry.item, 'reading', true, false, true);
     });
     expect(mockReviewProps.extraStudyComplete).toBe(true);
-    act(() => jest.advanceTimersByTime(2000));
+    act(() => jest.advanceTimersByTime(1000));
     await screen.findByText('Custom review results');
   });
 });

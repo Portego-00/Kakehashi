@@ -6,12 +6,16 @@ import {
   Easing,
   StyleSheet,
   Text,
+  useAnimatedValue,
   View,
 } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { useTheme } from "../utils/theme";
 
 const RESULTS_REVEAL_DELAY_MS = 700;
-const FINAL_ANSWER_DELAY_MS = 2000;
+// Allow 600 ms for the graded card to move and 400 ms to read it.
+const FINAL_ANSWER_DELAY_MS = 1000;
+const SUMMARY_FADE_MS = 167;
 
 export function useExtraStudyResultsReveal(
   isComplete: boolean,
@@ -33,6 +37,53 @@ export function useExtraStudyResultsReveal(
   }, [isComplete, transition]);
 
   return isComplete && resultsReady;
+}
+
+export function ExtraStudyQuiz({
+  complete,
+  question,
+  results,
+}: {
+  complete: boolean;
+  question: React.ReactNode;
+  results: React.ReactNode;
+}) {
+  const reveal = useExtraStudyResultsReveal(complete, "last-answer");
+
+  const reduceMotion = useReducedMotion();
+  const opacity = useAnimatedValue(0);
+  const [fadeFinished, setFadeFinished] = useState(false);
+
+  useEffect(() => {
+    if (!reveal || reduceMotion) return;
+    const fade = Animated.timing(opacity, {
+      toValue: 1,
+      duration: SUMMARY_FADE_MS,
+      easing: Easing.linear,
+      useNativeDriver: true,
+    });
+    fade.start(({ finished }) => {
+      if (finished) setFadeFinished(true);
+    });
+    return () => {
+      fade.stop();
+      opacity.setValue(0);
+      setFadeFinished(false);
+    };
+  }, [reveal, reduceMotion, opacity]);
+
+  // Keep the graded card underneath until the summary is fully opaque.
+  const showQuestion = !reveal || (!reduceMotion && !fadeFinished);
+  return (
+    <View style={styles.quiz}>
+      {showQuestion && question}
+      {reveal && (
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: reduceMotion ? 1 : opacity }]}>
+          {results}
+        </Animated.View>
+      )}
+    </View>
+  );
 }
 
 export default function ExtraStudyCompletionTransition() {
@@ -99,6 +150,7 @@ export default function ExtraStudyCompletionTransition() {
 }
 
 const styles = StyleSheet.create({
+  quiz: { flex: 1 },
   container: {
     flex: 1,
     alignItems: "center",

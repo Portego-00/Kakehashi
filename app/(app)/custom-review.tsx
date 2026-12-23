@@ -12,7 +12,7 @@ import {
     View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useExtraStudyResultsReveal } from "../../src/components/ExtraStudyCompletionTransition";
+import { ExtraStudyQuiz } from "../../src/components/ExtraStudyCompletionTransition";
 import ReviewQuestionScreen, {
   type AnkiReviewSettings,
 } from "../../src/components/ReviewQuestionScreen";
@@ -143,7 +143,6 @@ export default function CustomReviewScreen() {
     EMPTY_PROGRESS_STATE,
   );
   const [isFinished, setIsFinished] = useState(false);
-  const shouldRevealResults = useExtraStudyResultsReveal(isFinished, "last-answer");
   const [hasError, setHasError] = useState(false);
   // Wrap up mode state
   const [isWrapUpMode, setIsWrapUpMode] = useState(false);
@@ -1047,18 +1046,20 @@ export default function CustomReviewScreen() {
     <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
       <StatusBar barStyle={theme.isDark ? "light-content" : "dark-content"} />
       
-      {!shouldRevealResults ? (
-        <View style={styles.reviewContainer}>{renderCurrentQuestion()}</View>
-      ) : (
-        <ReviewResultsScreen
-          onUndoLastAnswer={undo.undo}
-          reviewItems={reviewItems}
-          progress={progress}
-          submittingResults={false} // No submission for custom reviews
-          onBackToDashboard={handleBackToDashboard}
-          onRedo={() => { undo.close(); handleRedo(); }}
-        />
-      )}
+      <ExtraStudyQuiz
+        complete={isFinished}
+        question={renderCurrentQuestion()}
+        results={
+          <ReviewResultsScreen
+            onUndoLastAnswer={undo.undo}
+            reviewItems={reviewItems}
+            progress={progress}
+            submittingResults={false} // No submission for custom reviews
+            onBackToDashboard={handleBackToDashboard}
+            onRedo={() => { undo.close(); handleRedo(); }}
+          />
+        }
+      />
     </View>
   );
 }
@@ -1076,9 +1077,6 @@ const styles = StyleSheet.create({
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-  },
-  reviewContainer: {
-    flex: 1,
   },
   offlineTitle: {
     fontSize: 24,

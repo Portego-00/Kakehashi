@@ -398,7 +398,7 @@ describe('RecentLessonsReview Screen', () => {
     };
     grade();
     expect(mockReviewProps.extraStudyComplete).toBe(true);
-    act(() => jest.advanceTimersByTime(2000));
+    act(() => jest.advanceTimersByTime(1000));
     await screen.findByText('Recent lessons results');
     expect(mockResultsProps.onUndoLastAnswer).toBeDefined();
     await act(async () => mockResultsProps.onUndoLastAnswer?.());
@@ -407,7 +407,7 @@ describe('RecentLessonsReview Screen', () => {
     expect(mockReviewProps.onUndoLastAnswer).toBeUndefined();
     grade();
     expect(mockReviewProps.extraStudyComplete).toBe(true);
-    act(() => jest.advanceTimersByTime(2000));
+    act(() => jest.advanceTimersByTime(1000));
     await screen.findByText('Recent lessons results');
     expect(mockResultsProps.answerStats).toMatchObject({ answered: 2, correct: 2, meaningAttempts: 1, readingAttempts: 1 });
   });

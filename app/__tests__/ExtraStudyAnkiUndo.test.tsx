@@ -40,14 +40,14 @@ it.each([["Meaning to Reading", MeaningReadingSession], ["Kana to Kanji", KanaKa
     const grade = (correct: boolean) => act(() => mockCard.onAnswer(mockCard.item, "reading", correct, !correct));
     grade(false);
     expect(mockCard.extraStudyComplete).toBe(true);
-    act(() => jest.advanceTimersByTime(2000));
+    act(() => jest.advanceTimersByTime(1000));
     expect(mockResults.reviewItems[0].readingIncorrect).toBe(1);
     expect(mockResults.onUndoLastAnswer).toBeDefined();
     await act(async () => mockResults.onUndoLastAnswer?.());
     expect(mockCard.currentItem).toBe(0);
     expect(mockCard.onUndoLastAnswer).toBeUndefined();
     grade(true);
-    act(() => jest.advanceTimersByTime(2000));
+    act(() => jest.advanceTimersByTime(1000));
     expect(mockResults.reviewItems[0].readingIncorrect).toBe(0);
     expect(mockResults.progress).toMatchObject({ answeredCount: 1, correctAnswersCount: 1 });
   },

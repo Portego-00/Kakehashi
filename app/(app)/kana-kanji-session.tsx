@@ -14,7 +14,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useExtraStudyResultsReveal } from "../../src/components/ExtraStudyCompletionTransition";
+import { ExtraStudyQuiz } from "../../src/components/ExtraStudyCompletionTransition";
 import ReviewQuestionScreen from "../../src/components/ReviewQuestionScreen";
 import ReviewResultsScreen from "../../src/components/ReviewResultsScreen";
 import { useSession } from "../../src/contexts/AuthContext";
@@ -135,7 +135,6 @@ export default function KanaKanjiSessionScreen() {
     ...EMPTY_PROGRESS_STATE,
   });
   const [isComplete, setIsComplete] = useState(false);
-  const shouldRevealResults = useExtraStudyResultsReveal(isComplete, "last-answer");
   const [config, setConfig] = useState<KanaKanjiConfig | null>(null);
   const [hasRestoredSession, setHasRestoredSession] = useState(false);
 
@@ -733,19 +732,17 @@ export default function KanaKanjiSessionScreen() {
     );
   }
 
-  if (shouldRevealResults) {
-    return (
-      <ReviewResultsScreen
-        onUndoLastAnswer={undo.undo}
-        reviewItems={reviewItems as any}
-        progress={progress}
-        submittingResults={false}
-        onBackToDashboard={handleBackToDashboard}
-        secondaryActionLabel="Take Another Test"
-        onSecondaryAction={() => router.replace("/kana-kanji-config")}
-      />
-    );
-  }
+  const results = (
+    <ReviewResultsScreen
+      onUndoLastAnswer={undo.undo}
+      reviewItems={reviewItems as any}
+      progress={progress}
+      submittingResults={false}
+      onBackToDashboard={handleBackToDashboard}
+      secondaryActionLabel="Take Another Test"
+      onSecondaryAction={() => router.replace("/kana-kanji-config")}
+    />
+  );
 
   if (questions.length === 0) {
     return (
@@ -793,7 +790,7 @@ export default function KanaKanjiSessionScreen() {
     originalCharacters ||
     "";
 
-  return (
+  const question = (
     <ReviewQuestionScreen
       extraStudyComplete={isComplete}
       onUndoLastAnswer={undo.undo}
@@ -845,6 +842,8 @@ export default function KanaKanjiSessionScreen() {
       requireSubjectCharactersForReading={true}
     />
   );
+
+  return <ExtraStudyQuiz complete={isComplete} question={question} results={results} />;
 }
 
 const styles = StyleSheet.create({

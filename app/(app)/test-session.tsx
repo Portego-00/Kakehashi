@@ -12,7 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useExtraStudyResultsReveal } from "../../src/components/ExtraStudyCompletionTransition";
+import { ExtraStudyQuiz } from "../../src/components/ExtraStudyCompletionTransition";
 import AudioVocabPrompt from "../../src/components/audio-vocab-prompt";
 import ExtraStudyModeAccess from "../../src/components/ExtraStudyModeAccess";
 import { createAudioVocabCard } from "../../src/utils/audioVocabStudy";
@@ -508,7 +508,6 @@ function TestSessionScreen() {
     createInitialProgressCounters(),
   );
   const [isTestComplete, setIsTestComplete] = useState(false);
-  const shouldRevealResults = useExtraStudyResultsReveal(isTestComplete, "last-answer");
   const [config, setConfig] = useState<TestSessionConfig | null>(null);
   const [hasRestoredSession, setHasRestoredSession] = useState(false);
   const studyMaterialSubjectIdsKey = useMemo(
@@ -1410,19 +1409,17 @@ function TestSessionScreen() {
     );
   }
 
-  if (shouldRevealResults) {
-    return (
-      <ReviewResultsScreen
-        onUndoLastAnswer={undo.undo}
-        reviewItems={reviewItems as any}
-        progress={progress as any}
-        submittingResults={false}
-        onBackToDashboard={handleBackToDashboard}
-        secondaryActionLabel="Take Another Test"
-        onSecondaryAction={() => router.replace(configRoute as any)}
-      />
-    );
-  }
+  const results = (
+    <ReviewResultsScreen
+      onUndoLastAnswer={undo.undo}
+      reviewItems={reviewItems as any}
+      progress={progress as any}
+      submittingResults={false}
+      onBackToDashboard={handleBackToDashboard}
+      secondaryActionLabel="Take Another Test"
+      onSecondaryAction={() => router.replace(configRoute as any)}
+    />
+  );
 
   if (testQuestions.length === 0) {
     return (
@@ -1469,7 +1466,7 @@ function TestSessionScreen() {
       ? buildHiraganaMeaningContextHints(currentQuestion.subject)
       : undefined;
 
-  return (
+  const question = (
     <ReviewQuestionScreen
       extraStudyComplete={isTestComplete}
       onUndoLastAnswer={undo.undo}
@@ -1537,6 +1534,8 @@ function TestSessionScreen() {
       contextHintMaxItems={3}
     />
   );
+
+  return <ExtraStudyQuiz complete={isTestComplete} question={question} results={results} />;
 }
 
 const styles = StyleSheet.create({
