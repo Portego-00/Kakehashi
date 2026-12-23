@@ -13,6 +13,7 @@ import TestSessionRoute from "../(app)/test-session";
 let mockQuestionProps: React.ComponentProps<typeof ReviewQuestionScreen> | null = null;
 let mockResultsProps: React.ComponentProps<typeof ReviewResultsScreen>;
 let mockAnkiUndo = false;
+let mockAnkiGroupQuestions = false;
 let mockAcceptUserSynonymsAsAnswers = true;
 const initialParams: Record<string, string> = {
   includeVocabulary: "true",
@@ -62,7 +63,7 @@ jest.mock("../../src/utils/store", () => ({
   useSettingsStore: () => ({
     ankiCardMode: mockAnkiUndo,
     ankiUndoEnabled: mockAnkiUndo,
-    ankiGroupQuestions: false,
+    ankiGroupQuestions: mockAnkiGroupQuestions,
     ankiCardModeScope: "both",
     backToBackQuestions: true,
     reviewQuestionOrderEnabled: true,
@@ -86,19 +87,15 @@ jest.mock("../../src/utils/cache", () => ({
 jest.mock("../../src/utils/subjectLists", () => ({
   getSubjectIdSetForListIds: async () => new Set<number>(),
 }));
-jest.mock("../../src/components/ExtraStudyCompletionTransition", () => ({
-  __esModule: true,
-  default: () => null,
-  useExtraStudyResultsReveal: (isComplete: boolean) => isComplete,
-}));
 jest.mock("../../src/components/ExtraStudyModeAccess", () => ({
   __esModule: true,
   default: ({ children }: { children: React.ReactNode }) => children,
 }));
 jest.mock("../../src/components/audio-vocab-prompt", () => () => null);
-jest.mock("../../src/components/ReviewResultsScreen", () => (props: typeof mockResultsProps) => {
+jest.mock("../../src/components/ReviewResultsScreen", () => function MockResults(props: typeof mockResultsProps) {
+  const { Text } = jest.requireActual<typeof import("react-native")>("react-native");
   mockResultsProps = props;
-  return null;
+  return <Text>Results</Text>;
 });
 jest.mock("../../src/components/ReviewQuestionScreen", () => {
   const React = jest.requireActual<typeof import("react")>("react");
@@ -107,7 +104,7 @@ jest.mock("../../src/components/ReviewQuestionScreen", () => {
     __esModule: true,
     default: (props: typeof mockQuestionProps) => {
       mockQuestionProps = props;
-      return <Text>Meaning question</Text>;
+      return <Text>{props?.extraStudyComplete ? "Final feedback" : "Meaning question"}</Text>;
     },
   };
 });
@@ -122,13 +119,14 @@ function checkCurrentAnswer(answer: string) {
   );
 }
 
-describe("Random test user synonyms", () => {
+describe("Random test session", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(AsyncStorage.getItem).mockResolvedValue(null);
     mockParams = { ...initialParams };
     mockQuestionProps = null;
     mockAnkiUndo = false;
+    mockAnkiGroupQuestions = false;
     mockAcceptUserSynonymsAsAnswers = true;
     mockGetAssignments.mockResolvedValue({
       data: [{ id: 301, data: { subject_id: mockSubject.id, srs_stage: 1 } }],
@@ -136,7 +134,54 @@ describe("Random test user synonyms", () => {
     mockGetStudyMaterials.mockResolvedValue({ data: [mockStudyMaterial] });
   });
 
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it.each([true, false])("shows the final Random Test grade before results (correct: %s)", async correct => {
+    jest.useFakeTimers();
+    const screen = render(<TestSessionRoute />);
+    await screen.findByText("Meaning question");
+    const card = mockQuestionProps!;
+    act(() => card.onAnswer(card.item, card.questionType, correct, !correct));
+
+    expect(screen.getByText("Final feedback")).toBeTruthy();
+    expect(mockQuestionProps).toMatchObject({
+      completedCount: 1, currentItem: 1, correctAnswersCount: Number(correct),
+    });
+    act(() => jest.advanceTimersByTime(999));
+    expect(screen.queryByText("Results")).toBeNull();
+    act(() => jest.advanceTimersByTime(1));
+    expect(screen.getByText("Results")).toBeTruthy();
+    expect(mockResultsProps.progress).toMatchObject({ answeredCount: 1, correctAnswersCount: Number(correct) });
+  });
+
+  it.each([false, true])("only finishes after both parts of the card (grouped: %s)", async grouped => {
+    jest.useFakeTimers();
+    mockParams.includeReading = "true";
+    mockAnkiUndo = true;
+    mockAnkiGroupQuestions = grouped;
+    const screen = render(<TestSessionRoute />);
+    await screen.findByText("Meaning question");
+    const card = mockQuestionProps!;
+    if (grouped) {
+      act(() => {
+        card.onAnswer(card.item, "meaning", false, true, true);
+        card.onAnswer(card.item, "reading", true, false, true);
+      });
+    } else {
+      act(() => card.onAnswer(card.item, "meaning", false, true));
+      const reading = mockQuestionProps!;
+      expect(reading.extraStudyComplete).toBe(false);
+      expect(reading.questionType).toBe("reading");
+      act(() => reading.onAnswer(reading.item, "reading", true, false));
+    }
+    expect(screen.getByText("Final feedback")).toBeTruthy();
+    expect(mockQuestionProps?.completedCount).toBe(1);
+  });
+
   it.each(["random-test", "audio-vocab", "hiragana-vocab-meaning"])("undoes and regrades the final %s card", async mode => {
+    jest.useFakeTimers();
     mockAnkiUndo = true;
     mockParams.mode = mode;
     const screen = render(<TestSessionRoute />);
@@ -146,12 +191,16 @@ describe("Random test user synonyms", () => {
       act(() => card.onAnswer(card.item, card.questionType, correct, !correct));
     };
     grade(false);
+    expect(screen.getByText("Final feedback")).toBeTruthy();
+    act(() => jest.advanceTimersByTime(1000));
     expect(mockResultsProps.progress.correctAnswersCount).toBe(0);
     await act(async () => mockResultsProps.onUndoLastAnswer?.());
     await screen.findByText("Meaning question");
     expect(mockQuestionProps?.currentItem).toBe(0);
     expect(mockQuestionProps?.onUndoLastAnswer).toBeUndefined();
     grade(true);
+    expect(screen.getByText("Final feedback")).toBeTruthy();
+    act(() => jest.advanceTimersByTime(1000));
     expect(mockResultsProps.progress).toMatchObject({ answeredCount: 1, correctAnswersCount: 1 });
     expect(mockResultsProps.reviewItems[0].meaningIncorrect).toBe(0);
   });

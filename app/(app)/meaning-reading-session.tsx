@@ -15,9 +15,7 @@ import {
     View
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import ExtraStudyCompletionTransition, {
-  useExtraStudyResultsReveal,
-} from "../../src/components/ExtraStudyCompletionTransition";
+import { ExtraStudyQuiz } from "../../src/components/ExtraStudyCompletionTransition";
 import ReviewQuestionScreen from "../../src/components/ReviewQuestionScreen";
 import ReviewResultsScreen from "../../src/components/ReviewResultsScreen";
 import { useSession } from "../../src/contexts/AuthContext";
@@ -251,7 +249,6 @@ export default function MeaningReadingSessionScreen() {
     EMPTY_PROGRESS_STATE,
   );
   const [isComplete, setIsComplete] = useState(false);
-  const shouldRevealResults = useExtraStudyResultsReveal(isComplete);
   const [config, setConfig] = useState<MeaningReadingSessionConfig | null>(null);
   const [kanjiVocabularyHintMap, setKanjiVocabularyHintMap] = useState<
     Record<number, string[]>
@@ -787,23 +784,17 @@ export default function MeaningReadingSessionScreen() {
     );
   }
 
-  if (isComplete && !shouldRevealResults) {
-    return <ExtraStudyCompletionTransition />;
-  }
-
-  if (isComplete) {
-    return (
-      <ReviewResultsScreen
-        onUndoLastAnswer={undo.undo}
-        reviewItems={reviewItems as any}
-        progress={progress}
-        submittingResults={false}
-        onBackToDashboard={handleBackToDashboard}
-        secondaryActionLabel="Take Another Test"
-        onSecondaryAction={() => router.replace("/meaning-reading-config")}
-      />
-    );
-  }
+  const results = (
+    <ReviewResultsScreen
+      onUndoLastAnswer={undo.undo}
+      reviewItems={reviewItems as any}
+      progress={progress}
+      submittingResults={false}
+      onBackToDashboard={handleBackToDashboard}
+      secondaryActionLabel="Take Another Test"
+      onSecondaryAction={() => router.replace("/meaning-reading-config")}
+    />
+  );
 
   if (questions.length === 0) {
     return (
@@ -855,8 +846,9 @@ export default function MeaningReadingSessionScreen() {
         ? [{ reading: originalCharacters, primary: true, type: 'kunyomi', accepted_answer: true }]
         : undefined);
 
-  return (
+  const question = (
     <ReviewQuestionScreen
+      extraStudyComplete={isComplete}
       onUndoLastAnswer={undo.undo}
       key={undo.revision}
       ankiUndoEnabled={undo.enabled}
@@ -906,6 +898,8 @@ export default function MeaningReadingSessionScreen() {
       showCharactersAndReadingForReadingQuestion={true}
     />
   );
+
+  return <ExtraStudyQuiz complete={isComplete} question={question} results={results} />;
 }
 
 const styles = StyleSheet.create({

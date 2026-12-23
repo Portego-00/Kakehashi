@@ -17,9 +17,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import ExtraStudyCompletionTransition, {
-  useExtraStudyResultsReveal,
-} from "../../src/components/ExtraStudyCompletionTransition";
+import { ExtraStudyQuiz } from "../../src/components/ExtraStudyCompletionTransition";
 import AudioSessionManager from "../../src/modules/AudioSessionManager";
 import { useSession } from "../../src/contexts/AuthContext";
 import { fontStyles } from "../../src/utils/fonts";
@@ -85,7 +83,6 @@ export default function ListeningPracticeSession() {
     "kanji" | "meaning"
   >("kanji");
   const [isComplete, setIsComplete] = useState(false);
-  const shouldRevealResults = useExtraStudyResultsReveal(isComplete);
   const [lastCompletedItem, setLastCompletedItem] = useState<{
     id: number;
     characters: string;
@@ -639,54 +636,48 @@ export default function ListeningPracticeSession() {
     );
   }
 
-  if (isComplete && !shouldRevealResults) {
-    return <ExtraStudyCompletionTransition />;
-  }
+  const kanjiAccuracy =
+    answers.length > 0
+      ? Math.round((kanjiCorrectCount / answers.length) * 100)
+      : 0;
+  const meaningAccuracy =
+    answers.length > 0
+      ? Math.round((meaningCorrectCount / answers.length) * 100)
+      : 0;
 
-  if (isComplete) {
-    const kanjiAccuracy =
-      answers.length > 0
-        ? Math.round((kanjiCorrectCount / answers.length) * 100)
-        : 0;
-    const meaningAccuracy =
-      answers.length > 0
-        ? Math.round((meaningCorrectCount / answers.length) * 100)
-        : 0;
+  const results = (
+    <SummaryScreen
+      theme={theme}
+      answers={answers}
+      accuracyPercent={accuracyPercent}
+      kanjiCorrectCount={kanjiCorrectCount}
+      meaningCorrectCount={meaningCorrectCount}
+      kanjiAccuracy={kanjiAccuracy}
+      meaningAccuracy={meaningAccuracy}
+      onBack={() => {
+        void clearSavedListeningPracticeSession();
+        router.back();
+      }}
+      onPracticeAgain={() => {
+        if (!apiToken) {
+          return;
+        }
 
-    return (
-      <SummaryScreen
-        theme={theme}
-        answers={answers}
-        accuracyPercent={accuracyPercent}
-        kanjiCorrectCount={kanjiCorrectCount}
-        meaningCorrectCount={meaningCorrectCount}
-        kanjiAccuracy={kanjiAccuracy}
-        meaningAccuracy={meaningAccuracy}
-        onBack={() => {
-          void clearSavedListeningPracticeSession();
-          router.back();
-        }}
-        onPracticeAgain={() => {
-          if (!apiToken) {
-            return;
-          }
-
-          void clearSavedListeningPracticeSession();
-          setIsLoading(true);
-          setQuestions([]);
-          setCurrentIndex(0);
-          setAnswers([]);
-          setCurrentQuestionPhase("kanji");
-          setIsComplete(false);
-          setIsLoadingMore(false);
-          setExpectedTotalQuestions(0);
-          setStudyMaterialsMap(new Map());
-          generatorRef.current = null;
-          loadConfigAndGenerateQuestions(apiToken);
-        }}
-      />
-    );
-  }
+        void clearSavedListeningPracticeSession();
+        setIsLoading(true);
+        setQuestions([]);
+        setCurrentIndex(0);
+        setAnswers([]);
+        setCurrentQuestionPhase("kanji");
+        setIsComplete(false);
+        setIsLoadingMore(false);
+        setExpectedTotalQuestions(0);
+        setStudyMaterialsMap(new Map());
+        generatorRef.current = null;
+        loadConfigAndGenerateQuestions(apiToken);
+      }}
+    />
+  );
 
   if (questions.length === 0) {
     return null;
@@ -694,8 +685,9 @@ export default function ListeningPracticeSession() {
 
   const currentQuestion = questions[currentIndex];
 
-  return (
+  const question = (
     <ListeningQuestionScreen
+      extraStudyComplete={isComplete}
       question={currentQuestion}
       questionPhase={currentQuestionPhase}
       solutionMode={solutionMode}
@@ -718,6 +710,8 @@ export default function ListeningPracticeSession() {
       }
     />
   );
+
+  return <ExtraStudyQuiz complete={isComplete} question={question} results={results} />;
 }
 
 // ─── Summary Answer Card ─────────────────────────────────────────────

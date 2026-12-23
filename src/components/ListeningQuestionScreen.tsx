@@ -1,3 +1,5 @@
+import { ReviewPreviousAnswerCard } from "./ReviewPreviousAnswerCard";
+import { ExtraStudyQuestionBody } from "./ExtraStudyQuestionBody";
 import { Ionicons } from "@expo/vector-icons";
 import Slider from "@react-native-community/slider";
 import { Audio, type AudioSound, type AVPlaybackStatus } from "@/src/utils/expoAvCompat";
@@ -30,6 +32,7 @@ import {
 import { getIosDuoPosture } from "../utils/foldable-posture";
 import { useSystemOcclusion } from "../utils/system-occlusion";
 import AudioSessionManager from "../modules/AudioSessionManager";
+import type { MixedReviewAnswer } from "../types/mixedReviews";
 import type { ListeningQuestion, ListeningSolutionMode } from "../types/listening";
 import {
   AnswerCheckerResult,
@@ -62,6 +65,7 @@ interface ListeningQuestionScreenProps {
   onKanjiAnswer: (isCorrect: boolean, answer: string) => void;
   onMeaningAnswer: (isCorrect: boolean, answer: string) => void;
   onExit: () => void;
+  extraStudyComplete?: boolean;
   currentItem: number;
   totalItems: number;
   correctAnswersCount: number;
@@ -86,6 +90,7 @@ export default function ListeningQuestionScreen({
   onKanjiAnswer,
   onMeaningAnswer,
   onExit,
+  extraStudyComplete,
   currentItem,
   totalItems,
   correctAnswersCount,
@@ -150,6 +155,7 @@ export default function ListeningQuestionScreen({
   const [androidScreenLayoutHeight, setAndroidScreenLayoutHeight] = useState(0);
   const mountedRef = useRef(true);
   const kanjiSubmissionRef = useRef(false);
+  const meaningSubmissionRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const androidBaselineScreenHeightRef = useRef(0);
   const shouldKeepListeningAudioWarm =
     Boolean(question.example.audio) && isFocused;
@@ -281,6 +287,10 @@ export default function ListeningQuestionScreen({
     }
 
     return () => {
+      if (meaningSubmissionRef.current !== null) {
+        clearTimeout(meaningSubmissionRef.current);
+        meaningSubmissionRef.current = null;
+      }
       ++playbackRequestRef.current;
       playbackActiveRef.current = false;
       void unloadCurrentSound();
@@ -298,14 +308,14 @@ export default function ListeningQuestionScreen({
     const currentStepIndex =
       (currentItem - 1) * 2 + (questionPhase === "meaning" ? 1 : 0);
     const totalSteps = totalItems * 2;
-    const targetProgress = (currentStepIndex / totalSteps) * 100;
+    const targetProgress = extraStudyComplete ? 100 : (currentStepIndex / totalSteps) * 100;
 
     Animated.timing(progressWidth, {
       toValue: targetProgress,
       duration: 300,
       useNativeDriver: false,
     }).start();
-  }, [currentItem, totalItems, progressWidth, questionPhase]);
+  }, [currentItem, totalItems, progressWidth, questionPhase, extraStudyComplete]);
 
   // Focus active text input for writing mode
   useEffect(() => {
@@ -471,6 +481,8 @@ export default function ListeningQuestionScreen({
   };
 
   const handleMeaningSubmit = () => {
+    if (extraStudyComplete || meaningSubmissionRef.current !== null) return;
+
     // Flush any remaining kana conversion
     let answer = meaningAnswer.trim();
     if (meaningInputRef.current?.flushKana) {
@@ -498,7 +510,7 @@ export default function ListeningQuestionScreen({
     );
 
     showFeedbackAnimation(isCorrect);
-    setTimeout(() => {
+    meaningSubmissionRef.current = setTimeout(() => {
       onMeaningAnswer(isCorrect, answer);
     }, 300);
   };
@@ -664,8 +676,22 @@ export default function ListeningQuestionScreen({
     );
   };
 
+  const finalAnswer = useMemo<MixedReviewAnswer | null>(() => {
+    if (!extraStudyComplete || !lastCompletedItem) return null;
+    return {
+      id: String(lastCompletedItem.id),
+      source: "wanikani",
+      subjectType: "vocabulary",
+      title: lastCompletedItem.characters || lastCompletedItem.meaning,
+      correct: lastCompletedItem.isCorrect,
+    };
+  }, [extraStudyComplete, lastCompletedItem]);
+  const showLoading = isLoadingMore && !extraStudyComplete;
+  const remainingItems = extraStudyComplete ? 0 : totalItems - currentItem + 1;
+
   return (
     <SafeAreaView
+      pointerEvents={extraStudyComplete ? "none" : undefined}
       style={[styles.container, { backgroundColor: subjectColors.vocabulary }]}
       edges={["bottom"]}
       onLayout={handleScreenLayout}
@@ -717,7 +743,7 @@ export default function ListeningQuestionScreen({
               },
             ]}
           >
-        <TouchableOpacity style={styles.backButton} onPress={onExit}>
+        <TouchableOpacity style={styles.backButton} disabled={extraStudyComplete} onPress={onExit}>
           <Ionicons name="arrow-back" size={24} color="white" />
         </TouchableOpacity>
 
@@ -735,11 +761,11 @@ export default function ListeningQuestionScreen({
           <Ionicons name="folder-open" size={24} color="white" />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
             <Text style={styles.statText}>
-              {isLoadingMore && expectedTotalQuestions > 0
+              {showLoading && expectedTotalQuestions > 0
                 ? `${totalItems}/${expectedTotalQuestions}`
-                : totalItems - currentItem + 1}
+                : remainingItems}
             </Text>
-            {isLoadingMore && (
+            {showLoading && (
               <ActivityIndicator size="small" color="white" />
             )}
           </View>
@@ -766,7 +792,10 @@ export default function ListeningQuestionScreen({
         />
       </View>
 
+      {finalAnswer && <ReviewPreviousAnswerCard answer={finalAnswer} />}
+
       {/* Content - scrollable for long media/sentences */}
+      <ExtraStudyQuestionBody complete={extraStudyComplete}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -1102,6 +1131,7 @@ export default function ListeningQuestionScreen({
         </View>
       )}
       </KeyboardAvoidingView>
+      </ExtraStudyQuestionBody>
     </SafeAreaView>
   );
 }

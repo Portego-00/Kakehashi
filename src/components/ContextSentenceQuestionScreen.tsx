@@ -1,3 +1,4 @@
+import { ExtraStudyQuestionBody } from "./ExtraStudyQuestionBody";
 import { useLearningDisplay } from "../features/translation-packages/display";
 import { practiceSentence } from "../features/translation-packages/practice-display";
 import { Ionicons } from "@expo/vector-icons";
@@ -185,6 +186,7 @@ interface ContextSentenceQuestionScreenProps {
   stopAfterAnswer?: boolean;
   onAnswer: (isCorrect: boolean, answer: string) => void;
   onExit: () => void;
+  extraStudyComplete?: boolean;
   currentItem: number;
   totalItems: number;
   correctAnswersCount: number;
@@ -203,6 +205,7 @@ export default function ContextSentenceQuestionScreen({
   stopAfterAnswer = false,
   onAnswer,
   onExit,
+  extraStudyComplete,
   currentItem,
   totalItems,
   correctAnswersCount,
@@ -718,7 +721,7 @@ export default function ContextSentenceQuestionScreen({
   ]);
 
   useEffect(() => {
-    const currentStepIndex = currentItem - 1;
+    const currentStepIndex = extraStudyComplete ? totalItems : currentItem - 1;
     const targetProgress = (currentStepIndex / totalItems) * 100;
 
     Animated.timing(progressWidth, {
@@ -726,7 +729,7 @@ export default function ContextSentenceQuestionScreen({
       duration: 240,
       useNativeDriver: false,
     }).start();
-  }, [currentItem, totalItems, progressWidth]);
+  }, [currentItem, totalItems, progressWidth, extraStudyComplete]);
 
   const progressPercentage = useMemo(
     () =>
@@ -737,7 +740,7 @@ export default function ContextSentenceQuestionScreen({
       }),
     [progressWidth],
   );
-  const answeredCount = Math.max(0, currentItem - 1);
+  const answeredCount = extraStudyComplete ? totalItems : Math.max(0, currentItem - 1);
   const mistakesCount = Math.max(0, answeredCount - correctAnswersCount);
   const isPendingAnswer = pendingAnswer !== null;
   const pendingStatusColor = pendingAnswer?.isCorrect ? "#4caf50" : "#f44336";
@@ -1465,6 +1468,7 @@ export default function ContextSentenceQuestionScreen({
 
   return (
     <SafeAreaView
+      pointerEvents={extraStudyComplete ? "none" : undefined}
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
       edges={["bottom"]}
       onLayout={handleScreenLayout}
@@ -1496,7 +1500,7 @@ export default function ContextSentenceQuestionScreen({
           },
         ]}
       >
-        <TouchableOpacity style={styles.backButton} onPress={onExit}>
+        <TouchableOpacity style={styles.backButton} disabled={extraStudyComplete} onPress={onExit}>
           <Ionicons name="arrow-back" size={22} color={theme.textColor} />
         </TouchableOpacity>
         <View style={styles.statItem}>
@@ -1524,7 +1528,7 @@ export default function ContextSentenceQuestionScreen({
         <View style={styles.statItem}>
           <Ionicons name="list" size={20} color={theme.textSecondary} />
           <Text style={[styles.statText, { color: theme.textColor }]}>
-            {totalItems - currentItem + 1}
+            {totalItems - answeredCount}
           </Text>
         </View>
       </View>
@@ -1548,7 +1552,7 @@ export default function ContextSentenceQuestionScreen({
         />
       </View>
 
-      {enableSentenceAudio && (
+      {!extraStudyComplete && enableSentenceAudio && (
         <View
           style={[
             styles.sentenceAudioTopRightWrapper,
@@ -1735,7 +1739,8 @@ export default function ContextSentenceQuestionScreen({
             ]}
             onPress={navigateToPreviousItemDetail}
             activeOpacity={0.75}
-            disabled={navigatingToDetail}
+            disabled={extraStudyComplete || navigatingToDetail}
+            accessibilityLabel={`Previous answer: ${previousAnswerItem.characters}, ${previousAnswerItem.isCorrect ? "correct" : "incorrect"}`}
           >
             <Text
               style={[
@@ -1767,6 +1772,7 @@ export default function ContextSentenceQuestionScreen({
         </Animated.View>
       )}
 
+      <ExtraStudyQuestionBody complete={extraStudyComplete}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -2016,6 +2022,7 @@ export default function ContextSentenceQuestionScreen({
         </View>
       )}
       </KeyboardAvoidingView>
+      </ExtraStudyQuestionBody>
 
       <VocabularyTooltip
         selectedItem={selectedItem}

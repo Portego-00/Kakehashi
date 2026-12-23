@@ -240,6 +240,7 @@ jest.mock("react-native-reanimated", () => {
       in: () => undefined,
       out: () => undefined,
     },
+    FadeOut: transition,
     LinearTransition: transition,
     SlideInDown: transition,
     SlideOutDown: transition,
@@ -2473,6 +2474,34 @@ describe("ReviewQuestionScreen question occurrences", () => {
     );
     return { screen, onAnswer };
   };
+
+  it.each([true, false])("keeps only the scored card and stats after Extra Study (correct: %s)", async correct => {
+    const onAnswer = jest.fn();
+    const props = { item: radicalItem, questionType: "meaning" as const, onAnswer, totalItems: 1 };
+    const screen = render(<ReviewQuestionScreen {...props} extraStudyComplete={false} />);
+    fireEvent.changeText(screen.getByTestId("answer-input"), correct ? "ground" : "cloud");
+    fireEvent.press(getSubmitButton(screen));
+    await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(1));
+    screen.rerender(
+      <ReviewQuestionScreen {...props} extraStudyComplete currentItem={1}
+        completedCount={1} correctAnswersCount={Number(correct)} />,
+    );
+
+    expect(screen.getByLabelText("1 items completed")).toBeTruthy();
+    expect(screen.getByLabelText(correct ? "100% answer accuracy" : "0% answer accuracy")).toBeTruthy();
+    expect(screen.getByLabelText(correct ? /Previous answer: .*, correct$/ : /Previous answer: .*, incorrect$/)).toBeDisabled();
+    expect(screen.queryByTestId("review-prompt-host")).toBeNull();
+    expect(screen.queryByTestId("answer-input")).toBeNull();
+  });
+
+  it("keeps a standard review interactive even when the counters reach the total", () => {
+    const screen = render(
+      <ReviewQuestionScreen item={radicalItem} questionType="meaning" onAnswer={jest.fn()}
+        totalItems={1} currentItem={1} completedCount={1} correctAnswersCount={1} />,
+    );
+    expect(screen.getByTestId("review-prompt-host")).toBeTruthy();
+    expect(screen.getByTestId("answer-input")).toBeTruthy();
+  });
 
   it("keeps correct typed answers auto-advancing and offers Mark Wrong from the previous card", async () => {
     mockSettings.allowMarkingCorrectAnswersWrong = true;

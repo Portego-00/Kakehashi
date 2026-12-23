@@ -23,9 +23,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import ContextSentenceQuestionScreen from "../../src/components/ContextSentenceQuestionScreen";
-import ExtraStudyCompletionTransition, {
-  useExtraStudyResultsReveal,
-} from "../../src/components/ExtraStudyCompletionTransition";
+import { ExtraStudyQuiz } from "../../src/components/ExtraStudyCompletionTransition";
 import { useSession } from "../../src/contexts/AuthContext";
 import { generateContextSentenceQuestions } from "../../src/services/contextSentencePracticeService";
 import type {
@@ -133,7 +131,6 @@ export default function ContextSentencePracticeSession() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<ContextSentenceAnswer[]>([]);
   const [isComplete, setIsComplete] = useState(false);
-  const shouldRevealResults = useExtraStudyResultsReveal(isComplete);
   const [solutionMode, setSolutionMode] =
     useState<ListeningSolutionMode>("multiple_choice");
   const [enableSentenceAudio, setEnableSentenceAudio] = useState(false);
@@ -575,31 +572,25 @@ export default function ContextSentencePracticeSession() {
     );
   }
 
-  if (isComplete && !shouldRevealResults) {
-    return <ExtraStudyCompletionTransition />;
-  }
-
-  if (isComplete) {
-    const incorrectAnswersCount = Math.max(0, answers.length - correctAnswersCount);
-    return (
-      <SummaryScreen
-        theme={theme}
-        answers={answers}
-        accuracyPercent={accuracyPercent}
-        correctAnswersCount={correctAnswersCount}
-        incorrectAnswersCount={incorrectAnswersCount}
-        onBack={() => {
-          void clearSavedContextSentencePracticeSession();
-          router.dismissAll();
-          router.replace("/");
-        }}
-        onPracticeAgain={() => {
-          void clearSavedContextSentencePracticeSession();
-          router.replace("/context-sentence-practice-config");
-        }}
-      />
-    );
-  }
+  const incorrectAnswersCount = Math.max(0, answers.length - correctAnswersCount);
+  const results = (
+    <SummaryScreen
+      theme={theme}
+      answers={answers}
+      accuracyPercent={accuracyPercent}
+      correctAnswersCount={correctAnswersCount}
+      incorrectAnswersCount={incorrectAnswersCount}
+      onBack={() => {
+        void clearSavedContextSentencePracticeSession();
+        router.dismissAll();
+        router.replace("/");
+      }}
+      onPracticeAgain={() => {
+        void clearSavedContextSentencePracticeSession();
+        router.replace("/context-sentence-practice-config");
+      }}
+    />
+  );
 
   if (questions.length === 0) {
     return (
@@ -622,8 +613,9 @@ export default function ContextSentencePracticeSession() {
 
   const currentQuestion = questions[currentIndex];
 
-  return (
+  const question = (
     <ContextSentenceQuestionScreen
+      extraStudyComplete={isComplete}
       question={currentQuestion}
       solutionMode={solutionMode}
       useJapaneseKeyboard={autoSwitchKeyboard}
@@ -641,6 +633,8 @@ export default function ContextSentencePracticeSession() {
       stopAfterAnswer={stopAfterAnswer}
     />
   );
+
+  return <ExtraStudyQuiz complete={isComplete} question={question} results={results} />;
 }
 
 function SummaryAnswerCard({

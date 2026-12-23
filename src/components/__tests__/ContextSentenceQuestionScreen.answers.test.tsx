@@ -29,6 +29,9 @@ jest.mock("react-native-safe-area-context", () => ({
 jest.mock("react-native-reanimated", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   return {
+    __esModule: true,
+    default: { View: jest.requireActual("react-native").View },
+    FadeOut: { duration: jest.fn() },
     useSharedValue: (value: number) => React.useRef({ value }).current,
     withTiming: (value: number) => value,
   };
@@ -111,6 +114,18 @@ it.each([true, false])("accepts a choice immediately with stopAfterAnswer=%s", a
   expect(screen.onAnswer).toHaveBeenCalledTimes(1);
   expect(screen.onAnswer).toHaveBeenCalledWith(true, "猫");
   await act(async () => {});
+});
+
+it("keeps the last context grade while removing the sentence and choices", async () => {
+  const screen = renderQuestion({ totalItems: 1, extraStudyComplete: false });
+  await act(async () => {});
+  fireEvent.press(screen.getByText("猫"));
+  fireEvent.press(screen.getByText("See Results"));
+  screen.rerender(<ContextSentenceQuestionScreen {...screen.props} extraStudyComplete correctAnswersCount={1} accuracyPercent={100} />);
+  expect(screen.getByLabelText("Previous answer: 猫, correct")).toBeDisabled();
+  expect(screen.queryByText("See Results")).toBeNull();
+  expect(screen.queryByText("犬")).toBeNull();
+  expect(screen.getByText("100%")).toBeTruthy();
 });
 
 it("locks the chosen answer during feedback so quick taps cannot submit two answers", async () => {
