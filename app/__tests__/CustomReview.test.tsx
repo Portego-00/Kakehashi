@@ -114,7 +114,8 @@ describe('CustomReview Screen', () => {
   afterEach(() => { jest.useRealTimers(); });
 
   beforeEach(() => {
-    jest.useFakeTimers();
+    // React uses setImmediate to finish async act() on Node 22, including undo.
+    jest.useFakeTimers({ doNotFake: ['setImmediate'] });
     jest.clearAllMocks();
     (loadExtraStudySessionState as jest.Mock).mockResolvedValue(null);
 
