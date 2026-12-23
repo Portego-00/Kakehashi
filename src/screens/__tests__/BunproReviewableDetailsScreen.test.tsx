@@ -3,11 +3,12 @@ import { fireEvent, render, waitFor } from "@testing-library/react-native";
 import BunproReviewableDetailsScreen from "../BunproReviewableDetailsScreen";
 import { getBunproReviewableDetails } from "../../utils/bunproApi";
 
+let mockHideTranslations = false;
 let mockKind = "grammar";
 let mockTab: string | undefined;
 let mockFocused = true;
 const mockStop = jest.fn(async () => undefined);
-jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
+jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn() }), useLocalSearchParams: () => ({ kind: mockKind, slug: "test", tab: mockTab }) }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
@@ -16,10 +17,18 @@ jest.mock("react-native-pager-view", () => {
   return { __esModule: true, default: React.forwardRef(function TestPager(props: any, ref: any) {
     const [page, setPage] = React.useState(props.initialPage);
     React.useImperativeHandle(ref, () => ({ setPage, setPageWithoutAnimation: setPage }));
-    return React.createElement(jest.requireActual("react-native").View, null, React.Children.toArray(props.children)[page]);
+    // The native pager clones every page. Children.toArray silently drops null
+    // and used to mask a crash when the lesson-only advance page was absent.
+    const pages = React.Children.map(props.children, (child: React.ReactElement) => React.cloneElement(child));
+    return React.createElement(jest.requireActual("react-native").View, null, pages[page]);
   }) };
 });
-jest.mock("../../utils/store", () => ({ useAuthStore: () => ({ userData: { username: "Portego" } }) }));
+jest.mock("react-native-reanimated", () => ({
+  __esModule: true,
+  default: { View: jest.requireActual("react-native").View },
+  useReducedMotion: () => false,
+}));
+jest.mock("../../utils/store", () => ({ useSettingsStore: (selector: (state: { bunproHideExampleTranslations: boolean }) => boolean) => selector({ bunproHideExampleTranslations: mockHideTranslations }), useAuthStore: () => ({ userData: { username: "Portego" } }) }));
 jest.mock("../../utils/theme", () => ({ useTheme: () => ({ theme: { textColor: "black", textSecondary: "gray", headerText: "white", headerBackground: "black", backgroundColor: "white", cardBackground: "white", border: "gray" }, isDark: false }) }));
 jest.mock("../../utils/bunproApi", () => ({ BunproApiError: class extends Error {}, getBunproReviewableDetails: jest.fn() }));
 jest.mock("../../hooks/useBunproAudio", () => ({ useBunproAudio: () => ({ stop: mockStop, play: jest.fn(), playingKey: null, loadingKey: null, error: null }) }));
@@ -27,7 +36,7 @@ jest.mock("../../utils/navigation-focus", () => ({ useOptionalScreenIsFocused: (
 jest.mock("../../components/bunpro/BunproContext", () => ({ BunproContext: ({ query }: { query: string }) => { const React = jest.requireActual("react"); return React.createElement(jest.requireActual("react-native").Text, null, `Context for ${query}`); } }));
 
 beforeEach(() => {
-  jest.clearAllMocks(); mockTab = undefined; mockFocused = true;
+  jest.clearAllMocks(); mockHideTranslations = false; mockTab = undefined; mockFocused = true;
   jest.mocked(getBunproReviewableDetails).mockResolvedValue({ data: { id: "1", type: "grammar_point", attributes: { id: 1, slug: "test", title: "Test subject", meaning: "A test", casual_structure: "Standard structure", polite_structure: "Polite structure", nuance_translation: "A useful nuance", level: "JLPT5" } }, included: [{ id: "q1", type: "study_question", attributes: { id: 1, content: "Sentence ____.", answer: "です", translation: "Example translation" } }] });
 });
 
@@ -43,7 +52,7 @@ it.each(["grammar", "vocab"])("restores the native %s information layout and tab
   expect(view.getByText("Example translation")).toBeTruthy();
   if (kind === "vocab") { fireEvent.press(view.getByText("Context")); expect(view.getByText("Context for Test subject")).toBeTruthy(); }
   else expect(view.queryByText("Context")).toBeNull();
-  fireEvent.press(view.getByText("Resources"));
+  expect(view.queryByText("Resources")).toBeNull();
   expect(view.queryByText("Standard structure")).toBeNull();
   expect(getBunproReviewableDetails).toHaveBeenCalledWith(expect.objectContaining({ kind, slug: "test" }));
 });
@@ -66,4 +75,69 @@ it("cancels a pending details request when the page is closed", async () => {
   const signal = jest.mocked(getBunproReviewableDetails).mock.calls[0][0].signal;
   view.unmount();
   expect(signal?.aborted).toBe(true);
+});
+
+it("aligns example readings to the intended word and lets learners hide translations", async () => {
+  mockKind = "grammar";
+  jest.mocked(getBunproReviewableDetails).mockResolvedValue({
+    data: { id: "1", type: "grammar_point", attributes: { id: 1, title: "〜ている", slug: "teiru" } },
+    included: [{
+      id: "q1", type: "study_question", attributes: {
+        id: 1, content: "私（わたし）は<ruby>本<rt>ほん</rt></ruby>を読（よ）ん____。",
+        answer: "でいます", translation: "I am reading a book.", extra_info: "Ongoing action",
+      },
+    }],
+  });
+  const view = render(<BunproReviewableDetailsScreen />);
+  fireEvent.press(await view.findByRole("tab", { name: "Examples" }));
+  expect(view.getByText("本")).toBeTruthy();
+  expect(view.getByText("読")).toBeTruthy();
+  expect(view.getByText("でいます")).toBeTruthy();
+  expect(view.getByText("Ongoing action")).toBeTruthy();
+  fireEvent.press(view.getByRole("button", { name: "Hide translations" }));
+  expect(view.queryByText("I am reading a book.")).toBeNull();
+  expect(view.getByText("I am reading a book.", { includeHiddenElements: true })).not.toBeVisible();
+  expect(view.getByText("でいます")).toBeTruthy();
+  fireEvent.press(view.getByRole("button", { name: "Show translations" }));
+  expect(view.getByText("I am reading a book.")).toBeTruthy();
+  expect(view.queryByRole("tab", { name: "Resources" })).toBeNull();
+});
+
+it("keeps a back button available if fetching details fails", async () => {
+  mockKind = "grammar";
+  jest.mocked(getBunproReviewableDetails).mockRejectedValueOnce(new Error("Network unavailable"));
+  const view = render(<BunproReviewableDetailsScreen />);
+  expect(view.getByRole("button", { name: "Back" })).toBeTruthy();
+  expect(await view.findByText("Network unavailable")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Back" })).toBeTruthy();
+  fireEvent.press(view.getByRole("button", { name: "Retry" }));
+  expect(await view.findByText("Test subject")).toBeTruthy();
+});
+
+it("starts each item with the saved translation preference and keeps a reveal local", async () => {
+  mockKind = "grammar";
+  mockHideTranslations = true;
+  const view = render(<BunproReviewableDetailsScreen />);
+  fireEvent.press(await view.findByRole("tab", { name: "Examples" }));
+  expect(view.queryByText("Example translation")).toBeNull();
+  fireEvent.press(view.getByLabelText("Show translations"));
+  expect(view.getByText("Example translation")).toBeVisible();
+  view.unmount();
+  const next = render(<BunproReviewableDetailsScreen />);
+  fireEvent.press(await next.findByRole("tab", { name: "Examples" }));
+  expect(next.queryByText("Example translation")).toBeNull();
+});
+
+it("keeps answers, metadata and the discussion link available without an extra tab", async () => {
+  mockKind = "grammar";
+  jest.mocked(getBunproReviewableDetails).mockResolvedValueOnce({
+    data: { id: "1", type: "grammar_point", attributes: {
+      id: 1, slug: "test", title: "Test", accepted_answers: "です,だ", metadata: "Formal", discourse_link: "https://community.bunpro.jp/",
+    } },
+  });
+  const view = render(<BunproReviewableDetailsScreen />);
+  expect(await view.findByText("です")).toBeVisible();
+  expect(view.getByText("Formal")).toBeVisible();
+  expect(view.getByLabelText("Open Bunpro discussion")).toBeTruthy();
+  expect(view.queryByText("Resources")).toBeNull();
 });

@@ -272,6 +272,7 @@ export function BunproResults({
       <View style={[styles.footer, { borderColor: theme.border }]}>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={doneLabel}
           onPress={onDone}
           style={({ pressed }) => [styles.done, pressed && { opacity: 0.75 }]}
         >

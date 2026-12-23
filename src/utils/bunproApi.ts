@@ -1,4 +1,5 @@
 import * as SecureStore from "expo-secure-store";
+import { bunproStage } from "./bunpro-progression";
 import { bunproAnalyticsResources, type BunproAnalyticsData, type BunproAnalyticsResource } from "./bunproAnalytics";
 import {
   BunproBaseStatsResponse,
@@ -7,6 +8,7 @@ import {
   BunproForecastDailyResponse,
   BunproForecastHourlyResponse,
   BunproJlptProgressMixedResponse,
+  BunproJsonApiResource,
   BunproQueueResponse,
   BunproReviewableDetailsResponse,
   BunproReviewableKind,
@@ -30,6 +32,8 @@ const BUNPRO_FRONTEND_API_BASE_URL = "https://api.bunpro.jp/api/frontend";
 const BUNPRO_API_TOKEN_STORAGE_KEY = "bunpro_frontend_api_token";
 const BUNPRO_AUTH_QUERY_FLAG = "dangerously_authenticate_using_api_token";
 const BUNPRO_AUTH_QUERY_FLAG_VALUE = "true";
+const REQUEST_TIMEOUT_MS = 20_000;
+const STAGE_LOOKUP_TIMEOUT_MS = 3_000;
 
 type BunproRequestQueryValue = string | number | boolean | null | undefined;
 type BunproRequestBody = unknown;
@@ -85,6 +89,14 @@ export async function getActiveBunproApiToken(): Promise<string | null> {
   return getStoredBunproApiToken();
 }
 
+async function requireBunproApiToken(token?: string | null): Promise<string> {
+  const apiToken = normalizeBunproApiToken(token) ?? (await getActiveBunproApiToken());
+  if (!apiToken) {
+    throw new BunproApiError("Bunpro API token is missing.", 403, "missing_token");
+  }
+  return apiToken;
+}
+
 export async function saveBunproApiToken(apiToken: string): Promise<void> {
   const normalizedToken = normalizeBunproApiToken(apiToken);
   if (!normalizedToken) {
@@ -135,35 +147,48 @@ async function bunproRequest<TResponse>(
     method?: "GET" | "POST" | "PATCH";
     body?: BunproRequestBody;
     signal?: AbortSignal;
+    timeoutMs?: number;
+    noContent?: TResponse;
   }
 ): Promise<TResponse> {
-  const apiToken =
-    normalizeBunproApiToken(options?.apiToken) ?? (await getActiveBunproApiToken());
-
-  if (!apiToken) {
-    throw new BunproApiError("Bunpro API token is missing.", 403, "missing_token");
-  }
-
+  const apiToken = await requireBunproApiToken(options?.apiToken);
   const url = buildBunproUrl(endpoint, options?.query);
   const method = options?.method ?? "GET";
   const hasBody = method !== "GET" && options?.body !== undefined;
-  const response = await fetch(url, {
-    method,
-    headers: {
-      Accept: "application/json",
-      Authorization: `Bearer ${apiToken}`,
-      ...(hasBody ? { "Content-Type": "application/json" } : {}),
-    },
-    ...(hasBody ? { body: JSON.stringify(options?.body ?? null) } : {}),
-    signal: options?.signal,
-  });
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (options?.signal?.aborted) abort();
+  else options?.signal?.addEventListener("abort", abort, { once: true });
+  const deadline = setTimeout(abort, options?.timeoutMs ?? REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      method,
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${apiToken}`,
+        ...(hasBody ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(hasBody ? { body: JSON.stringify(options?.body ?? null) } : {}),
+      signal: controller.signal,
+    });
 
-  if (!response.ok) {
-    const errorPayload = await parseBunproErrorPayload(response);
-    throw new BunproApiError(errorPayload.message, response.status, errorPayload.code);
+    if (!response.ok) {
+      const errorPayload = await parseBunproErrorPayload(response);
+      throw new BunproApiError(errorPayload.message, response.status, errorPayload.code);
+    }
+
+    if (response.status === 204 && options?.noContent !== undefined) return options.noContent;
+    return (await response.json()) as TResponse;
+  } catch (error) {
+    if (controller.signal.aborted && !options?.signal?.aborted) {
+      throw new BunproApiError("Bunpro took too long to respond.", 408, "timeout");
+    }
+    throw error;
+  } finally {
+    clearTimeout(deadline);
+    options?.signal?.removeEventListener("abort", abort);
   }
-
-  return (await response.json()) as TResponse;
 }
 
 export async function getBunproUser(options?: {
@@ -251,7 +276,11 @@ export async function getBunproQueue(options?: {
   apiToken?: string | null;
   signal?: AbortSignal;
 }): Promise<BunproQueueResponse> {
-  return bunproRequest<BunproQueueResponse>("/user/queue", options);
+  const response = await bunproRequest<BunproQueueResponse>("/user/queue", options);
+  if (!Array.isArray(response?.data)) {
+    throw new BunproApiError("Bunpro did not return a lesson queue. Please try again.", 502);
+  }
+  return response;
 }
 
 export async function getBunproLearnIndex(options?: {
@@ -264,7 +293,7 @@ export async function getBunproLearnIndex(options?: {
   const grammarPointIds = options?.grammarPointIds?.filter(Number.isFinite) ?? [];
   const vocabIds = options?.vocabIds?.filter(Number.isFinite) ?? [];
 
-  return bunproRequest<BunproLearnIndexResponse>("/learn", {
+  const response = await bunproRequest<BunproLearnIndexResponse>("/learn", {
     apiToken: options?.apiToken,
     signal: options?.signal,
     query: {
@@ -274,6 +303,10 @@ export async function getBunproLearnIndex(options?: {
       vocabs: vocabIds.length > 0 ? JSON.stringify(vocabIds) : undefined,
     },
   });
+  if (!Array.isArray(response?.content)) {
+    throw new BunproApiError("Bunpro did not return this lesson deck. Please try again.", 502);
+  }
+  return response;
 }
 
 export async function getBunproLearnQuiz(options: {
@@ -319,6 +352,8 @@ export async function getBunproReviewQuizIndex(options?: {
 export async function updateBunproReview(options: {
   reviewId: string | number;
   reviewType?: BunproReviewType;
+  reviewableId?: number;
+  reviewableKind?: BunproReviewableKind;
   payload: BunproReviewUpdateRequest;
   apiToken?: string | null;
   signal?: AbortSignal;
@@ -326,6 +361,9 @@ export async function updateBunproReview(options: {
   const reviewId = String(options.reviewId).trim();
   if (reviewId.length === 0) {
     throw new BunproApiError("Review ID is missing.", 400, "missing_review_id");
+  }
+  if (!/^\d+$/.test(reviewId)) {
+    throw new BunproApiError("Review ID is invalid.", 400, "invalid_review_id");
   }
 
   // Bunpro's client at https://bunpro.jp/reviews submits each review category separately.
@@ -336,15 +374,48 @@ export async function updateBunproReview(options: {
   const collection = reviewType === "ghost_review" ? "ghost_reviews"
     : reviewType === "self_study_review" ? "self_study_reviews" : "reviews";
 
-  return bunproRequest<BunproReviewUpdateResponse>(
-    `/${collection}/${encodePathSegment(reviewId)}/update`,
+  const apiToken = await requireBunproApiToken(options.apiToken);
+  const result = await bunproRequest<BunproReviewUpdateResponse>(
+    `/${collection}/${reviewId}/update`,
     {
-      apiToken: options.apiToken,
+      apiToken,
       signal: options.signal,
       method: "POST",
       body: options.payload,
+      noContent: {},
     }
   );
+
+  // Bunpro can send only the next queue. Match web by reading the saved stage
+  // with the same account, without predicting SRS changes from the grade.
+  const { reviewableId, reviewableKind } = options;
+  if (
+    reviewType !== "review" || !reviewableKind || reviewableId === undefined ||
+    !Number.isSafeInteger(reviewableId) || reviewableId < 1 ||
+    options.signal?.aborted || bunproStage(result).label
+  ) return result;
+
+  try {
+    const hydrated = await bunproRequest<{ data: BunproJsonApiResource[] }>(
+      "/reviews/hydrate_reviewables",
+      {
+        apiToken,
+        signal: options.signal,
+        method: "POST",
+        timeoutMs: STAGE_LOOKUP_TIMEOUT_MS,
+        body: { reviewables: [[reviewableKind === "grammar" ? "GrammarPoint" : "Vocab", reviewableId]] },
+      }
+    );
+    if (!Array.isArray(hydrated?.data)) return result;
+    const saved = hydrated.data.find(item =>
+      item?.type === "review" && String(item.id) === reviewId &&
+      item.attributes && typeof item.attributes === "object" && !Array.isArray(item.attributes)
+    );
+    if (saved) return { ...result, updated_review: saved };
+  } catch {
+    // The grade succeeded. A missing stage must never trigger a second submission.
+  }
+  return result;
 }
 
 export async function searchBunproReviewables(options: {
@@ -386,10 +457,6 @@ export async function searchBunproReviewables(options: {
   );
 }
 
-function encodePathSegment(value: string): string {
-  return encodeURIComponent(value).replace(/%2F/gi, "/");
-}
-
 export async function getBunproReviewableDetails(options: {
   kind: BunproReviewableKind;
   slug: string;
@@ -405,7 +472,7 @@ export async function getBunproReviewableDetails(options: {
     throw new BunproApiError("Reviewable slug is missing.", 400, "missing_slug");
   }
 
-  const encodedSlug = encodePathSegment(normalizedSlug);
+  const encodedSlug = encodeURIComponent(normalizedSlug);
   const endpoints =
     options.kind === "vocab"
       ? [`/reviewables/vocab/${encodedSlug}`]
@@ -503,7 +570,7 @@ export async function getBunproDashboard(options?: {
 export async function getBunproCoverage(ids: number[], signal?: AbortSignal) {
   const valid = [...new Set(ids)].filter(id => Number.isInteger(id) && id > 0);
   if (!valid.length || valid.length > 500) throw new BunproApiError("Invalid vocabulary selection.", 400);
-  const response = await bunproRequest<{ data: import("../types/bunpro").BunproJsonApiResource[] }>("/reviews/hydrate_reviewables", {
+  const response = await bunproRequest<{ data: BunproJsonApiResource[] }>("/reviews/hydrate_reviewables", {
     method: "POST", signal, body: { reviewables: valid.map(id => ["Vocab", id]) },
   });
   if (!Array.isArray(response.data)) throw new BunproApiError("Vocabulary progress is unavailable.", 502);

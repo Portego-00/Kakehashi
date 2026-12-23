@@ -327,7 +327,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <button type="button" className={styles.backButton} data-visible={hasBack ? "true" : undefined} aria-label={pageBackAction?.label ?? "Back"} aria-hidden={!hasBack} tabIndex={hasBack ? 0 : -1} disabled={!hasBack} onClick={goBack}>
             <ArrowLeft size={19} aria-hidden />
           </button>
-          <Link href="/dashboard" className={styles.identity} aria-label={`Kakehashi home for ${user.data.username}`}>
+          <Link prefetch={false} href="/dashboard" className={styles.identity} aria-label={`Kakehashi home for ${user.data.username}`}>
             <UserAvatar className={styles.brandMark} email={webSettings.profile.gravatarEmail} />
             <span className={styles.identityCopy}>
               <strong>{isDemo ? "Demo account" : user.data.username}</strong>
@@ -342,30 +342,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <nav className={styles.primaryNav} aria-label="Main navigation">
           <MotionConfig reducedMotion="user">
             <AnimatePresence initial={false} mode="popLayout">
-              {visiblePrimaryNavigation.map((destination) => <motion.span key={destination.href} layout="position" className={styles.primaryNavItem} data-navbar-item={destination.href} variants={NAVBAR_TAB_VARIANTS} initial="initial" animate="animate" exit="exit" transition={{ layout: { duration: 0.18, ease: [0.2, 0, 0, 1] } }}><Link href={destination.href} className={cn(styles.primaryLink, isActive(pathname, destination.href) && styles.primaryLinkActive)} aria-current={isActive(pathname, destination.href) ? "page" : undefined}><destination.icon className={styles.primaryIcon} size={17} aria-hidden /><span>{destination.label}</span></Link></motion.span>)}
+              {visiblePrimaryNavigation.map((destination) => <motion.span key={destination.href} layout="position" className={styles.primaryNavItem} data-navbar-item={destination.href} variants={NAVBAR_TAB_VARIANTS} initial="initial" animate="animate" exit="exit" transition={{ layout: { duration: 0.18, ease: [0.2, 0, 0, 1] } }}><Link prefetch={false} href={destination.href} className={cn(styles.primaryLink, isActive(pathname, destination.href) && styles.primaryLinkActive)} aria-current={isActive(pathname, destination.href) ? "page" : undefined}><destination.icon className={styles.primaryIcon} size={17} aria-hidden /><span>{destination.label}</span></Link></motion.span>)}
             </AnimatePresence>
           </MotionConfig>
         </nav>
 
         <div className={styles.topActions}>
-          {isVisible(search, workspace.visibleNav) ? <Link href={search.href} className={cn(styles.iconAction, isActive(pathname, search.href) && styles.iconActionActive)} aria-label="Search subjects"><Search size={18} aria-hidden /></Link> : null}
+          {isVisible(search, workspace.visibleNav) ? <Link prefetch={false} href={search.href} className={cn(styles.iconAction, isActive(pathname, search.href) && styles.iconActionActive)} aria-label="Search subjects"><Search size={18} aria-hidden /></Link> : null}
           <a href={PATREON_URL} className={styles.iconAction} target="_blank" rel="noopener noreferrer" aria-label="Support Kakehashi on Patreon">
             <PatreonIcon />
           </a>
-          {workspace.visibleNav.includes("community") ? <Link href="/community" className={cn(styles.iconAction, styles.secondaryAction, isActive(pathname, "/community") && styles.iconActionActive)} aria-label="Open issues and feedback"><MessageSquareText size={18} aria-hidden /></Link> : null}
+          {workspace.visibleNav.includes("community") ? <Link prefetch={false} href="/community" className={cn(styles.iconAction, styles.secondaryAction, isActive(pathname, "/community") && styles.iconActionActive)} aria-label="Open issues and feedback"><MessageSquareText size={18} aria-hidden /></Link> : null}
           <button type="button" className={styles.iconAction} aria-label={resolvedTheme === "light" ? "Switch to dark theme" : "Switch to light theme"} onClick={() => setTheme(resolvedTheme === "light" ? "dark" : "light")}>{resolvedTheme === "light" ? <Moon size={18} aria-hidden /> : <Sun size={18} aria-hidden />}</button>
-          <Link href="/settings" className={cn(styles.iconAction, styles.secondaryAction, isActive(pathname, "/settings") && styles.iconActionActive)} aria-label="Open settings"><Settings size={18} aria-hidden /></Link>
+          <Link prefetch={false} href="/settings" className={cn(styles.iconAction, styles.secondaryAction, isActive(pathname, "/settings") && styles.iconActionActive)} aria-label="Open settings"><Settings size={18} aria-hidden /></Link>
           <button type="button" className={styles.iconAction} aria-label="More destinations" aria-expanded={moreOpen} aria-controls="more-navigation" onClick={(event) => openMore(event.currentTarget)}><Menu size={19} aria-hidden /></button>
         </div>
       </div>
     </header>
 
-    {isDemo ? <aside className={styles.demoBanner} aria-label="Demo account" inert={moreOpen ? true : undefined}><span><strong>Demo · Level 21</strong> Sample progress. Your practice stays in this browser.</span><Link href={`/login?next=${encodeURIComponent(pathname)}`}>Connect your account</Link></aside> : null}
+    {isDemo ? <aside className={styles.demoBanner} aria-label="Demo account" inert={moreOpen ? true : undefined}><span><strong>Demo · Level 21</strong> Sample progress. Your practice stays in this browser.</span><Link prefetch={false} href={`/login?next=${encodeURIComponent(pathname)}`}>Connect your account</Link></aside> : null}
     {signOutError || error ? <div className={styles.topError} role="alert"><span>{signOutError || error}</span>{error ? <Button size="small" tone="ghost" onClick={() => void refresh()}>Retry session check</Button> : null}</div> : null}
     <div className={styles.content} id="main-content" tabIndex={-1} inert={moreOpen ? true : undefined}>{children}</div>
 
     <nav className={cn(styles.mobileNav, immersive && styles.mobileNavHidden)} aria-label="Mobile navigation" inert={moreOpen ? true : undefined}>
-      {mobileNavigation.filter((destination) => isVisible(destination, workspace.visibleNav)).map((destination) => <Link key={destination.href} href={destination.href} className={cn(styles.mobileLink, isActive(pathname, destination.href) && styles.mobileLinkActive)} aria-current={isActive(pathname, destination.href) ? "page" : undefined}><destination.icon aria-hidden /><span>{destination.label}</span></Link>)}
+      {mobileNavigation.filter((destination) => isVisible(destination, workspace.visibleNav)).map((destination) => <Link prefetch={false} key={destination.href} href={destination.href} className={cn(styles.mobileLink, isActive(pathname, destination.href) && styles.mobileLinkActive)} aria-current={isActive(pathname, destination.href) ? "page" : undefined}><destination.icon aria-hidden /><span>{destination.label}</span></Link>)}
       <button type="button" className={cn(styles.mobileLink, moreOpen && styles.mobileLinkActive)} aria-label="More" aria-expanded={moreOpen} aria-controls="more-navigation" onClick={(event) => openMore(event.currentTarget)}><Menu aria-hidden /><span>More</span></button>
     </nav>
 
@@ -376,8 +376,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <nav className={styles.moreNav} aria-label="All destinations">
           {destinationGroups.map((group) => <section key={group.title}><h3>{group.title}</h3><div>{group.links.filter((destination) => (destination.href !== "/custom-vocabulary" || customSrsAllowed) && (destination.href !== "/notebooks" || notebooksAllowed) && (isDemo || isVisible(destination, workspace.visibleNav))).map((destination) => destination.comingSoon && !coreStudyAllowed
             ? <button key={destination.href} type="button" className={styles.moreLink} aria-label={`${destination.label}, coming soon`} disabled><destination.icon size={18} aria-hidden /><span>{destination.label}</span><span className={styles.moreStatus}>Coming soon</span></button>
-            : <Link key={destination.href} href={destination.href} className={cn(styles.moreLink, isActive(pathname, destination.href) && styles.moreLinkActive)} aria-current={isActive(pathname, destination.href) ? "page" : undefined} onClick={closeMore}><destination.icon size={18} aria-hidden /><span>{destination.label}</span></Link>)}</div></section>)}
-          <section><h3>Account</h3><div><Link href="/settings" className={cn(styles.moreLink, isActive(pathname, "/settings") && styles.moreLinkActive)} onClick={closeMore}><Settings size={18} aria-hidden /><span>Settings</span></Link><button type="button" className={styles.moreLink} onClick={() => { setSignOutError(""); void signOut().then(() => router.replace("/login")).catch((cause) => setSignOutError(cause instanceof Error ? cause.message : "Kakehashi could not sign out.")); }}><LogOut size={18} aria-hidden /><span>Sign out</span></button></div></section>
+            : <Link prefetch={false} key={destination.href} href={destination.href} className={cn(styles.moreLink, isActive(pathname, destination.href) && styles.moreLinkActive)} aria-current={isActive(pathname, destination.href) ? "page" : undefined} onClick={closeMore}><destination.icon size={18} aria-hidden /><span>{destination.label}</span></Link>)}</div></section>)}
+          <section><h3>Account</h3><div><Link prefetch={false} href="/settings" className={cn(styles.moreLink, isActive(pathname, "/settings") && styles.moreLinkActive)} onClick={closeMore}><Settings size={18} aria-hidden /><span>Settings</span></Link><button type="button" className={styles.moreLink} onClick={() => { setSignOutError(""); void signOut().then(() => router.replace("/login")).catch((cause) => setSignOutError(cause instanceof Error ? cause.message : "Kakehashi could not sign out.")); }}><LogOut size={18} aria-hidden /><span>Sign out</span></button></div></section>
         </nav>
       </div>
     </div> : null}

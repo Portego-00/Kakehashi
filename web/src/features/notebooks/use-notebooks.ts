@@ -59,7 +59,7 @@ export function newerNotebookResponse(current: NotebookResponse | undefined, inc
 }
 
 /** The account-scoped transport is independent of the editor's document format. */
-export function useNotebooks() {
+export function useNotebooks({ live = false } = {}) {
   const { user, status, isDemo } = useSession();
   const allowed = status === "authenticated" && !isDemo;
   const scope = isDemo ? "demo" : waniKaniUserId(user) || "anonymous";
@@ -87,10 +87,10 @@ export function useNotebooks() {
     },
     staleTime: 30_000,
     retry: 1,
-    // A save from the iPad does not emit this browser's storage event. Refresh
-    // when returning immediately, and while reading an already-open notebook.
-    refetchOnWindowFocus: "always",
-    refetchInterval: 30_000,
+    // Keep an open notebook in sync with iPad saves. Study and subject pages
+    // share the cache and refresh stale data on return without a polling timer.
+    refetchOnWindowFocus: live ? "always" : true,
+    refetchInterval: live ? 30_000 : false,
     refetchIntervalInBackground: false,
   });
 

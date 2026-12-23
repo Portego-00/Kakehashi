@@ -1,6 +1,7 @@
 import React from "react";
 import { Audio } from "../../utils/expoAvCompat";
 import * as Haptics from "../../utils/haptics";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Dimensions, StyleSheet } from "react-native";
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native";
 import BunproReviewScreen from "../BunproReviewScreen";
@@ -9,7 +10,7 @@ import type { BunproReviewQueueItem } from "../../types/bunpro";
 import { createBunproReviewSavePolicy } from "../../utils/bunproReviewSavePolicy";
 import type { MixedReviewBridge } from "../../types/mixedReviews";
 
-const mockReviewSettings = { voiceReviewAnswersEnabled: false, showDetailsOnWrongAnswer: false, autoSwitchKeyboard: false, disableAutoProgressOnCorrect: true, disableAutoProgressOnWrong: true, autoplayVocabularyAudio: false, vocabularyAudioVoice: "female", allowSkippingReviews: false, ankiCardMode: false, ankiCardModeScope: "both", ankiHideAnswerCompletely: false, ankiShowOtherAcceptedAnswersAndUserSynonyms: false, ankiShowReplayAudioButton: false, ankiButtonlessMode: false, ankiGroupQuestions: false, reviewSearchButtonEnabled: false, bunproHideFurigana: false, setBunproHideFurigana: jest.fn() };
+const mockReviewSettings = { reviewCharacterFontScale: 1, voiceReviewAnswersEnabled: false, showDetailsOnWrongAnswer: false, autoSwitchKeyboard: false, disableAutoProgressOnCorrect: true, disableAutoProgressOnWrong: true, autoplayVocabularyAudio: false, vocabularyAudioVoice: "female", allowSkippingReviews: false, ankiCardMode: false, ankiCardModeScope: "both", ankiHideAnswerCompletely: false, ankiShowOtherAcceptedAnswersAndUserSynonyms: false, ankiShowReplayAudioButton: false, ankiButtonlessMode: false, ankiGroupQuestions: false, reviewSearchButtonEnabled: false, bunproHideFurigana: false, setBunproHideFurigana: jest.fn() };
 const mockPush = jest.fn();
 let mockAnimatedStyleObserver: (() => void) | undefined;
 let mockReviewNativeFrame: { pageY: number; height: number } | null = null;
@@ -80,7 +81,7 @@ const mockVoice = jest.fn((_options: { onAnswer: (text: string) => void; languag
 }));
 jest.mock("../../hooks/use-bunpro-voice-answer", () => ({ useBunproVoiceAnswer: (options: Parameters<typeof mockVoice>[0]) => mockVoice(options) }));
 jest.mock("../../hooks/use-bunpro-jitai-font", () => ({ useBunproJitaiFont: () => undefined }));
-jest.mock("../../components/bunpro/bunpro-review-shortcuts", () => ({ BunproReviewShortcuts: () => null }));
+jest.mock("../../components/review-shortcuts", () => ({ ReviewShortcuts: () => null }));
 jest.mock("../../components/bunpro/bunpro-details-content", () => ({ BunproDetailsContent: () => null }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn(), push: mockPush }), useLocalSearchParams: () => ({}) }));
@@ -138,6 +139,7 @@ beforeEach(() => {
   mockNativeKeyboardHeight.value = 0;
   mockNativeKeyboardState.value = 4;
   mockReviewNativeFrame = null;
+  mockReviewSettings.reviewCharacterFontScale = 1;
   mockReviewSettings.voiceReviewAnswersEnabled = false;
   mockReviewSettings.showDetailsOnWrongAnswer = false;
   mockReviewSettings.ankiShowOtherAcceptedAnswersAndUserSynonyms = false;
@@ -609,6 +611,7 @@ it("waits for earlier background saves before saving the last answer and showing
   expect(mixed.reportSaving).toHaveBeenLastCalledWith(true);
   await act(async () => saving.resolve({}));
   await waitFor(() => expect(updateBunproReview).toHaveBeenCalledTimes(2));
+  expect(updateBunproReview).toHaveBeenNthCalledWith(1, expect.objectContaining({ reviewableId: 1, reviewableKind: "vocab" }));
   expect(mixed.onSaveSettled).toHaveBeenCalledWith(expect.objectContaining({ saveStatus: "saved" }));
   expect(mixed.report).toHaveBeenLastCalledWith(null);
   expect(mixed.reportSaving).toHaveBeenLastCalledWith(false);
@@ -1435,4 +1438,124 @@ it("opens a grammar result from its completed sentence and keeps translation emp
     pathname: "/bunpro-reviewable/[kind]/[slug]",
     params: { kind: "grammar", slug: "subject-1" },
   });
+});
+
+it("keeps the WaniKani Anki button order and cycles alternatives without grading", async () => {
+  mockReviewSettings.ankiCardMode = true;
+  mockReviewSettings.allowSkippingReviews = true;
+  const question = item("11", "なければならない", "GrammarPoint");
+  Object.assign(question.included![0].attributes, {
+    content: "明日(あした)は早(はや)く起(お)き____。",
+    alternate_grammar: ["なくてはいけない", "なきゃいけない"],
+  });
+  const view = render(<BunproReviewScreen initialQueue={[question, item("12")]} initialReviewSessionId={42} />);
+  fireEvent.press(view.getByLabelText("Reveal Bunpro answer"));
+  const prompt = within(view.getByTestId("bunpro-review-prompt"));
+  const footer = within(view.getByTestId("bunpro-review-footer"));
+  expect(footer.getAllByRole("button").map(button => button.props.accessibilityLabel)).toEqual([
+    "Mark Bunpro incorrect", "Show details", "Skip Bunpro question", "Mark Bunpro correct",
+  ]);
+  fireEvent.press(prompt.getByLabelText("Show alternatives"));
+  expect(prompt.getAllByText("なくてはいけない")).toHaveLength(2);
+  expect(updateBunproReview).not.toHaveBeenCalled();
+  fireEvent.press(footer.getByLabelText("Mark Bunpro correct"));
+  await waitFor(() => expect(updateBunproReview).toHaveBeenCalledWith(
+    expect.objectContaining({ reviewableId: 11, reviewableKind: "grammar" })
+  ));
+  expect(updateBunproReview).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the missed answer red while showing the solution and cycling alternatives", () => {
+  const question = item("1", "なければならない", "GrammarPoint");
+  Object.assign(question.included![0].attributes, {
+    content: "起き____。",
+    alternate_grammar: ["なくてはいけない"],
+  });
+  const view = render(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} />);
+  fireEvent.changeText(view.getByLabelText("Bunpro answer"), "か");
+  fireEvent.press(view.getByLabelText("Check answer"));
+  fireEvent.press(view.getByLabelText("Show answer"));
+  fireEvent.press(view.getByLabelText("Show alternatives"));
+  expect(view.getByText("Incorrect")).toBeTruthy();
+  expect(view.getByText(/Answer 2 of 2/)).toBeTruthy();
+  expect(view.getByLabelText("Bunpro answer").props.value).toBe("か");
+  expect(StyleSheet.flatten(view.getByText("なくてはいけない").props.style).color).toBe("#a00");
+  expect(StyleSheet.flatten(view.getByLabelText("Bunpro answer").props.style).color).toBe("#a00");
+  fireEvent.press(view.getByLabelText("Undo answer"));
+  expect(view.queryByText("なくてはいけない")).toBeNull();
+  expect(updateBunproReview).not.toHaveBeenCalled();
+});
+
+it("keeps the Japanese base larger than its reading at the smallest scale", () => {
+  mockReviewSettings.reviewCharacterFontScale = 0.3;
+  const question = item("1", "です", "GrammarPoint");
+  question.included![0].attributes.content = "学生(がくせい)____。";
+  const view = render(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} />);
+  expect(StyleSheet.flatten(view.getByText("学生").props.style).fontSize).toBe(14);
+  expect(StyleSheet.flatten(view.getByText("がくせい").props.style).fontSize).toBe(8);
+});
+
+it("keeps the sentence stable while typing and shows the correction once in context", () => {
+  mockReviewSettings.reviewCharacterFontScale = 1.4;
+  mockReviewSettings.showDetailsOnWrongAnswer = true;
+  const question = item("1", "なければならない", "GrammarPoint");
+  question.included![0].attributes.content = "起(お)き____。";
+  const view = render(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} />);
+  const baseSize = () => StyleSheet.flatten(view.getByText("起").props.style).fontSize;
+  const initialSize = baseSize();
+  fireEvent.changeText(view.getByLabelText("Bunpro answer"), "か".repeat(22));
+  expect(baseSize()).toBe(initialSize);
+  fireEvent.press(view.getByLabelText("Check answer"));
+  expect(StyleSheet.flatten(view.getByText("なければならない").props.style).color).toBe("#a00");
+  expect(view.queryByText(/Expected answer ·/)).toBeNull();
+  expect(view.getByText("Incorrect")).toBeTruthy();
+});
+
+it("accounts for Dynamic Type when fitting the revealed answer and its full stop", () => {
+  const original = Dimensions.get("window");
+  const width = 402;
+  const fontScale = 2.35;
+  try {
+    act(() => Dimensions.set({ window: { ...original, width, height: 874, fontScale } }));
+    const answer = "なければならない";
+    const question = item("1", answer, "GrammarPoint");
+    question.included![0].attributes.content = "起(お)き____。";
+    const view = render(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} />);
+    fireEvent.changeText(view.getByLabelText("Bunpro answer"), "か");
+    fireEvent.press(view.getByLabelText("Check answer"));
+    fireEvent.press(view.getByLabelText("Show answer"));
+    const size = StyleSheet.flatten(view.getByText(answer).props.style).fontSize;
+    expect(size * fontScale * (answer.length + 1)).toBeLessThanOrEqual(width - 48);
+    expect(view.getByText("Incorrect")).toBeTruthy();
+    expect(view.getByText("●●○○").props.allowFontScaling).toBe(false);
+    view.unmount();
+  } finally {
+    act(() => Dimensions.set({ window: original }));
+  }
+});
+
+it("centers grammar on the Duo cover and uses the width below the status cluster", () => {
+  const safeInsets = jest.mocked(useSafeAreaInsets);
+  const original = safeInsets.getMockImplementation()!;
+  safeInsets.mockReturnValue({ top: 0, right: 84, bottom: 34, left: 0 });
+  try {
+    withBunproDuoHarness(47, { width: 466, height: 678 }, ({ view, setWindow }) => {
+      const pane = view.getByTestId("bunpro-review-keyboard-pane");
+      const content = view.getByTestId("bunpro-prompt-content");
+      const prompt = view.getByTestId("bunpro-review-prompt");
+      const footer = view.getByTestId("bunpro-review-footer");
+      const padding = StyleSheet.flatten(prompt.props.contentContainerStyle);
+      expect(StyleSheet.flatten(pane.props.style).paddingRight).toBe(0);
+      expect(padding.paddingRight).toBeUndefined();
+      expect(padding.paddingHorizontal + StyleSheet.flatten(content.props.style).paddingHorizontal).toBe(94);
+      expect(StyleSheet.flatten(view.getByTestId("bunpro-review-metadata").props.style).paddingRight).toBe(100);
+      fireEvent(footer, "layout", { nativeEvent: { layout: { height: 110 } } });
+      expect(StyleSheet.flatten(footer.props.style).paddingRight).toBeUndefined();
+      setWindow(678, 466);
+      expect(StyleSheet.flatten(pane.props.style).paddingRight).toBe(96);
+      expect(view.getByLabelText("Bunpro answer")).toBeTruthy();
+    });
+  } finally {
+    safeInsets.mockImplementation(original);
+  }
 });

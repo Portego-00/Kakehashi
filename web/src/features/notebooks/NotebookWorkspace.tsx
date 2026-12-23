@@ -32,7 +32,7 @@ function plainText(value: unknown): string {
 }
 
 export function NotebookWorkspace({ pageId }: { pageId?: string }) {
-  const store = useNotebooks();
+  const store = useNotebooks({ live: true });
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [showTrash, setShowTrash] = useState(false);

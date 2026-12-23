@@ -48,7 +48,7 @@ function QueueCell({ label, detail, value, href, action, emptyAction, disabled, 
     <small>{detail}</small>
     {preview || disabled
       ? <span className={styles.customVocabularyAction} aria-disabled="true">{actionContent}</span>
-      : <Link className={styles.customVocabularyAction} href={href}>{actionContent}</Link>}
+      : <Link prefetch={false} className={styles.customVocabularyAction} href={href}>{actionContent}</Link>}
   </div>;
 }
 

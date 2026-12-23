@@ -22,7 +22,7 @@ jest.mock("../../utils/haptics", () => ({ notificationAsync: jest.fn(), Notifica
 jest.mock("../../hooks/useFeatureFlags", () => ({ useFeatureFlag: () => true }));
 jest.mock("../../hooks/use-bunpro-voice-answer", () => ({ useBunproVoiceAnswer: () => ({ listening: false, error: "", start: jest.fn(), stop: jest.fn() }) }));
 jest.mock("../../hooks/use-bunpro-jitai-font", () => ({ useBunproJitaiFont: () => undefined }));
-jest.mock("../../components/bunpro/bunpro-review-shortcuts", () => ({ BunproReviewShortcuts: () => null }));
+jest.mock("../../components/review-shortcuts", () => ({ ReviewShortcuts: () => null }));
 jest.mock("../../components/bunpro/bunpro-details-content", () => ({ BunproDetailsContent: () => null }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn(), push: mockPush, replace: mockReplace }), useLocalSearchParams: () => ({}) }));
@@ -117,7 +117,7 @@ it("finishes a lesson batch, saves only correct quiz answers, refreshes the next
   }
   await waitFor(() => expect(view.getByText("Lesson quiz complete")).toBeTruthy());
   expect(saved).toEqual([2, 1]);
-  fireEvent.press(view.getByText("Continue lessons"));
+  fireEvent.press(view.getByLabelText("Continue lessons"));
   await waitFor(() => expect(view.getByText("Lesson 3")).toBeTruthy());
   fireEvent.press(view.getByLabelText("Start Quiz"));
   await waitFor(() => expect(view.getByText("Quiz 3 ")).toBeTruthy());
@@ -125,7 +125,7 @@ it("finishes a lesson batch, saves only correct quiz answers, refreshes the next
   fireEvent.press(view.getByLabelText("Check answer"));
   fireEvent.press(view.getByLabelText("Next question"));
   await waitFor(() => expect(view.getByText("Continue lessons")).toBeTruthy());
-  fireEvent.press(view.getByText("Continue lessons"));
+  fireEvent.press(view.getByLabelText("Continue lessons"));
   await waitFor(() => expect(view.getByText("Lessons complete")).toBeTruthy());
   expect(quizBatches).toHaveLength(2);
   expect(saved).toEqual([2, 1, 3]);

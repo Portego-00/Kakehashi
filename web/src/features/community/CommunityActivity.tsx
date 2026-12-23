@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { MessageSquare } from "lucide-react";
 import type { SharedIssue } from "@/features/content/community";
 import { COMMUNITY_READ_EVENT, hasUnreadReply, readCommunityVisits, type ActivityReply } from "./activity";
@@ -16,36 +17,39 @@ export interface CommunityActivityItem {
 }
 
 export function useCommunityActivity(username: string | undefined) {
-  const [items, setItems] = useState<CommunityActivityItem[]>([]);
   const [visits, setVisits] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(Boolean(username));
-  const [error, setError] = useState("");
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    if (!username) return;
-    try {
+  const activity = useQuery({
+    queryKey: ["community", "activity", username],
+    enabled: Boolean(username),
+    staleTime: 60_000,
+    refetchInterval: 5 * 60_000,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true,
+    retry: false,
+    queryFn: async ({ signal }): Promise<CommunityActivityItem[]> => {
       const response = await fetch("/community/api?action=activity", { cache: "no-store", signal });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "Your activity could not be loaded.");
-      if (signal?.aborted) return;
-      setItems((payload.items || []).filter((item: CommunityActivityItem) => item.issue));
-      setError("");
-    } catch (cause) {
-      if (!signal?.aborted) setError(cause instanceof Error ? cause.message : "Your activity could not be loaded.");
-    } finally { if (!signal?.aborted) setLoading(false); }
-  }, [username]);
+      return (payload.items || []).filter((item: CommunityActivityItem) => item.issue);
+    },
+  });
   useEffect(() => {
-    const controller = new AbortController();
     const read = () => setVisits(username ? readCommunityVisits(window.localStorage, username) : {});
-    const initial = window.setTimeout(() => { setItems([]); setLoading(Boolean(username)); read(); void refresh(controller.signal); }, 0);
-    const poll = () => { if (document.visibilityState === "visible") void refresh(controller.signal); };
-    const timer = window.setInterval(poll, 60_000);
+    const initial = window.setTimeout(read, 0);
     window.addEventListener(COMMUNITY_READ_EVENT, read);
     window.addEventListener("storage", read);
-    window.addEventListener("focus", poll);
-    return () => { controller.abort(); window.clearTimeout(initial); window.clearInterval(timer); window.removeEventListener(COMMUNITY_READ_EVENT, read); window.removeEventListener("storage", read); window.removeEventListener("focus", poll); };
-  }, [username, refresh]);
+    return () => {
+      window.clearTimeout(initial);
+      window.removeEventListener(COMMUNITY_READ_EVENT, read);
+      window.removeEventListener("storage", read);
+    };
+  }, [username]);
+  const items = activity.data ?? [];
   const unread = (item: CommunityActivityItem) => hasUnreadReply(item.latestReply, visits[item.issue.id], item.participatedAt);
-  return { items, loading, error, refresh, unread, unreadCount: items.filter(unread).length };
+  return {
+    items, loading: activity.isLoading, error: activity.error?.message, refresh: activity.refetch,
+    unread, unreadCount: items.filter(unread).length,
+  };
 }
 
 export function CommunityActivity({ activity, query }: { activity: ReturnType<typeof useCommunityActivity>; query: string }) {

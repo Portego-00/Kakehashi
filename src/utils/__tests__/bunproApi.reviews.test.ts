@@ -64,3 +64,119 @@ it("hydrates coverage and saves knowledge grades through the same endpoints as w
   expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ action_type: "mark_known", deck_id: 5, reviewables: [["Vocab", 1], ["Vocab", 2]] });
   token.mockRestore();
 });
+
+const grammarGrade = {
+  reviewId: "10", reviewableId: 20, reviewableKind: "grammar" as const, payload, apiToken: "fixture-key",
+};
+const nextPage = { pending_attempt: [{ data: { id: "11" } }], total_pending_attempt_count: 1 };
+const saved = { id: 10, type: "review", attributes: { streak: 4, next_review: "2026-10-10T12:00:00Z" } };
+
+it.each([
+  { kind: "grammar" as const, upstream: "GrammarPoint", correct: true },
+  { kind: "vocab" as const, upstream: "Vocab", correct: false },
+])("hydrates the saved $kind review without dropping the returned queue", async ({ kind, upstream, correct }) => {
+  const grade = { ...payload, correct, only_review: null };
+  fetchMock.mockResponseOnce(JSON.stringify(nextPage));
+  fetchMock.mockResponseOnce(JSON.stringify({ data: [
+    { ...saved, id: "99" }, { ...saved, type: "ghost_review" }, saved,
+  ] }));
+
+  const response = await updateBunproReview({ ...grammarGrade, reviewableKind: kind, payload: grade });
+
+  expect(response).toEqual({ ...nextPage, updated_review: saved });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual(grade);
+  const [url, options] = fetchMock.mock.calls[1];
+  expect(new URL(String(url)).pathname).toBe("/api/frontend/reviews/hydrate_reviewables");
+  expect(options).toMatchObject({ method: "POST", headers: { Authorization: "Bearer fixture-key" } });
+  expect(JSON.parse(String(options?.body))).toEqual({ reviewables: [[upstream, 20]] });
+});
+
+it.each(["ghost_review", "self_study_review"] as const)("never fetches a regular stage for a %s", async reviewType => {
+  fetchMock.mockResponseOnce(JSON.stringify(nextPage));
+  await expect(updateBunproReview({ ...grammarGrade, reviewType })).resolves.toEqual(nextPage);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("uses the supplied stage without an extra network request", async () => {
+  fetchMock.mockResponseOnce(JSON.stringify({ updated_review: saved }));
+  await expect(updateBunproReview(grammarGrade)).resolves.toEqual({ updated_review: saved });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("uses the same saved key for both calls even if credentials change mid-save", async () => {
+  const token = jest.mocked(SecureStore.getItemAsync);
+  token.mockClear();
+  token.mockResolvedValueOnce("original-key");
+  fetchMock.mockResponseOnce("null");
+  fetchMock.mockResponseOnce(JSON.stringify({ data: [saved] }));
+  await expect(updateBunproReview({ ...grammarGrade, apiToken: undefined })).resolves.toEqual({ updated_review: saved });
+  expect(token).toHaveBeenCalledTimes(1);
+  for (const [, request] of fetchMock.mock.calls) {
+    expect(request?.headers).toMatchObject({ Authorization: "Bearer original-key" });
+  }
+});
+
+it("does not mistake a successful empty grade response for a failed save", async () => {
+  fetchMock.mockResponseOnce("", { status: 204 });
+  fetchMock.mockResponseOnce(JSON.stringify({ data: [saved] }));
+  await expect(updateBunproReview(grammarGrade)).resolves.toEqual({ updated_review: saved });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  { body: "{}", status: 503 },
+  { body: "null", status: 200 },
+  { body: JSON.stringify({ data: [{ ...saved, id: "99" }, { ...saved, attributes: null }] }), status: 200 },
+])("keeps the successful grade when the stage lookup returns $body ($status)", async ({ body, status }) => {
+  fetchMock.mockResponseOnce(JSON.stringify(nextPage));
+  fetchMock.mockResponseOnce(body, { status });
+  await expect(updateBunproReview(grammarGrade)).resolves.toEqual(nextPage);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+});
+
+it("does not retry or hydrate rejected normal grades", async () => {
+  fetchMock.mockResponseOnce("{}", { status: 503 });
+  await expect(updateBunproReview(grammarGrade)).rejects.toMatchObject({ status: 503 });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("rejects malformed review IDs before sending the grade", async () => {
+  fetchMock.mockResponseOnce("{}");
+  await expect(updateBunproReview({ ...grammarGrade, reviewId: "review:10" })).rejects.toMatchObject({ status: 400 });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+function stallNextRequest() {
+  fetchMock.mockImplementationOnce((_, options) => new Promise((_, reject) => {
+    options?.signal?.addEventListener("abort", () => reject(new Error("Aborted")));
+  }));
+}
+
+it("returns a timeout without retrying an unconfirmed grade", async () => {
+  jest.useFakeTimers();
+  try {
+    stallNextRequest();
+    const failure = expect(updateBunproReview(grammarGrade)).rejects.toMatchObject({ status: 408 });
+    await jest.advanceTimersByTimeAsync(20_000);
+    await failure;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+it("limits the optional lookup to three seconds without resubmitting the grade", async () => {
+  jest.useFakeTimers();
+  try {
+    fetchMock.mockResponseOnce(JSON.stringify(nextPage));
+    stallNextRequest();
+    const response = updateBunproReview(grammarGrade);
+    await jest.advanceTimersByTimeAsync(3000);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][1]?.signal?.aborted).toBe(true);
+    await expect(response).resolves.toEqual(nextPage);
+  } finally {
+    jest.useRealTimers();
+  }
+});

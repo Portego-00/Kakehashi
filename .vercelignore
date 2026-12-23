@@ -1,4 +1,15 @@
 *
+# Vercel filters the clone before running web/scripts/ignore-build.sh.
+# Keep commit history for git diff. Leave local config, hooks and logs excluded.
+!/.git/
+!/.git/HEAD
+!/.git/shallow
+!/.git/packed-refs
+!/.git/refs/
+!/.git/refs/**
+!/.git/objects/
+!/.git/objects/**
+
 !website
 !website/src
 !website/src/**

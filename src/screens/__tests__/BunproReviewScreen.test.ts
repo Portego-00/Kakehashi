@@ -1,21 +1,4 @@
-jest.mock("../../hooks/useFeatureFlags", () => ({ useFeatureFlag: () => true }));
-jest.mock("../../hooks/use-bunpro-voice-answer", () => ({ useBunproVoiceAnswer: jest.fn() }));
-jest.mock("../../components/ReviewPreviousAnswerCard", () => ({ ReviewPreviousAnswerCard: () => null }));
-jest.mock("../../utils/expoAvCompat", () => ({
-  Audio: {
-    Sound: {
-      createAsync: jest.fn(),
-    },
-  },
-}));
-
-jest.mock("../../utils/store", () => ({
-  useAuthStore: () => ({
-    userData: null,
-  }),
-}));
-
-import { parseFuriganaRuns } from "../BunproReviewScreen";
+import { parseFuriganaRuns } from "../../utils/bunpro-furigana";
 
 describe("parseFuriganaRuns", () => {
   it("keeps particles and punctuation out of ruby bases", () => {
@@ -34,6 +17,17 @@ describe("parseFuriganaRuns", () => {
       { kind: "ruby", base: "お金", reading: "おかね" },
       { kind: "text", text: "を" },
       { kind: "ruby", base: "使う", reading: "つかう" },
+    ]);
+  });
+
+  it("keeps a particle separate when the following kanji reading starts with the same kana", () => {
+    expect(parseFuriganaRuns("明日(あした)は早(はや)く起(お)き")).toEqual([
+      { kind: "ruby", base: "明日", reading: "あした" },
+      { kind: "text", text: "は" },
+      { kind: "ruby", base: "早", reading: "はや" },
+      { kind: "text", text: "く" },
+      { kind: "ruby", base: "起", reading: "お" },
+      { kind: "text", text: "き" },
     ]);
   });
 });

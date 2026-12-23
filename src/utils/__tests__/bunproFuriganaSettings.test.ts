@@ -35,3 +35,13 @@ it("persists Bunpro parity preferences and migrates older installs without losin
   expect(useSettingsStore.getState()).toMatchObject({ disableAutoProgressOnWrong: false, showDetailsOnWrongAnswer: false, answerFeedbackSoundEnabled: false, reviewKeyboardShortcutsEnabled: true });
   expect(useSettingsStore.getState().bunproStudyShortcuts.hint).toBe("h");
 });
+
+it("shows example translations on new installs and remembers an explicit hide setting", async () => {
+  expect(useSettingsStore.getInitialState().bunproHideExampleTranslations).toBe(false);
+  useSettingsStore.getState().setBunproHideExampleTranslations(true);
+  const saved = permanentStorage.getString("wanikani-settings")!;
+  useSettingsStore.setState({ bunproHideExampleTranslations: false });
+  permanentStorage.set("wanikani-settings", saved);
+  await useSettingsStore.persist.rehydrate();
+  expect(useSettingsStore.getState().bunproHideExampleTranslations).toBe(true);
+});

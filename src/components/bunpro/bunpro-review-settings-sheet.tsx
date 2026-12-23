@@ -288,6 +288,7 @@ export function BunproReviewSettingsSheet({
             {hasBunproApiKey ? (
               <>
                 {toggle("furigana", "bunproHideFurigana", "setBunproHideFurigana", "Hide Bunpro furigana")}
+                {toggle("hide-translation", "bunproHideExampleTranslations", "setBunproHideExampleTranslations", "Hide example translations by default")}
                 <Text style={[styles.help, { color: theme.textSecondary }]}>
                   Tap a word to keep its reading visible. Tap again to hide it. Readings reset on the next
                   question.

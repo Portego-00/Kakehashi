@@ -1,7 +1,7 @@
 import type { ScrollViewInstance } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import Animated, { useReducedMotion } from "react-native-reanimated";
+import Animated, { FadeInDown, useReducedMotion } from "react-native-reanimated";
 import { BunproResults } from "../components/bunpro/bunpro-results";
 import { BunproAnkiAnswer, BunproAnkiControls, BunproAnkiPane, cardLayout, revealTransition } from "../components/bunpro/bunpro-anki";
 import { StatusBar } from "expo-status-bar";
@@ -20,9 +20,10 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import type { KanaInputHandle } from "../components/TextToKanaInput";
 import KanaInput from "../components/TextToKanaInput";
-import ReviewKeyboardAvoidingView from "../components/ReviewKeyboardAvoidingView";
+import { BunproKeyboardPane } from "../components/bunpro/bunpro-keyboard-pane";
 import { useReviewKeyboardLayout } from "../hooks/useReviewKeyboardLayout";
 import { FOLDABLE_LAYOUT_METRICS, getIosDuoPosture } from "../utils/foldable-posture";
+import { duoPromptHorizontalPadding } from "../utils/review-layout";
 import { useSystemOcclusion } from "../utils/system-occlusion";
 import type {
   BunproJsonApiResource,
@@ -51,10 +52,20 @@ import { useBunproJitaiFont } from "../hooks/use-bunpro-jitai-font";
 import { playBunproFeedback } from "../utils/bunpro-feedback-audio";
 import { bunproStage, bunproProgression, type BunproProgression } from "../utils/bunpro-progression";
 import { DEFAULT_STUDY_SHORTCUTS, studyShortcutAction } from "../utils/bunpro-study-shortcuts";
-import { BunproReviewShortcuts } from "../components/bunpro/bunpro-review-shortcuts";
+import { ReviewShortcuts } from "../components/review-shortcuts";
 import { BunproStageIndicator } from "../components/bunpro/bunpro-stage-indicator";
 import { useBunproVoiceAnswer } from "../hooks/use-bunpro-voice-answer";
 import * as wanakana from "wanakana";
+import { parseFuriganaRuns, type FuriganaRun } from "../utils/bunpro-furigana";
+
+export { parseFuriganaRuns };
+
+// Lay out the entire correction immediately. Animating its width can clip
+// the last kana while the input changes into a longer accepted answer.
+const correctionTransition = FadeInDown?.duration(160).withInitialValues({
+  opacity: 0.35,
+  transform: [{ translateY: 4 }],
+});
 
 // sRGB equivalent of web/tokens.css --color-success (oklch(51% 0.14 150)).
 const BUNPRO_SUCCESS_COLOR = "#017b37";
@@ -122,21 +133,6 @@ type BunproReviewResultItem = {
   saveError?: string;
   audioSources?: { female_audio_url?: unknown; male_audio_url?: unknown };
 };
-
-type FuriganaRun =
-  | {
-      kind: "text";
-      text: string;
-    }
-  | {
-      kind: "ruby";
-      base: string;
-      reading: string;
-    };
-
-const trailingKanaRunPattern = /[\u3040-\u309F\u30A0-\u30FFー]+$/;
-const leadingKanaRunPattern = /^[\u3040-\u309F\u30A0-\u30FFー]+/;
-const kanjiLikeCharacterPattern = /[\u3400-\u4DBF\u4E00-\u9FFF々〆ヵヶ]/;
 
 function decodeParam(value: string | string[] | undefined): string {
   if (Array.isArray(value)) {
@@ -210,135 +206,6 @@ function sanitizeText(value: unknown): string {
     return "";
   }
   return decodeHtmlEntities(stripHtmlTags(value)).replace(/\s+/g, " ").trim();
-}
-
-function hasKanji(value: string): boolean {
-  return /[\u3400-\u4DBF\u4E00-\u9FFF々〆ヵヶ]/.test(value);
-}
-
-function normalizeKanaForRuby(value: string): string {
-  return wanakana
-    .toHiragana(value, { IMEMode: false })
-    .replace(/\s+/g, "");
-}
-
-function findFirstKanjiLikeIndex(value: string): number {
-  for (let index = 0; index < value.length; index += 1) {
-    if (kanjiLikeCharacterPattern.test(value[index] ?? "")) {
-      return index;
-    }
-  }
-  return -1;
-}
-
-function findLastKanjiLikeEndIndex(value: string): number {
-  for (let index = value.length - 1; index >= 0; index -= 1) {
-    if (kanjiLikeCharacterPattern.test(value[index] ?? "")) {
-      return index + 1;
-    }
-  }
-  return -1;
-}
-
-function splitFuriganaBase(
-  base: string,
-  reading: string
-): { prefix: string; rubyBase: string; suffix: string } | null {
-  const firstKanjiIndex = findFirstKanjiLikeIndex(base);
-  const lastKanjiEndIndex = findLastKanjiLikeEndIndex(base);
-
-  if (firstKanjiIndex < 0 || lastKanjiEndIndex <= firstKanjiIndex) {
-    return null;
-  }
-
-  const normalizedReading = normalizeKanaForRuby(reading);
-  const leadingText = base.slice(0, firstKanjiIndex);
-  const leadingKana = leadingText.match(trailingKanaRunPattern)?.[0] ?? "";
-  const leadingKanaStart = leadingText.length - leadingKana.length;
-  const shouldKeepLeadingKana =
-    leadingKana.length > 0 &&
-    normalizedReading.startsWith(normalizeKanaForRuby(leadingKana));
-  const rubyStart = shouldKeepLeadingKana ? leadingKanaStart : firstKanjiIndex;
-
-  const trailingText = base.slice(lastKanjiEndIndex);
-  const trailingKana = trailingText.match(leadingKanaRunPattern)?.[0] ?? "";
-  const shouldKeepTrailingKana =
-    trailingKana.length > 0 &&
-    normalizedReading.endsWith(normalizeKanaForRuby(trailingKana));
-  const rubyEnd = shouldKeepTrailingKana
-    ? lastKanjiEndIndex + trailingKana.length
-    : lastKanjiEndIndex;
-
-  return {
-    prefix: base.slice(0, rubyStart),
-    rubyBase: base.slice(rubyStart, rubyEnd),
-    suffix: base.slice(rubyEnd),
-  };
-}
-
-function appendFuriganaTextRun(runs: FuriganaRun[], text: string) {
-  if (!text) {
-    return;
-  }
-
-  const previousRun = runs[runs.length - 1];
-  if (previousRun?.kind === "text") {
-    previousRun.text += text;
-    return;
-  }
-
-  runs.push({ kind: "text", text });
-}
-
-export function parseFuriganaRuns(raw: string): FuriganaRun[] {
-  if (!raw) {
-    return [];
-  }
-
-  const source = raw.replace(/\s+/g, " ");
-  const runs: FuriganaRun[] = [];
-  const furiganaPattern = /([^\s（）()]+)(?:（([^）]+)）|\(([^)]+)\))/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = furiganaPattern.exec(source)) !== null) {
-    const [full, base, fullWidthReading, asciiReading] = match;
-    const reading = (fullWidthReading || asciiReading || "").trim();
-    const prefix = source.slice(lastIndex, match.index);
-
-    if (prefix.length > 0) {
-      appendFuriganaTextRun(runs, prefix);
-    }
-
-    if (base && reading && hasKanji(base)) {
-      const splitBase = splitFuriganaBase(base, reading);
-
-      if (!splitBase) {
-        appendFuriganaTextRun(runs, full);
-        lastIndex = match.index + full.length;
-        continue;
-      }
-
-      appendFuriganaTextRun(runs, splitBase.prefix);
-      runs.push({
-        kind: "ruby",
-        base: splitBase.rubyBase,
-        reading,
-      });
-      appendFuriganaTextRun(runs, splitBase.suffix);
-    } else {
-      appendFuriganaTextRun(runs, full);
-    }
-
-    lastIndex = match.index + full.length;
-  }
-
-  const tail = source.slice(lastIndex);
-  if (tail.length > 0) {
-    appendFuriganaTextRun(runs, tail);
-  }
-
-  return runs;
 }
 
 function formatBunproError(error: unknown): string {
@@ -708,7 +575,7 @@ export default function BunproReviewScreen({
   const { theme, isDark } = useTheme();
   const adaptiveDuoReviewLayout = useFeatureFlag("adaptive_duo_review_layout");
   const insets = useSafeAreaInsets();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight, fontScale = 1 } = useWindowDimensions();
   const systemOcclusion = useSystemOcclusion(insets, windowWidth, windowHeight);
   const duoPosture = getIosDuoPosture(insets, windowWidth, windowHeight, systemOcclusion);
   const reducedMotion = useReducedMotion();
@@ -998,7 +865,12 @@ export default function BunproReviewScreen({
   );
 
   const questionSentence = sanitizeQuestionContent(studyQuestionAttributes.content);
-  const questionParts = useMemo(() => questionSentence.split(/(?:_{2,}|＿{2,})/g).map(part => parseFuriganaRuns(part)), [questionSentence]);
+  const questionParts = useMemo(() => questionSentence.split(/(?:_{2,}|＿{2,})/g).map((part, index) => {
+    // The full stop belongs on the same line as the blank, including when
+    // the answer grows from two spaces into a long conjugation.
+    const punctuation = index ? part.match(/^[。、！？!?」』）]+/)?.[0] ?? "" : "";
+    return { punctuation, runs: parseFuriganaRuns(part.slice(punctuation.length)) };
+  }), [questionSentence]);
   const wordPrompt = sanitizeText(studyQuestionAttributes.word_prompt);
   const wordPromptRuns = useMemo(() => parseFuriganaRuns(wordPrompt), [wordPrompt]);
   const tenseHint = sanitizeText(studyQuestionAttributes.tense);
@@ -1057,6 +929,8 @@ export default function BunproReviewScreen({
   const {
     iosKeyboardAvoidingEnabled,
     sizingKeyboardHeight,
+    androidKeyboardHeight,
+    syncAndroidKeyboardMetrics,
   } = useReviewKeyboardLayout({
     windowWidth,
     windowHeight,
@@ -1069,9 +943,9 @@ export default function BunproReviewScreen({
     adaptiveDuoReviewLayout &&
     windowWidth > windowHeight &&
     windowHeight <= FOLDABLE_LAYOUT_METRICS.shortLandscapeMaxHeight;
-  const reclaimDuoCoverRightRail =
+  const reclaimRightRail =
     adaptiveDuoReviewLayout &&
-    duoPosture.isTopRightRailPosture &&
+    duoPosture.hasReclaimableRightRail &&
     !isShortLandscape;
   const effectiveKeyboardInset = sizingKeyboardHeight > 0
     ? Math.max(0, sizingKeyboardHeight - insets.bottom)
@@ -1100,16 +974,25 @@ export default function BunproReviewScreen({
         : 34;
   // Fit long clozes to the space above the controls. Keep the requested scale for
   // short prompts, and let very long sentences scroll instead of shrinking indefinitely.
-  const promptWidth = Math.min(780, windowWidth - insets.left - insets.right - 40);
+  // Center the prompt on the display and keep the text clear of the clock.
+  // Buttons below the status cluster can use the full width.
+  const railPadding = reclaimRightRail ? duoPromptHorizontalPadding(insets.right) : 0;
+  const promptWidth = Math.min(772, reclaimRightRail
+    ? windowWidth - 2 * railPadding
+    : windowWidth - insets.left - insets.right - 48);
   const columns = Math.max(1, Math.floor((isShortLandscape && !selfAssessment ? promptWidth * 0.42 : promptWidth) / 22));
   const isLong = plainQuestionText.length > columns * 1.5;
-  const compactPrompt = isCompactVerticalLayout || (isLong && promptWidth < 540);
+  const largeText = fontScale > 1.35 && promptWidth < 540;
+  const compactPrompt = isCompactVerticalLayout || largeText || (isLong && promptWidth < 540);
   const baseSize = isShortStandaloneVocabPrompt && selfAssessment ? 46 : compactSentenceBaseSize;
-  const requestedSize = Math.round(baseSize * (isCompactVerticalLayout ? Math.min(characterScale, 1.15) : characterScale));
-  const promptFontSize = isLong
+  // At the minimum preference (30%) a compact sentence would be 6pt,
+  // smaller than its reading. Keep both lines legible at that extreme.
+  const scale = isCompactVerticalLayout ? Math.min(characterScale, 1.15) : characterScale;
+  const requestedSize = Math.max(14, Math.round(baseSize * scale));
+  const fittedPromptSize = isLong
     ? Math.min(requestedSize, compactPrompt ? (isShortLandscape || isVeryTightVerticalLayout ? 18 : 22) : 32)
     : requestedSize;
-  const promptLineHeight = Math.round(promptFontSize * 1.35);
+
   const answerRevealed = Boolean(pendingOutcome || (selfAssessment && ankiRevealed));
   const normalizeCurrentAnswer = (value: string) => questionKind === "meaning"
     ? value.trim().toLocaleLowerCase().replace(/[.!?]+$/g, "").replace(/\s+/g, " ")
@@ -1368,7 +1251,8 @@ export default function BunproReviewScreen({
       outbox.enqueue({
         title: answer.title,
         save: async () => {
-          const response = await updateBunproReview({ reviewId: currentReviewId, reviewType: currentReviewType, payload: {
+          const response = await updateBunproReview({ reviewId: currentReviewId, reviewType: currentReviewType,
+            reviewableId: currentItem.data.attributes.reviewable_id, reviewableKind, payload: {
             review_session_id: reviewSessionId, correct: true, fsrs_input: null,
             loaded_review_ids: null, loaded_ghost_review_ids: null, loaded_self_study_review_ids: null,
             deck_id: null, only_review: itemOnlyReview,
@@ -1417,6 +1301,8 @@ export default function BunproReviewScreen({
         const response = continueWithoutSaving ? null : await updateBunproReview({
           reviewId: currentReviewId,
           reviewType: currentReviewType,
+          reviewableId: currentItem.data.attributes.reviewable_id,
+          reviewableKind,
           payload: {
             review_session_id: reviewSessionId,
             correct: outcome.correct,
@@ -1623,21 +1509,35 @@ export default function BunproReviewScreen({
     ? acceptedDisplayAnswers[revealedAnswerIndex] ?? canonicalAnswer
     : pendingOutcome ? pendingOutcome.correct || showDetailsOnWrong ? canonicalAnswer : pendingOutcome.enteredText
     : selfAssessment ? ankiRevealed ? canonicalAnswer : "　　" : inputValue.trim() || "　　";
-  const statusColor = pendingOutcome
-    ? pendingOutcome.correct
-      ? isDark ? "#75dca3" : BUNPRO_SUCCESS_COLOR
-      : theme.error
-    : accent;
+  // Fit one answer plus its punctuation on a line when possible. Keep
+  // a readable floor and allow very long answers to wrap and scroll.
+  const longestSuffix = Math.max(...questionParts.map(part => part.punctuation.length));
+  const answerColumns = Array.from(translatedPrompt).length + longestSuffix;
+  const availableLine = isShortLandscape && !selfAssessment ? promptWidth * 0.42 : promptWidth;
+  // React Native applies the system scale after our app's size preference.
+  // Reserve a short line of Japanese at accessibility sizes so the keyboard
+  // doesn't push the whole answer off screen. Keep the draft size stable.
+  const fitColumns = Math.max(largeText ? 7 : 1, answerRevealed ? answerColumns : 1);
+  const fitSize = Math.floor((availableLine - 14) / (fitColumns * fontScale));
+  const promptFontSize = questionParts.length > 1 && questionKind === "reading"
+    ? Math.min(fittedPromptSize, Math.max(14, Math.ceil(20 / fontScale), fitSize))
+    : fittedPromptSize;
+  const promptLineHeight = Math.round(promptFontSize * 1.35);
+  const readingSize = Math.min(11, Math.max(8, Math.round(promptFontSize * 0.55)));
+  const correctColor = isDark ? "#75dca3" : BUNPRO_SUCCESS_COLOR;
+  const statusColor = pendingOutcome ? (pendingOutcome.correct ? correctColor : theme.error) : accent;
+  const showingSolution = Boolean(!selfAssessment && pendingOutcome &&
+    ((!pendingOutcome.correct && showDetailsOnWrong) || revealedAnswerIndex !== null));
   const isFrozenOnResult = Boolean(pendingOutcome);
   const canSkip = allowSkipping && currentIndex + 1 < queue.length && !answerAlreadySaved;
   const canOverride = Boolean(pendingOutcome && !answerAlreadySaved && !selfAssessment);
-  const toolWidth = windowWidth - insets.left - insets.right;
-  // Use the entire row below the Duo status rail. A rotated cover still
-  // needs the split prompt layout, even though its width exceeds 620pt.
-  const availableWidth = toolWidth + (reclaimDuoCoverRightRail ? insets.right : 0);
-  const wideReview = availableWidth >= 620 && windowHeight > FOLDABLE_LAYOUT_METRICS.shortLandscapeMaxHeight;
+  const [footerHeight, setFooterHeight] = useState(0);
+  const footerTop = windowHeight - insets.bottom - effectiveKeyboardInset - footerHeight;
+  const protectFooter = reclaimRightRail && footerTop < systemOcclusion.topRightRailOcclusionBottom + 4;
+  const toolWidth = windowWidth - insets.left - (reclaimRightRail && !protectFooter ? 0 : insets.right);
+  const wideReview = toolWidth >= 620 && windowHeight > FOLDABLE_LAYOUT_METRICS.shortLandscapeMaxHeight;
   const inlineTools = wideReview && !selfAssessment;
-  const compactTools = inlineTools || isShortLandscape || toolWidth < (canSkip && canOverride ? 550 : canSkip || canOverride ? 450 : 380);
+  const compactTools = inlineTools || isShortLandscape || duoPosture.isCoverPortraitSideRail || toolWidth < (canSkip && canOverride ? 550 : canSkip || canOverride ? 450 : 380);
   const showToolLabels = !compactTools || (toolWidth >= 350 && !isShortLandscape);
   const showTools = !selfAssessment || pendingOutcome || (buttonless && answerRevealed);
   const lastChange = mixed ? mixed.bunproProgression :
@@ -1677,11 +1577,27 @@ export default function BunproReviewScreen({
     );
   }
 
+  const prioritizeVerdict = largeText && !selfAssessment;
+  const verdict = pendingOutcome ? (
+    <Animated.View entering={reducedMotion ? undefined : revealTransition} style={styles.verdict}>
+      <Ionicons name={pendingOutcome.correct ? "checkmark-circle" : "close-circle"} size={19} color={statusColor} />
+      <Text accessibilityLiveRegion="polite" style={[styles.feedbackText, { color: statusColor }]}>{pendingOutcome.correct ? "Correct" : "Incorrect"}</Text>
+      {showingSolution && questionParts.length > 1 ? (
+        <>
+          <Text accessible={false} style={{ color: mutedColor }}>·</Text>
+          <Text accessibilityLiveRegion="polite" style={[styles.feedbackText, { color: mutedColor }]}>
+            {acceptedDisplayAnswers.length > 1 ? `Answer ${(revealedAnswerIndex ?? 0) + 1} of ${acceptedDisplayAnswers.length}` : "Expected answer"}
+          </Text>
+        </>
+      ) : null}
+    </Animated.View>
+  ) : null;
+
   const secondaryTools = (
     <>
       {(!inlineTools || answerRevealed) && (!selfAssessment || acceptedDisplayAnswers.length > 1)
         ? tool(needsAnswerReveal ? "Show answer" : "Show alternatives",
-          needsAnswerReveal ? "Answer" : "Alts", "list-outline", revealNextAnswer, isAlternativesDisabled) : null}
+          needsAnswerReveal ? "Answer" : "Alts", needsAnswerReveal ? "eye-outline" : "swap-horizontal", revealNextAnswer, isAlternativesDisabled) : null}
       {canOverride && pendingOutcome ? tool(pendingOutcome.correct ? "Mark incorrect" : "Mark correct", "Override",
         pendingOutcome.correct ? "close-circle-outline" : "checkmark-circle-outline",
         () => { void submitCurrentAnswer(false, { ...pendingOutcome, correct: !pendingOutcome.correct }); }, Boolean(saveFailure)) : null}
@@ -1877,9 +1793,10 @@ export default function BunproReviewScreen({
         </View>
       ) : null}
       {!mixed ? <ReviewPreviousAnswerCard answer={previousAnswer} /> : null}
-      <BunproReviewShortcuts enabled={shortcutsEnabled && isActive && !reviewSettingsOpen && selfAssessment} questionKey={occurrenceId} onKey={handleShortcut} />
+      <ReviewShortcuts enabled={shortcutsEnabled && isActive && !reviewSettingsOpen && selfAssessment} questionKey={occurrenceId} onKey={handleShortcut} />
       <BunproReviewSettingsSheet mixed={Boolean(mixed)} visible={reviewSettingsOpen} onClose={() => setReviewSettingsOpen(false)} />
-      <ReviewKeyboardAvoidingView
+      <BunproKeyboardPane
+        androidKeyboardHeight={androidKeyboardHeight}
         testID="bunpro-review-keyboard-pane"
         bottomInset={insets.bottom}
         windowHeight={windowHeight}
@@ -1892,7 +1809,7 @@ export default function BunproReviewScreen({
               (isShortLandscape && !selfAssessment ? 12 : 0) + insets.left,
             paddingRight:
               (isShortLandscape && !selfAssessment ? 12 : 0) +
-              (reclaimDuoCoverRightRail ? 0 : insets.right),
+              (reclaimRightRail ? 0 : insets.right),
           },
         ]}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -1911,11 +1828,7 @@ export default function BunproReviewScreen({
             styles.promptArea,
             compactPrompt && styles.promptAreaCompact,
             selfAssessment && { paddingHorizontal: 16, paddingBottom: 8 },
-            // Short standalone vocab words sit vertically below the Duo top-right
-            // status rail, so keep horizontal padding symmetric to center them
-            // directly above the full-width bottom toolbar.
-            reclaimDuoCoverRightRail &&
-              !isShortStandaloneVocabPrompt && { paddingRight: 16 + insets.right },
+            reclaimRightRail && { paddingHorizontal: 16 },
           ]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={selfAssessment ? "none" : "on-drag"}
@@ -1929,16 +1842,35 @@ export default function BunproReviewScreen({
             scrollable={promptScrollable}
           >
           {isMasteryRepeat ? <Text style={[styles.questionLabel, { color: mutedColor }]}>Retrying missed item</Text> : null}
-          <Animated.View layout={selfAssessment && !reducedMotion ? cardLayout : undefined} style={[styles.promptText, selfAssessment && styles.ankiPrompt]}>
+          <Animated.View testID="bunpro-prompt-content" layout={!reducedMotion && (selfAssessment || answerRevealed) ? cardLayout : undefined} style={[
+            styles.promptText,
+            selfAssessment && styles.ankiPrompt,
+            reclaimRightRail && { paddingHorizontal: railPadding - 16 },
+          ]}>
           {tenseHint && (!selfAssessment || hintLevel >= 2 || answerRevealed) ? (
             <Text accessibilityElementsHidden={hintLevel < 2 && !answerRevealed} importantForAccessibility={hintLevel < 2 && !answerRevealed ? "no-hide-descendants" : "auto"} style={[styles.tenseLabel, compactPrompt && styles.tenseLabelCompact, { color: mutedColor, opacity: hintLevel >= 2 || answerRevealed ? 1 : 0 }]}>{tenseHint}</Text>
           ) : null}
 
           <View style={styles.rubyLine}>
-            {questionParts.map((runs, index) => <React.Fragment key={index}>
-              {index > 0 ? <Text style={[styles.answerInline, { fontFamily: jitaiFamily, fontSize: promptFontSize, lineHeight: promptLineHeight, borderBottomColor: statusColor, color: statusColor }]}>{translatedPrompt}</Text> : null}
-              <RubyText runs={runs} hideFurigana={hideFurigana} questionKey={`${occurrenceId}:${index}`} baseTextStyle={[styles.japaneseSentenceBase, { color: promptTextColor, fontSize: promptFontSize, lineHeight: promptLineHeight, fontFamily: jitaiFamily }]} readingTextStyle={[styles.japaneseSentenceReading, { color: mutedColor }]} />
-            </React.Fragment>)}
+            {questionParts.map(({ runs, punctuation }, index) => (
+              <React.Fragment key={index}>
+                {index > 0 ? (
+                  <Animated.View
+                    key={showingSolution ? revealedAnswerIndex ?? 0 : "draft"}
+                    entering={showingSolution && !reducedMotion ? correctionTransition : undefined}
+                    style={styles.clozeGroup}
+                  >
+                    <Text
+                      style={[styles.answerInline, { fontFamily: jitaiFamily, fontSize: promptFontSize, lineHeight: promptLineHeight, borderBottomColor: statusColor, color: statusColor }]}
+                    >{translatedPrompt}</Text>
+                    {punctuation ? (
+                      <Text style={{ color: promptTextColor, fontFamily: jitaiFamily, fontSize: promptFontSize, lineHeight: promptLineHeight }}>{punctuation}</Text>
+                    ) : null}
+                  </Animated.View>
+                ) : null}
+                <RubyText runs={runs} hideFurigana={hideFurigana} questionKey={`${occurrenceId}:${index}`} baseTextStyle={[styles.japaneseSentenceBase, { color: promptTextColor, fontSize: promptFontSize, lineHeight: promptLineHeight, fontFamily: jitaiFamily }]} readingTextStyle={{ color: mutedColor, fontSize: readingSize, lineHeight: readingSize + 1 }} />
+              </React.Fragment>
+            ))}
           </View>
 
           {showFrequency && reviewableKind === "vocab" && typeof reviewableAttributes.frequency_dictionary === "number" ? (
@@ -1959,6 +1891,7 @@ export default function BunproReviewScreen({
             </View>
           ) : null}
 
+          {prioritizeVerdict && verdict}
           {translationRuns.length > 0 && (!selfAssessment || answerRevealed || (questionKind !== "meaning" && hintLevel >= 1)) ? (
             <Text accessibilityElementsHidden={!answerRevealed && (questionKind === "meaning" || hintLevel < 1)} importantForAccessibility={!answerRevealed && (questionKind === "meaning" || hintLevel < 1) ? "no-hide-descendants" : "auto"} style={[styles.translationText, compactPrompt && styles.compactTranslation, { color: theme.textColor, opacity: answerRevealed || (questionKind !== "meaning" && hintLevel >= 1) ? 1 : 0 }]}>
               {translationRuns.map((run, index) => (
@@ -2038,18 +1971,15 @@ export default function BunproReviewScreen({
           ) : null}
           {!selfAssessment && answerRevealed && (showExpected || (questionParts.length === 1 && revealedAnswerIndex !== null)) ? (
             <View style={styles.pauseDetails}>
-              <Text selectable style={[styles.otherAnswer, { color: theme.textColor }]}>Expected answer · {displayAnswer}</Text>
+              {questionParts.length === 1 || (!pendingOutcome?.correct && !showingSolution) ? (
+                <Text selectable style={[styles.otherAnswer, { color: theme.textColor }]}>Expected answer · {displayAnswer}</Text>
+              ) : null}
               {showExpected && reviewableMeaning && reviewableMeaning !== displayAnswer ? (
                 <Text style={[styles.feedbackText, { color: mutedColor }]}>{reviewableMeaning}</Text>
               ) : null}
             </View>
           ) : null}
-          {pendingOutcome ? (
-            <Animated.View entering={reducedMotion ? undefined : revealTransition} style={styles.verdict}>
-              <Ionicons name={pendingOutcome.correct ? "checkmark-circle" : "close-circle"} size={19} color={statusColor} />
-              <Text accessibilityLiveRegion="polite" style={[styles.feedbackText, { color: statusColor }]}>{pendingOutcome.correct ? "Correct" : "Incorrect"}</Text>
-            </Animated.View>
-          ) : null}
+          {!prioritizeVerdict && verdict}
           </BunproAnkiPane>
           </Animated.View>
           {showContext && reviewableKind === "vocab" && answerRevealed ? <TouchableOpacity accessibilityRole="button" onPress={() => openDetails("Context")} style={{ minHeight: 44, padding: 12 }}><Text style={{ color: theme.textColor }}>Show context</Text></TouchableOpacity> : null}
@@ -2067,11 +1997,13 @@ export default function BunproReviewScreen({
 
         <View
           testID="bunpro-review-footer"
+          onLayout={reclaimRightRail ? event => setFooterHeight(event.nativeEvent.layout.height) : undefined}
           pointerEvents="box-none"
           style={[
             styles.bottomArea,
+            protectFooter && { paddingRight: insets.right + 16 },
             inlineTools && styles.wideBottom,
-            isCompactVerticalLayout && styles.bottomAreaCompact,
+            (isCompactVerticalLayout || largeText) && styles.bottomAreaCompact,
             isShortLandscape && !selfAssessment && styles.bottomAreaCompactLandscape,
           ]}
         >
@@ -2099,8 +2031,8 @@ export default function BunproReviewScreen({
               <View testID="bunpro-review-toolbar" style={[styles.resultActionsRow, inlineTools && styles.inlineTools]}>
                 {reviewableKind === "grammar" ? (
                   <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Hint level ${hintLevel} of 4`} disabled={isSubmitting} style={[styles.tool, compactTools && styles.compactTool]} onPress={() => setHintLevel(level => (level + 1) % 5)}>
-                    <Text style={[styles.hintDots, { color: theme.textColor }]}>{ "●".repeat(hintLevel)}{"○".repeat(4 - hintLevel)}</Text>
-                    {showToolLabels ? <Text style={[styles.toolText, compactTools && styles.compactToolText, { color: theme.textColor }]}>Hints</Text> : null}
+                    <Text allowFontScaling={false} numberOfLines={1} style={[styles.hintDots, { color: theme.textColor }]}>{ "●".repeat(hintLevel)}{"○".repeat(4 - hintLevel)}</Text>
+                    {showToolLabels ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.toolText, compactTools && styles.compactToolText, { color: theme.textColor }]}>Hints</Text> : null}
                   </TouchableOpacity>
                 ) : null}
                 {((!inlineTools && !selfAssessment) || pendingOutcome) ? tool("Undo answer", "Undo", "arrow-undo-outline", () => undoAnswer(),
@@ -2150,6 +2082,7 @@ export default function BunproReviewScreen({
                 )}
                 <KanaInput
                   ref={inputRef}
+                  onFocus={Platform.OS === "android" ? syncAndroidKeyboardMetrics : undefined}
                   onKanaChange={(nextKana) => {
                     if (commitLockRef.current || !activeRef.current || (answerAlreadySaved && !isMasteryRepeat) || saveFailure) {
                       inputRef.current?.setInputText?.(pendingOutcome?.enteredText ?? inputValueRef.current);
@@ -2227,7 +2160,7 @@ export default function BunproReviewScreen({
             {inlineTools ? <View style={[styles.resultActionsRow, styles.inlineTools]}>{secondaryTools}</View> : null}
           </View>
         </View>
-      </ReviewKeyboardAvoidingView>
+      </BunproKeyboardPane>
     </SafeAreaView>
   );
 }
@@ -2317,7 +2250,7 @@ const styles = StyleSheet.create({
     gap: 10,
     flexShrink: 1,
   },
-  reviewMetadata: { height: 30, paddingLeft: 122, gap: 6, flexDirection: "row", justifyContent: "flex-end", alignItems: "center" },
+  reviewMetadata: { minHeight: 30, paddingLeft: 122, gap: 6, flexDirection: "row", justifyContent: "flex-end", alignItems: "center" },
   headerStatsText: {
     flexShrink: 1,
     fontSize: 16,
@@ -2367,7 +2300,7 @@ const styles = StyleSheet.create({
   ankiPrompt: { flexGrow: 1, justifyContent: "center", paddingVertical: 16 },
   ankiExtras: { width: "100%", maxWidth: 540, flexDirection: "row", alignItems: "center" },
   ankiExtra: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8 },
-  verdict: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 10 },
+  verdict: { flexDirection: "row", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: 6, marginTop: 10 },
   pauseDetails: { marginTop: 10, gap: 4 },
   otherAnswer: { fontSize: 17, fontWeight: "600", textAlign: "center" },
   compactTranslation: { fontSize: 15, lineHeight: 20, marginTop: 8 },
@@ -2402,12 +2335,9 @@ const styles = StyleSheet.create({
     lineHeight: 44,
     fontWeight: "500",
   },
-  japaneseSentenceReading: {
-    fontSize: 11,
-    lineHeight: 12,
-  },
+  clozeGroup: { flexDirection: "row", maxWidth: "100%", alignItems: "flex-end" },
   answerInline: {
-    maxWidth: "100%",
+    flexShrink: 1,
     borderBottomWidth: 2,
     fontWeight: "700",
     fontSize: 34,

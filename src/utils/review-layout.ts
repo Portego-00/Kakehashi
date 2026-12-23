@@ -489,6 +489,11 @@ export function resolveReviewPausedDetailsHeight({
   );
 }
 
+/** Center prompts on the display while keeping text clear of the Duo status cluster. */
+export function duoPromptHorizontalPadding(rightInset: number, hasWrapUpPill = false) {
+  return Math.max(rightInset + 10, hasWrapUpPill ? 96 : 94);
+}
+
 export interface ReviewRightRailReclaimLayout {
   reclaimPortraitRightSafeArea: boolean;
   reclaimAnswerRightSafeArea: boolean;
@@ -664,10 +669,7 @@ export function resolveReviewRightRailReclaim({
   const reclaimPromptRightSafeArea =
     reclaimPortraitRightSafeArea && !isContextHintVisible;
   const duoCoverPromptHorizontalPadding = reclaimPromptRightSafeArea
-    ? Math.max(
-        insets.right + 10,
-        sessionHasFloatingWrapUpPill ? 96 : 94,
-      )
+    ? duoPromptHorizontalPadding(insets.right, sessionHasFloatingWrapUpPill)
     : 0;
   const srsTopPopupLeftInset =
     safeContentWidth <= 430

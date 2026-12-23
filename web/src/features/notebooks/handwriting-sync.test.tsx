@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyNotebookMutation, createNotebookState, type NotebookState } from "./model";
@@ -17,7 +17,7 @@ const save = vi.fn<() => Promise<NotebookState>>();
 async function tick(ms = 0) { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); }
 
 function ReadingNotebook() {
-  const store = useNotebooks();
+  const store = useNotebooks({ live: true });
   const drawingPage = store.state.pages.find((page) => page.id === "drawing") ?? initial.pages[0];
   const otherPage = store.state.pages.find((page) => page.id === "grammar") ?? initial.pages[1];
   const drawingDraft = usePageDraft(drawingPage, store.scope, save);
@@ -53,6 +53,22 @@ beforeEach(() => {
 afterEach(() => { cleanup(); client.clear(); focusManager.setFocused(undefined); vi.unstubAllGlobals(); vi.useRealTimers(); localStorage.clear(); sessionStorage.clear(); });
 
 describe("native handwriting appearing in an open web notebook", () => {
+  it("only polls while the notebook is open and still refreshes stale data on return", async () => {
+    const reader = renderHook(() => useNotebooks(), {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    const workspace = mount();
+    await tick(30_002);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    workspace.unmount();
+    savePencilKitFromIPad();
+    await tick(180_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await act(async () => { focusManager.setFocused(false); focusManager.setFocused(true); });
+    await tick(2);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(reader.result.current.revision).toBe(2);
+  });
   it("refreshes even a fresh cached blank on focus and preserves another page's unsaved recovery", async () => {
     mount(); await tick();
     expect(screen.getByLabelText("Empty handwriting area")).toBeInTheDocument();

@@ -67,7 +67,7 @@ Vercel builds the web app automatically from `main` only. Branches and pull requ
 
 The [ignored build step](scripts/ignore-build.sh) compares the current commit with the last successful deployment. It skips mobile-only and documentation-only changes. It builds for changes to `web/`, `shared/`, or the web app's shared files in `src/` and `assets/`. If Git cannot compare the commits, Vercel builds to avoid missing an update.
 
-When adding a web dependency under `src/` or `assets/`, add its file pattern and any missing parent directories to the [repository upload list](../.vercelignore). The build check reads the same file patterns. Run `npm --prefix web test -- scripts/tests/ignore-build.test.mjs` from the repository root to test the rules.
+Vercel applies the [repository upload list](../.vercelignore) before the build check. Keep the Git history entries so the check can compare commits. When adding a web dependency under `src/` or `assets/`, add its file pattern and any missing parent directories to the list. The build check reads the same file patterns. Run `npm --prefix web test -- scripts/tests/ignore-build.test.mjs` from the repository root to test a filtered shallow clone.
 
 ### Manual deployment
 
@@ -80,6 +80,8 @@ npx vercel deploy --prod --skip-domain --yes --local-config web/vercel.json
 Check the returned deployment URL before promoting it with `npx vercel promote <deployment-url> --yes`. Browser smoke checks can target an existing build with `PLAYWRIGHT_BASE_URL=<url> npm --prefix web run test:e2e -- web-feedback.spec.ts core-review-sync.spec.ts`.
 
 ### Checking hosting usage
+
+The navigation bar, More menu and dashboard load linked pages on demand. Community activity and the dashboard review count refresh every five minutes while visible. The count also checks at the next hourly rollover. Only the notebook workspace polls for changes from other devices every 30 seconds. Other views reuse notebook data and refresh stale data on return. Study-time tracking runs independently.
 
 Run `npm run test:e2e -- traffic.spec.ts` from `web/` against a production build. Next.js prefetch behavior differs in development. The test checks that the demo dashboard makes no subject detail requests before a click. Keep automatic prefetch off links in large subject grids and study lists. [Vercel counts CDN requests](https://vercel.com/docs/manage-cdn-usage#cdn-requests) for pages, static assets and functions, including background requests.
 

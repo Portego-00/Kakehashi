@@ -96,8 +96,8 @@ export function VoiceSettingsSection() {
               <Text
                 style={[styles.settingSubtext, { color: theme.textSecondary }]}
               >
-                Automatically play audio after answering vocabulary reading
-                questions
+                Play pronunciation after vocabulary reading answers. In Anki
+                mode, audio plays when you reveal a reading or a grouped card.
               </Text>
             </View>
             <Switch

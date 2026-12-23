@@ -86,13 +86,13 @@ export function Dashboard() {
   const needsLevelTiming = visibleSections.includes("level-timing");
   const currentUser = useQuery(userQuery());
   const assignments = useQuery(assignmentsQuery());
-  const availableReviewCount = useQuery({ ...availableReviewCountQuery(), enabled: needsDailyStudy });
   const needsStatistics = visibleSections.some(id => ["study-pulse", "recent-mistakes", "critical-items", "today-study"].includes(id));
   const statistics = useQuery({ ...reviewStatisticsQuery(), enabled: needsStatistics });
   const liveUser = currentUser.data ?? user;
   const userId = waniKaniUserId(liveUser ?? user);
   const currentVacationStartedAt = vacationStartedAt(liveUser);
   const isOnVacation = Boolean(currentVacationStartedAt);
+  const availableReviewCount = useQuery({ ...availableReviewCountQuery(), enabled: needsDailyStudy && !isOnVacation });
   // Leaving the quiz hands the last undoable grade to the outbox. Resume that
   // delivery here even if the user never starts another review.
   useReviewSync(username, Boolean(!isDemo && !isOnVacation && assignments.isSuccess && user), () => {

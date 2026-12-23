@@ -11,22 +11,25 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import Animated, { FadeInLeft, FadeInRight, useReducedMotion } from "react-native-reanimated";
 import PagerView from "react-native-pager-view";
+import { useDetailsHeroLayout } from "../../utils/safe-area";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BunproContext } from "./BunproContext";
 import { BunproCoverage } from "./bunpro-coverage";
 import type { BunproLearnContentItem } from "../../types/bunpro";
 import { BunproApiError, getBunproReviewableDetails } from "../../utils/bunproApi";
+import { parseFuriganaRuns } from "../../utils/bunpro-furigana";
 import { useBunproAudio } from "../../hooks/useBunproAudio";
 import { useOptionalScreenIsFocused } from "../../utils/navigation-focus";
 import { stripFuriganaAndTags } from "../../utils/japaneseHtmlNormalization";
 import { isPortegoUsername } from "../../utils/portegoAccess";
-import { useAuthStore } from "../../utils/store";
+import { useAuthStore, useSettingsStore } from "../../utils/store";
 import { getBestContrastTextColor } from "../../utils/subjectColors";
 import { useTheme } from "../../utils/theme";
 
 export type BunproDetailKind = "grammar" | "vocab";
-type BunproDetailsTab = "Meaning" | "Examples" | "Context" | "Resources";
+type BunproDetailsTab = "Meaning" | "Examples" | "Context";
 
 export type BunproNativeDetailsProps = {
   kind: BunproDetailKind;
@@ -34,6 +37,7 @@ export type BunproNativeDetailsProps = {
   content?: BunproLearnContentItem;
   initialTab?: BunproDetailsTab;
   lessonSubtitle?: string;
+  lessonDirection?: "next" | "previous";
   advanceLesson?: { label: string; onAdvance: () => void };
   deckId?: number;
   footer?: React.ReactNode;
@@ -53,23 +57,11 @@ type HtmlTextRun = {
   accent: boolean;
 };
 
-type FuriganaRun =
-  | {
-      kind: "text";
-      text: string;
-      strong: boolean;
-    }
-  | {
-      kind: "ruby";
-      base: string;
-      reading: string;
-      strong: boolean;
-    };
-
 type BunproExampleItem = {
   id: string;
   japaneseHtml: string;
   translationHtml: string;
+  noteHtml: string;
   level: string;
   order: number;
   femaleAudioUrl: string;
@@ -89,7 +81,7 @@ type BunproWriteupBlock =
 type BunproDetailsPayload = BunproLearnContentItem;
 type BunproIncludedResource = NonNullable<BunproDetailsPayload["included"]>[number];
 
-const TAB_TITLES = ["Meaning", "Examples", "Resources"] as const;
+const TAB_TITLES = ["Meaning", "Examples"] as const;
 const conjugationSlugs = new Set(["う-Verbs", "る-Verbs", "する", "くる", "るverb-ない", "うverb--ない", "る-verb-past", "う-verb-past", "る-verb-neg-past", "う-verb-neg-past", "verb-て", "verbて-request", "ている1", "よう-おう", "たい", "Verb[potential]", "命令形", "ば", "たら", "causative", "Verb[passive]", "causative-passive", "てください", "ましょう"]);
 
 function decodeHtmlEntities(value: string): string {
@@ -106,35 +98,8 @@ function stripRawTags(value: string): string {
   return value.replace(/<[^>]*>/g, "");
 }
 
-function hasKanji(value: string): boolean {
-  return /[\u3400-\u4DBF\u4E00-\u9FFF々〆ヵヶ]/.test(value);
-}
-
 function normalizeExampleFurigana(html: string): string {
-  let normalized = decodeHtmlEntities(html).replace(/<br\s*\/?\s*>/gi, "\n");
-
-  normalized = normalized.replace(
-    /<ruby[^>]*>([\s\S]*?)<\/ruby>/gi,
-    (_match, inner: string) => {
-      const readingMatch = inner.match(/<rt[^>]*>([\s\S]*?)<\/rt>/i);
-      const reading = readingMatch
-        ? decodeHtmlEntities(stripRawTags(readingMatch[1]).trim())
-        : "";
-      const base = decodeHtmlEntities(
-        stripRawTags(
-          inner
-            .replace(/<rt[^>]*>[\s\S]*?<\/rt>/gi, "")
-            .replace(/<rp[^>]*>[\s\S]*?<\/rp>/gi, "")
-        ).trim()
-      );
-
-      if (base && reading) {
-        return `${base}（${reading}）`;
-      }
-
-      return base || reading;
-    }
-  );
+  let normalized = normalizeRuby(decodeHtmlEntities(html)).replace(/<br\s*\/?\s*>/gi, "\n");
 
   // Convert kanji[reading] format to kanji（reading）.
   normalized = normalized.replace(/([^\s\[\]]+)\[([^\]]+)\]/g, "$1（$2）");
@@ -172,44 +137,10 @@ function splitStrongSegments(raw: string): HtmlSegment[] {
   return segments;
 }
 
-function parseFuriganaRuns(raw: string): FuriganaRun[] {
-  const segments = splitStrongSegments(raw);
-  const runs: FuriganaRun[] = [];
-  const furiganaPattern = /([^\s（）()]+)(?:（([^）]+)）|\(([^)]+)\))/g;
-
-  segments.forEach((segment) => {
-    let lastIndex = 0;
-    let match: RegExpExecArray | null;
-
-    while ((match = furiganaPattern.exec(segment.text)) !== null) {
-      const [full, base, fullWidthReading, asciiReading] = match;
-      const reading = fullWidthReading || asciiReading || "";
-      const prefix = segment.text.slice(lastIndex, match.index);
-      if (prefix.length > 0) {
-        runs.push({ kind: "text", text: prefix, strong: segment.strong });
-      }
-
-      if (hasKanji(base)) {
-        runs.push({
-          kind: "ruby",
-          base,
-          reading,
-          strong: segment.strong,
-        });
-      } else {
-        runs.push({ kind: "text", text: full, strong: segment.strong });
-      }
-
-      lastIndex = match.index + full.length;
-    }
-
-    const tail = segment.text.slice(lastIndex);
-    if (tail.length > 0) {
-      runs.push({ kind: "text", text: tail, strong: segment.strong });
-    }
-  });
-
-  return runs;
+function parseExampleRuns(raw: string) {
+  return splitStrongSegments(raw).flatMap(({ text, strong }) =>
+    parseFuriganaRuns(text).map(run => ({ ...run, strong }))
+  );
 }
 
 function normalizeRuby(value: string): string {
@@ -616,6 +547,7 @@ function toExampleItem(
     id: resource.id,
     japaneseHtml,
     translationHtml: typeof attributes.translation === "string" ? attributes.translation : "",
+    noteHtml: typeof attributes.extra_info === "string" ? attributes.extra_info : "",
     level: formatLevel(cleanHtmlText(attributes.level)),
     order,
     femaleAudioUrl: typeof attributes.female_audio_url === "string" ? attributes.female_audio_url : "",
@@ -681,7 +613,7 @@ function JapaneseFuriganaText({
   strongBaseTextStyle,
   strongReadingTextStyle,
 }: JapaneseFuriganaTextProps) {
-  const runs = useMemo(() => parseFuriganaRuns(value), [value]);
+  const runs = useMemo(() => parseExampleRuns(value), [value]);
 
   if (runs.length === 0) {
     return null;
@@ -793,19 +725,28 @@ function DetailField({ label, value, color, mutedColor }: DetailFieldProps) {
 }
 
 /** Native presentation shared by Bunpro information pages and lesson batches. */
-export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content, initialTab: requestedTab = "Meaning", lessonSubtitle, advanceLesson, deckId, footer, onBack }: BunproNativeDetailsProps) {
+export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content, initialTab: requestedTab = "Meaning", lessonSubtitle, lessonDirection, advanceLesson, deckId, footer, onBack }: BunproNativeDetailsProps) {
   const { theme, isDark } = useTheme();
   const { userData } = useAuthStore();
   const insets = useSafeAreaInsets();
   const focused = useOptionalScreenIsFocused();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const { bodyHorizontalInsets, systemOcclusion } = useDetailsHeroLayout(insets, width, height);
+  const [panelHeight, setPanelHeight] = useState(0);
+  const pageInsets = panelHeight < systemOcclusion.topRightRailOcclusionBottom ? insets : bodyHorizontalInsets;
 
   const isPortegoUser = isPortegoUsername(userData?.username);
 
-  const tabs: readonly BunproDetailsTab[] = kindParam === "vocab" ? ["Meaning", "Examples", "Context", "Resources"] : TAB_TITLES;
+  const tabs: readonly BunproDetailsTab[] = kindParam === "vocab" ? ["Meaning", "Examples", "Context"] : TAB_TITLES;
   const initialTab = Math.max(0, tabs.indexOf(requestedTab));
   const contentBottomPadding = footer ? 28 : insets.bottom + 28;
   const [activeTabIndex, setActiveTabIndex] = useState(initialTab);
+  const hideByDefault = useSettingsStore(state => state.bunproHideExampleTranslations);
+  const [showTranslations, setShowTranslations] = useState(() => !hideByDefault);
+  const reducedMotion = useReducedMotion();
+  const lessonEntry = !lessonDirection || reducedMotion
+    ? undefined
+    : (lessonDirection === "next" ? FadeInRight : FadeInLeft).duration(230);
   const [structureMode, setStructureMode] = useState<StructureMode>("casual");
   const [isLoading, setIsLoading] = useState(!content);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -1112,12 +1053,13 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
 
   const switchTab = useCallback((index: number) => {
     setActiveTabIndex(index);
-    pagerRef.current?.setPage(index);
+    if (reducedMotion) pagerRef.current?.setPageWithoutAnimation(index);
+    else pagerRef.current?.setPage(index);
     void stopActiveSound();
-  }, [stopActiveSound]);
+  }, [reducedMotion, stopActiveSound]);
 
   const renderExampleCard = useCallback(
-    (example: BunproExampleItem) => {
+    (example: BunproExampleItem, includeTranslation = true) => {
       const exampleAudioKey = `example-${example.id}`;
       const hasAudio =
         (typeof example.femaleAudioUrl === "string" && example.femaleAudioUrl.trim().length > 0) ||
@@ -1143,12 +1085,27 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
           />
 
           {example.translationHtml ? (
+            <View
+              pointerEvents={includeTranslation ? "auto" : "none"}
+              accessibilityElementsHidden={!includeTranslation}
+              importantForAccessibility={includeTranslation ? "auto" : "no-hide-descendants"}
+              style={{ opacity: includeTranslation ? 1 : 0 }}
+            >
+              <RichText
+                value={example.translationHtml}
+                textStyle={[styles.exampleTranslation, { color: mutedTextColor }]}
+                strongTextStyle={{ color: accent, fontWeight: "700" }}
+                accentTextStyle={{ color: accent }}
+                strikeTextStyle={styles.strikeText}
+              />
+            </View>
+          ) : null}
+
+          {example.noteHtml ? (
             <RichText
-              value={example.translationHtml}
-              textStyle={[styles.exampleTranslation, { color: mutedTextColor }]}
-              strongTextStyle={{ color: accent, fontWeight: "700" }}
-              accentTextStyle={{ color: accent }}
-              strikeTextStyle={styles.strikeText}
+              value={example.noteHtml}
+              textStyle={[styles.paragraphSubtle, { color: mutedTextColor }]}
+              strongTextStyle={{ fontWeight: "600" }}
             />
           ) : null}
 
@@ -1166,6 +1123,8 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
 
               {hasAudio ? (
                 <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={playingAudioKey === exampleAudioKey ? "Stop example audio" : "Play example audio"}
                   style={[styles.playButtonSmall, { borderColor: panelBorder }]}
                   onPress={() => {
                     void playAudio(exampleAudioKey, [example.femaleAudioUrl, example.maleAudioUrl]);
@@ -1175,12 +1134,12 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
                     <ActivityIndicator size="small" color={accent} />
                   ) : (
                     <Ionicons
-                      name={playingAudioKey === exampleAudioKey ? "pause" : "play"}
+                      name={playingAudioKey === exampleAudioKey ? "stop" : "play"}
                       size={15}
                       color={accent}
                     />
                   )}
-                  <Text style={[styles.playButtonSmallText, { color: theme.textColor }]}>Play</Text>
+                  <Text style={[styles.playButtonSmallText, { color: theme.textColor }]}>{playingAudioKey === exampleAudioKey ? "Stop" : "Play"}</Text>
                 </TouchableOpacity>
               ) : null}
             </View>
@@ -1203,20 +1162,50 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
   const hasStructureSection = Boolean(casualStructure || politeStructure);
   const hasAboutSection = !isVocab && aboutBlocks.length > 0;
   const hasMeaningsSection = englishGlosses.length > 0 || acceptedAnswers.length > 0;
-  const hasMetadataSection = metadataTags.length > 0;
-  const hasDiscussionSection = Boolean(discourseLink);
-  const resourcesFirstSection = hasMeaningsSection
-    ? "meanings"
-    : hasMetadataSection
-      ? "metadata"
-      : hasDiscussionSection
-        ? "discussion"
-        : null;
+
+  const backButton = (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel="Back"
+      style={styles.iconButton}
+      onPress={onBack}
+      activeOpacity={0.78}
+    >
+      <Ionicons name="chevron-back" size={24} color={theme.textColor} />
+    </TouchableOpacity>
+  );
+  const navigationBar = (
+    <View
+      pointerEvents="box-none"
+      style={[
+        styles.topRow,
+        {
+          top: insets.top > 0 ? insets.top + 8 : 16,
+          left: 12 + insets.left,
+          right: 12 + insets.right,
+        },
+      ]}
+    >
+      {backButton}
+      {discourseLink ? (
+        <TouchableOpacity
+          accessibilityRole="link"
+          accessibilityLabel="Open Bunpro discussion"
+          style={styles.iconButton}
+          onPress={openDiscourse}
+          activeOpacity={0.78}
+        >
+          <Ionicons name="open-outline" size={21} color={theme.textColor} />
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
 
   if (!isPortegoUser) {
     return (
       <View style={[styles.gatedContainer, { backgroundColor: theme.backgroundColor }]}>
         <StatusBar style={theme.statusBarStyle} />
+        {navigationBar}
         <Ionicons name="lock-closed-outline" size={24} color={theme.textSecondary} />
         <Text style={[styles.gatedTitle, { color: theme.textColor }]}>Bunpro Beta Is Portego-Only</Text>
         <Text style={[styles.gatedSubtitle, { color: theme.textSecondary }]}>This page is currently enabled only for the Portego account.</Text>
@@ -1228,6 +1217,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
     return (
       <View style={[styles.centerContent, { backgroundColor: theme.backgroundColor }]}>
         <StatusBar style={theme.statusBarStyle} />
+        {navigationBar}
         <ActivityIndicator size="large" color={accent} />
         <Text style={[styles.loadingText, { color: mutedTextColor }]}>Loading Bunpro details...</Text>
       </View>
@@ -1238,107 +1228,27 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
     return (
       <View style={[styles.centerContent, { backgroundColor: theme.backgroundColor }]}>
         <StatusBar style={theme.statusBarStyle} />
+        {navigationBar}
         <Ionicons name="alert-circle-outline" size={44} color={theme.error} />
         <Text style={[styles.errorText, { color: theme.error }]}>{errorMessage}</Text>
         <TouchableOpacity
+          accessibilityRole="button"
           style={[styles.retryButton, { backgroundColor: accent }]}
           onPress={() => {
             void loadDetails();
           }}
         >
-          <Text style={styles.retryButtonText}>Retry</Text>
+          <Text style={[styles.retryButtonText, { color: accentOnTextColor }]}>Retry</Text>
         </TouchableOpacity>
       </View>
     );
   }
 
-  return (
-    <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
-      <StatusBar style={theme.statusBarStyle} />
-
-      <View
-        style={[
-          styles.topPanel,
-          {
-            backgroundColor: theme.cardBackground,
-            borderBottomColor: panelBorder,
-            paddingTop: insets.top > 0 ? insets.top + 8 : 16,
-            paddingLeft: 16 + insets.left,
-            paddingRight: 16 + insets.right,
-          },
-        ]}
-      >
-        <View
-          style={[
-            styles.topRow,
-            {
-              top: insets.top > 0 ? insets.top + 8 : 16,
-              left: 16 + insets.left,
-              right: 16 + insets.right,
-            },
-          ]}
-        >
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            style={styles.iconButton}
-            onPress={onBack}
-            activeOpacity={0.78}
-          >
-            <Ionicons name="arrow-back" size={24} color={theme.textColor} />
-          </TouchableOpacity>
-
-          <View style={styles.topRowSpacer} />
-
-          {discourseLink ? (
-            <TouchableOpacity
-              style={styles.iconButton}
-              onPress={openDiscourse}
-              activeOpacity={0.78}
-            >
-              <Ionicons name="open-outline" size={21} color={theme.textColor} />
-            </TouchableOpacity>
-          ) : (
-            <View style={styles.iconButton} />
-          )}
-        </View>
-
-        <ScrollView
-          style={{ maxHeight: Math.max(90, height * 0.32) }}
-          contentContainerStyle={styles.subjectBlock}
-          showsVerticalScrollIndicator={false}
-        >
-          <Text style={[styles.kindOverline, { color: mutedTextColor }]}>{kindLabel} {lessonSubtitle ? "Lesson" : "Info"}</Text>
-          <Text style={[styles.headerInfo, { color: theme.textColor }]}>{lessonSubtitle ?? headerInfo}</Text>
-
-          <Text style={[styles.subjectTitle, { color: accent }]}>{title}</Text>
-          {reading ? <Text style={[styles.subjectReading, { color: mutedTextColor }]}>{reading}</Text> : null}
-          {primaryGloss ? (
-            <Text style={[styles.subjectMeaning, { color: theme.textColor }]}>
-              {primaryGloss}
-            </Text>
-          ) : null}
-          {rareKanjiWarning ? (
-            <Text style={[styles.warningText, { color: isDark ? "#d5b26d" : "#9f6b00" }]}>⚠ {rareKanjiWarning}</Text>
-          ) : null}
-        </ScrollView>
-
-        <View style={styles.tabsRow}>
-          {tabs.map((label, index) => (
-            <TabButton
-              key={label}
-              label={label}
-              isActive={activeTabIndex === index}
-              onPress={() => switchTab(index)}
-              activeColor={accent}
-              inactiveColor={mutedTextColor}
-              activeBackground={isDark ? "#442329" : "#fce9e9"}
-            />
-          ))}
-        </View>
-      </View>
-
-      {audio.error ? <Text accessibilityRole="alert" style={{ paddingLeft: 24 + insets.left, paddingRight: 24 + insets.right, paddingVertical: 8, color: theme.error }}>{audio.error}</Text> : null}
+  const pageContentStyle = [
+    styles.pageScrollContent,
+    { paddingLeft: 16 + pageInsets.left, paddingRight: 16 + pageInsets.right, paddingBottom: contentBottomPadding },
+  ];
+  const pages = (
       <PagerView
         ref={pagerRef}
         style={styles.pager}
@@ -1346,7 +1256,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
         onPageSelected={(event) => {
           void stopActiveSound();
           // A real trailing page distinguishes a completed swipe from a cancelled
-          // drag or a vertical scroll inside Resources on both iOS and Android.
+          // drag or vertical scroll on the last tab on both iOS and Android.
           if (advanceLesson && event.nativeEvent.position === tabs.length) {
             advanceLesson.onAdvance();
             return;
@@ -1357,7 +1267,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
         <View key="meaning" style={styles.pageContainer}>
           <ScrollView
             style={styles.pageScroll}
-            contentContainerStyle={[styles.pageScrollContent, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: contentBottomPadding }]}
+            contentContainerStyle={pageContentStyle}
           >
             {(casualStructure || politeStructure) ? (
               <View
@@ -1379,6 +1289,8 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
                             backgroundColor: accent,
                           },
                         ]}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: structureMode === "casual" }}
                         onPress={() => setStructureMode("casual")}
                       >
                         <Text
@@ -1402,6 +1314,8 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
                             backgroundColor: accent,
                           },
                         ]}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: structureMode === "polite" }}
                         onPress={() => setStructureMode("polite")}
                       >
                         <Text
@@ -1556,6 +1470,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
               <View style={[styles.section, { borderTopColor: panelBorder }]}>
                 <Text style={[styles.sectionTitle, { color: theme.textColor }]}>Pronunciation</Text>
                 <TouchableOpacity
+                  accessibilityRole="button"
                   style={[styles.playButton, { borderColor: panelBorder }]}
                   activeOpacity={0.84}
                   onPress={() => {
@@ -1566,12 +1481,12 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
                     <ActivityIndicator color={accent} size="small" />
                   ) : (
                     <Ionicons
-                      name={playingAudioKey === "subject" ? "pause" : "play"}
+                      name={playingAudioKey === "subject" ? "stop" : "play"}
                       size={16}
                       color={accent}
                     />
                   )}
-                  <Text style={[styles.playButtonText, { color: theme.textColor }]}>Play Subject Audio</Text>
+                  <Text style={[styles.playButtonText, { color: theme.textColor }]}>{playingAudioKey === "subject" ? "Stop audio" : "Play subject audio"}</Text>
                 </TouchableOpacity>
               </View>
             ) : null}
@@ -1581,53 +1496,8 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
                 <Text style={{ color: accent, fontWeight: "600" }}>Play! ↗</Text>
               </TouchableOpacity>
             </View> : null}
-            {content && coverage.length ? <View style={{ marginHorizontal: -16 }}><BunproCoverage vocabulary={coverage} deckId={deckId} /></View> : null}
-          </ScrollView>
-        </View>
-
-        <View key="examples" style={styles.pageContainer}>
-          <ScrollView
-            style={styles.pageScroll}
-            contentContainerStyle={[styles.pageScrollContent, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: contentBottomPadding }]}
-          >
-            <View
-              style={[
-                styles.section,
-                styles.sectionNoTopSeparator,
-                { borderTopColor: panelBorder },
-              ]}
-            >
-              <Text style={[styles.sectionTitle, { color: theme.textColor }]}>Examples</Text>
-
-              {examples.length > 0 ? (
-                <View style={styles.examplesList}>
-                  {examples.map((example) => renderExampleCard(example))}
-                </View>
-              ) : (
-                <Text style={[styles.emptyText, { color: mutedTextColor }]}>No example sentences available.</Text>
-              )}
-            </View>
-          </ScrollView>
-        </View>
-
-        {isVocab ? [<View key="context" style={styles.pageContainer}>
-          <ScrollView style={styles.pageScroll} contentContainerStyle={[styles.pageScrollContent, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: contentBottomPadding }]}>
-            {activeTabIndex === 2 && focused ? <BunproContext key={slugParam} query={title} /> : null}
-          </ScrollView>
-        </View>] : /* PagerView clones each child and cannot accept null pages. */ []}
-        <View key="resources" style={styles.pageContainer}>
-          <ScrollView
-            style={styles.pageScroll}
-            contentContainerStyle={[styles.pageScrollContent, { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, paddingBottom: contentBottomPadding }]}
-          >
-            {(englishGlosses.length > 0 || acceptedAnswers.length > 0) ? (
-              <View
-                style={[
-                  styles.section,
-                  resourcesFirstSection === "meanings" && styles.sectionNoTopSeparator,
-                  { borderTopColor: panelBorder },
-                ]}
-              >
+            {hasMeaningsSection ? (
+              <View style={[styles.section, { borderTopColor: panelBorder }]}>
                 <Text style={[styles.sectionTitle, { color: theme.textColor }]}>Meanings</Text>
 
                 {englishGlosses.length > 0 ? (
@@ -1656,13 +1526,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
             ) : null}
 
             {metadataTags.length > 0 ? (
-              <View
-                style={[
-                  styles.section,
-                  resourcesFirstSection === "metadata" && styles.sectionNoTopSeparator,
-                  { borderTopColor: panelBorder },
-                ]}
-              >
+              <View style={[styles.section, { borderTopColor: panelBorder }]}>
                 <Text style={[styles.sectionTitle, { color: theme.textColor }]}>Metadata</Text>
                 <View style={styles.wrapRow}>
                   {metadataTags.map((tag) => (
@@ -1674,32 +1538,122 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
               </View>
             ) : null}
 
-            {discourseLink ? (
-              <View
-                style={[
-                  styles.section,
-                  resourcesFirstSection === "discussion" && styles.sectionNoTopSeparator,
-                  { borderTopColor: panelBorder },
-                ]}
-              >
-                <Text style={[styles.sectionTitle, { color: theme.textColor }]}>Discussion</Text>
-                <TouchableOpacity style={styles.discussionRow} onPress={openDiscourse}>
-                  <Text style={[styles.discussionLink, { color: accent }]} numberOfLines={1}>
-                    Open Bunpro Discussion
-                  </Text>
-                  <Ionicons name="chevron-forward" size={15} color={mutedTextColor} />
-                </TouchableOpacity>
-              </View>
-            ) : null}
+            {content && coverage.length ? <View style={{ marginHorizontal: -16 }}><BunproCoverage vocabulary={coverage} deckId={deckId} /></View> : null}
           </ScrollView>
         </View>
+
+        <View key="examples" style={styles.pageContainer}>
+          <ScrollView
+            style={styles.pageScroll}
+            contentContainerStyle={pageContentStyle}
+          >
+            <View
+              style={[
+                styles.section,
+                styles.sectionNoTopSeparator,
+                { borderTopColor: panelBorder },
+              ]}
+            >
+              <View style={styles.sectionHeaderRow}>
+                <Text accessibilityRole="header" style={[styles.sectionTitle, { color: theme.textColor }]}>Examples</Text>
+                {examples.some(example => example.translationHtml) ? (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={showTranslations ? "Hide translations" : "Show translations"}
+                    style={styles.translationButton}
+                    onPress={() => setShowTranslations(value => !value)}
+                  >
+                    <Ionicons name={showTranslations ? "eye-off-outline" : "eye-outline"} size={18} color={accent} />
+                    <Text style={[styles.controlText, { color: accent }]}>
+                      {showTranslations ? "Hide translations" : "Show translations"}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+
+              {examples.length > 0 ? (
+                <View style={styles.examplesList}>
+                  {examples.map((example) => renderExampleCard(example, showTranslations))}
+                </View>
+              ) : (
+                <Text style={[styles.emptyText, { color: mutedTextColor }]}>No example sentences available.</Text>
+              )}
+            </View>
+          </ScrollView>
+        </View>
+
+        {isVocab ? [<View key="context" style={styles.pageContainer}>
+          <ScrollView style={styles.pageScroll} contentContainerStyle={pageContentStyle}>
+            {activeTabIndex === 2 && focused ? <BunproContext key={slugParam} query={title} /> : null}
+          </ScrollView>
+        </View>] : /* PagerView clones each child and cannot accept null pages. */ []}
         {advanceLesson ? (
           <View key="advance" collapsable={false} style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: 12 }}>
             <Ionicons name="arrow-forward-circle-outline" color={accent} size={36} />
             <Text style={{ color: theme.textColor, fontWeight: "600", fontSize: 18 }}>{advanceLesson.label}</Text>
           </View>
-        ) : null}
+        ) : []}
       </PagerView>
+  );
+
+  return (
+    <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
+      <StatusBar style={theme.statusBarStyle} />
+
+      <View
+        onLayout={insets.right ? event => setPanelHeight(event.nativeEvent.layout.height) : undefined}
+        style={[
+          styles.topPanel,
+          {
+            backgroundColor: theme.cardBackground,
+            borderBottomColor: panelBorder,
+            paddingTop: insets.top > 0 ? insets.top + 8 : 16,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
+        {navigationBar}
+
+        <ScrollView
+          style={{ maxHeight: Math.max(90, height * 0.32) }}
+          contentContainerStyle={styles.subjectBlock}
+          showsVerticalScrollIndicator
+        >
+          {!lessonSubtitle ? <Text style={[styles.kindOverline, { color: mutedTextColor }]}>{kindLabel} Info</Text> : null}
+          <Text style={[styles.headerInfo, { color: mutedTextColor }]}>{lessonSubtitle ?? headerInfo}</Text>
+
+          <Text accessibilityRole="header" style={[styles.subjectTitle, { color: accent }]}>{title}</Text>
+          {reading ? <Text style={[styles.subjectReading, { color: mutedTextColor }]}>{reading}</Text> : null}
+          {primaryGloss ? (
+            <Text style={[styles.subjectMeaning, { color: theme.textColor }]}>
+              {primaryGloss}
+            </Text>
+          ) : null}
+          {rareKanjiWarning ? (
+            <Text style={[styles.warningText, { color: isDark ? "#d5b26d" : "#9f6b00" }]}>⚠ {rareKanjiWarning}</Text>
+          ) : null}
+        </ScrollView>
+
+        <View accessibilityRole="tablist" style={styles.tabsRow}>
+          {tabs.map((label, index) => (
+            <TabButton
+              key={label}
+              label={label}
+              isActive={activeTabIndex === index}
+              onPress={() => switchTab(index)}
+              activeColor={accent}
+              inactiveColor={mutedTextColor}
+              activeBackground={isDark ? "#442329" : "#fce9e9"}
+            />
+          ))}
+        </View>
+      </View>
+
+      {audio.error ? <Text accessibilityRole="alert" style={{ paddingLeft: 24 + insets.left, paddingRight: 24 + insets.right, paddingVertical: 8, color: theme.error }}>{audio.error}</Text> : null}
+      <Animated.View testID="bunpro-detail-pages" entering={lessonEntry} style={styles.pager}>
+        {pages}
+      </Animated.View>
       {footer ? <View style={{ borderTopWidth: 1, borderTopColor: theme.border, backgroundColor: theme.cardBackground, paddingBottom: insets.bottom }}>{footer}</View> : null}
     </View>
   );
@@ -1721,18 +1675,18 @@ const styles = StyleSheet.create({
     zIndex: 2,
     flexDirection: "row",
     alignItems: "center",
-  },
-  topRowSpacer: {
-    flex: 1,
+    justifyContent: "space-between",
   },
   iconButton: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
   },
   subjectBlock: {
+    alignSelf: "center",
+    width: "100%",
+    maxWidth: 800,
     paddingHorizontal: 40,
     alignItems: "center",
     gap: 2,
@@ -1786,7 +1740,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
     borderColor: "transparent",
-    minHeight: 40,
+    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 2,
@@ -1839,18 +1793,22 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   structureToggleRow: {
+    maxWidth: "100%",
     flexDirection: "row",
     borderWidth: 1,
     borderRadius: 9,
     overflow: "hidden",
   },
   structureToggleButton: {
-    paddingHorizontal: 10,
+    minHeight: 44,
+    flexShrink: 1,
+    justifyContent: "center",
+    paddingHorizontal: 14,
     paddingVertical: 6,
   },
   structureToggleText: {
-    fontSize: 11,
-    fontWeight: "700",
+    fontSize: 14,
+    fontWeight: "600",
   },
   structureText: {
     fontSize: 15,
@@ -1903,6 +1861,8 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   playButton: {
+    minHeight: 44,
+    maxWidth: "100%",
     borderWidth: 1,
     borderRadius: 10,
     paddingVertical: 9,
@@ -1913,6 +1873,19 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
   },
   playButtonText: {
+    flexShrink: 1,
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  translationButton: {
+    maxWidth: "100%",
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  controlText: {
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: "600",
   },
@@ -1960,6 +1933,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   exampleFooterRow: {
+    flexWrap: "wrap",
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
@@ -1979,7 +1953,7 @@ const styles = StyleSheet.create({
   playButtonSmall: {
     borderWidth: 1,
     borderRadius: 999,
-    height: 32,
+    minHeight: 44,
     paddingHorizontal: 10,
     flexDirection: "row",
     alignItems: "center",
@@ -2024,18 +1998,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: "500",
   },
-  discussionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 4,
-  },
-  discussionLink: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: "600",
-    marginRight: 8,
-  },
   emptyText: {
     fontSize: 14,
     lineHeight: 20,
@@ -2057,6 +2019,8 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   retryButton: {
+    minHeight: 44,
+    justifyContent: "center",
     marginTop: 14,
     borderRadius: 12,
     paddingHorizontal: 18,

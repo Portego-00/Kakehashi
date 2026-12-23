@@ -39,7 +39,10 @@ export const availableReviewCountQuery = () => queryOptions({
   staleTime: 30_000,
   refetchOnMount: true,
   refetchOnWindowFocus: true,
-  refetchInterval: 60_000,
+  // Review submissions invalidate the count immediately. Check other devices
+  // less often while the dashboard stays open and catch the next hourly batch.
+  refetchInterval: () => Math.min(5 * 60_000, 3_600_000 - Date.now() % 3_600_000 + 1_000),
+  refetchIntervalInBackground: false,
 });
 export const subjectsQuery = (filters = "") => queryOptions({
   queryKey: wkKeys.subjects(filters),
