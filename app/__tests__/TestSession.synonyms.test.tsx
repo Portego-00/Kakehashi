@@ -48,7 +48,6 @@ const mockStudyMaterial = {
 const mockGetAssignments = jest.fn();
 const mockGetStudyMaterials = jest.fn();
 
-jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("expo-router", () => ({
   router: { back: jest.fn(), replace: jest.fn() },
   useLocalSearchParams: () => mockParams,
@@ -105,7 +104,7 @@ jest.mock("../../src/components/ReviewQuestionScreen", () => {
     __esModule: true,
     default: (props: typeof mockQuestionProps) => {
       mockQuestionProps = props;
-      return <Text>Meaning question</Text>;
+      return <Text>{props?.extraStudyComplete ? "Final feedback" : "Meaning question"}</Text>;
     },
   };
 });
@@ -146,16 +145,18 @@ describe("Random test session", () => {
     const card = mockQuestionProps!;
     act(() => card.onAnswer(card.item, card.questionType, correct, !correct));
 
-    act(() => jest.advanceTimersByTime(600));
-    expect(screen.getByText(correct ? "Correct!" : "Incorrect")).toBeTruthy();
-    expect(screen.getByLabelText(correct ? /Last answer correct/i : /Last answer incorrect/i)).toBeTruthy();
+    expect(screen.getByText("Final feedback")).toBeTruthy();
+    expect(mockQuestionProps).toMatchObject({
+      completedCount: 1, currentItem: 1, correctAnswersCount: Number(correct),
+    });
+    act(() => jest.advanceTimersByTime(1999));
     expect(screen.queryByText("Results")).toBeNull();
-    act(() => jest.advanceTimersByTime(100));
+    act(() => jest.advanceTimersByTime(1));
     expect(screen.getByText("Results")).toBeTruthy();
     expect(mockResultsProps.progress).toMatchObject({ answeredCount: 1, correctAnswersCount: Number(correct) });
   });
 
-  it.each([false, true])("grades the last reading independently unless grouped (grouped: %s)", async grouped => {
+  it.each([false, true])("only finishes after both parts of the card (grouped: %s)", async grouped => {
     jest.useFakeTimers();
     mockParams.includeReading = "true";
     mockAnkiUndo = true;
@@ -171,10 +172,12 @@ describe("Random test session", () => {
     } else {
       act(() => card.onAnswer(card.item, "meaning", false, true));
       const reading = mockQuestionProps!;
+      expect(reading.extraStudyComplete).toBe(false);
       expect(reading.questionType).toBe("reading");
       act(() => reading.onAnswer(reading.item, "reading", true, false));
     }
-    expect(screen.getByText(grouped ? "Incorrect" : "Correct!")).toBeTruthy();
+    expect(screen.getByText("Final feedback")).toBeTruthy();
+    expect(mockQuestionProps?.completedCount).toBe(1);
   });
 
   it.each(["random-test", "audio-vocab", "hiragana-vocab-meaning"])("undoes and regrades the final %s card", async mode => {
@@ -188,16 +191,16 @@ describe("Random test session", () => {
       act(() => card.onAnswer(card.item, card.questionType, correct, !correct));
     };
     grade(false);
-    expect(screen.getByText("Incorrect")).toBeTruthy();
-    act(() => jest.advanceTimersByTime(700));
+    expect(screen.getByText("Final feedback")).toBeTruthy();
+    act(() => jest.advanceTimersByTime(2000));
     expect(mockResultsProps.progress.correctAnswersCount).toBe(0);
     await act(async () => mockResultsProps.onUndoLastAnswer?.());
     await screen.findByText("Meaning question");
     expect(mockQuestionProps?.currentItem).toBe(0);
     expect(mockQuestionProps?.onUndoLastAnswer).toBeUndefined();
     grade(true);
-    expect(screen.getByText("Correct!")).toBeTruthy();
-    act(() => jest.advanceTimersByTime(700));
+    expect(screen.getByText("Final feedback")).toBeTruthy();
+    act(() => jest.advanceTimersByTime(2000));
     expect(mockResultsProps.progress).toMatchObject({ answeredCount: 1, correctAnswersCount: 1 });
     expect(mockResultsProps.reviewItems[0].meaningIncorrect).toBe(0);
   });

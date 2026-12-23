@@ -12,9 +12,7 @@ import {
     View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import ExtraStudyCompletionTransition, {
-  useExtraStudyResultsReveal,
-} from "../../src/components/ExtraStudyCompletionTransition";
+import { useExtraStudyResultsReveal } from "../../src/components/ExtraStudyCompletionTransition";
 import ReviewQuestionScreen, {
   type AnkiReviewSettings,
 } from "../../src/components/ReviewQuestionScreen";
@@ -145,7 +143,7 @@ export default function CustomReviewScreen() {
     EMPTY_PROGRESS_STATE,
   );
   const [isFinished, setIsFinished] = useState(false);
-  const shouldRevealResults = useExtraStudyResultsReveal(isFinished);
+  const shouldRevealResults = useExtraStudyResultsReveal(isFinished, "last-answer");
   const [hasError, setHasError] = useState(false);
   // Wrap up mode state
   const [isWrapUpMode, setIsWrapUpMode] = useState(false);
@@ -941,6 +939,7 @@ export default function CustomReviewScreen() {
 
     return (
       <ReviewQuestionScreen
+        extraStudyComplete={isFinished}
         onUndoLastAnswer={undo.undo}
         key={undo.revision}
         ankiUndoEnabled={undo.enabled}
@@ -1048,10 +1047,8 @@ export default function CustomReviewScreen() {
     <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
       <StatusBar barStyle={theme.isDark ? "light-content" : "dark-content"} />
       
-      {!isFinished ? (
+      {!shouldRevealResults ? (
         <View style={styles.reviewContainer}>{renderCurrentQuestion()}</View>
-      ) : !shouldRevealResults ? (
-        <ExtraStudyCompletionTransition />
       ) : (
         <ReviewResultsScreen
           onUndoLastAnswer={undo.undo}

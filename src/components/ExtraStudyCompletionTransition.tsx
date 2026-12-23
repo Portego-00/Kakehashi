@@ -11,8 +11,12 @@ import {
 import { useTheme } from "../utils/theme";
 
 const RESULTS_REVEAL_DELAY_MS = 700;
+const FINAL_ANSWER_DELAY_MS = 2000;
 
-export function useExtraStudyResultsReveal(isComplete: boolean): boolean {
+export function useExtraStudyResultsReveal(
+  isComplete: boolean,
+  transition: "completion" | "last-answer" = "completion",
+): boolean {
   const [resultsReady, setResultsReady] = useState(false);
 
   useEffect(() => {
@@ -23,25 +27,16 @@ export function useExtraStudyResultsReveal(isComplete: boolean): boolean {
 
     const timer = setTimeout(() => {
       setResultsReady(true);
-    }, RESULTS_REVEAL_DELAY_MS);
+    }, transition === "last-answer" ? FINAL_ANSWER_DELAY_MS : RESULTS_REVEAL_DELAY_MS);
 
     return () => clearTimeout(timer);
-  }, [isComplete]);
+  }, [isComplete, transition]);
 
   return isComplete && resultsReady;
 }
 
-export default function ExtraStudyCompletionTransition({
-  lastAnswerCorrect,
-}: {
-  lastAnswerCorrect?: boolean;
-}) {
+export default function ExtraStudyCompletionTransition() {
   const { theme } = useTheme();
-  const feedback = lastAnswerCorrect === undefined
-    ? { title: "Complete!", label: "Session complete", color: theme.primary }
-    : lastAnswerCorrect
-      ? { title: "Correct!", label: "Last answer correct", color: "#4caf50" }
-      : { title: "Incorrect", label: "Last answer incorrect", color: "#f44336" };
   const opacity = useRef(new Animated.Value(0)).current;
   const scale = useRef(new Animated.Value(0.82)).current;
   const translateY = useRef(new Animated.Value(12)).current;
@@ -73,7 +68,7 @@ export default function ExtraStudyCompletionTransition({
   return (
     <View
       accessible
-      accessibilityLabel={`${feedback.label}. Preparing your results.`}
+      accessibilityLabel="Session complete. Preparing your results."
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
     >
       <Animated.View
@@ -85,16 +80,16 @@ export default function ExtraStudyCompletionTransition({
           },
         ]}
       >
-        <View style={[styles.statusCircle, { backgroundColor: feedback.color }]}>
-          <Ionicons name={lastAnswerCorrect === false ? "close" : "checkmark"} size={48} color="#ffffff" />
+        <View style={[styles.checkCircle, { backgroundColor: theme.primary }]}>
+          <Ionicons name="checkmark" size={48} color="#ffffff" />
         </View>
-        <Text style={[styles.title, { color: theme.textColor }]}>{feedback.title}</Text>
+        <Text style={[styles.title, { color: theme.textColor }]}>Complete!</Text>
         <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
           Preparing your results…
         </Text>
         <ActivityIndicator
           accessibilityElementsHidden
-          color={feedback.color}
+          color={theme.primary}
           size="small"
           style={styles.spinner}
         />
@@ -113,7 +108,7 @@ const styles = StyleSheet.create({
   content: {
     alignItems: "center",
   },
-  statusCircle: {
+  checkCircle: {
     width: 88,
     height: 88,
     borderRadius: 44,

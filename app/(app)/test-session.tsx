@@ -12,9 +12,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import ExtraStudyCompletionTransition, {
-  useExtraStudyResultsReveal,
-} from "../../src/components/ExtraStudyCompletionTransition";
+import { useExtraStudyResultsReveal } from "../../src/components/ExtraStudyCompletionTransition";
 import AudioVocabPrompt from "../../src/components/audio-vocab-prompt";
 import ExtraStudyModeAccess from "../../src/components/ExtraStudyModeAccess";
 import { createAudioVocabCard } from "../../src/utils/audioVocabStudy";
@@ -510,7 +508,7 @@ function TestSessionScreen() {
     createInitialProgressCounters(),
   );
   const [isTestComplete, setIsTestComplete] = useState(false);
-  const shouldRevealResults = useExtraStudyResultsReveal(isTestComplete);
+  const shouldRevealResults = useExtraStudyResultsReveal(isTestComplete, "last-answer");
   const [config, setConfig] = useState<TestSessionConfig | null>(null);
   const [hasRestoredSession, setHasRestoredSession] = useState(false);
   const studyMaterialSubjectIdsKey = useMemo(
@@ -1412,30 +1410,7 @@ function TestSessionScreen() {
     );
   }
 
-  const currentQuestion = testQuestions[currentQuestionIndex];
-  const shouldUseGroupedQuestions =
-    ankiCardMode &&
-    ankiGroupQuestions &&
-    ankiCardModeScope === "both" &&
-    !!config?.includeMeaning &&
-    !!config?.includeReading;
-
-  if (isTestComplete && !shouldRevealResults) {
-    const finalItem = reviewItems.find(
-      (item) => item.subjectId === currentQuestion.subject.id,
-    );
-    // A grouped card can have a correct reading but an incorrect meaning.
-    const lastAnswerCorrect = finalItem && (
-      shouldUseGroupedQuestions && finalItem.readingApplicable
-        ? finalItem.meaningCorrectlyAnswered && finalItem.readingCorrectlyAnswered
-        : currentQuestion.questionType === "meaning"
-          ? finalItem.meaningCorrectlyAnswered
-          : finalItem.readingCorrectlyAnswered
-    );
-    return <ExtraStudyCompletionTransition lastAnswerCorrect={lastAnswerCorrect} />;
-  }
-
-  if (isTestComplete) {
+  if (shouldRevealResults) {
     return (
       <ReviewResultsScreen
         onUndoLastAnswer={undo.undo}
@@ -1469,9 +1444,16 @@ function TestSessionScreen() {
     );
   }
 
+  const currentQuestion = testQuestions[currentQuestionIndex];
   const audioVocabCard = isAudioVocabMode
     ? createAudioVocabCard(currentQuestion.subject, vocabularyAudioVoice, config?.audioSource)
     : null;
+  const shouldUseGroupedQuestions =
+    ankiCardMode &&
+    ankiGroupQuestions &&
+    ankiCardModeScope === "both" &&
+    !!config?.includeMeaning &&
+    !!config?.includeReading;
   const sessionProgress = {
     totalItems: reviewItems.length,
     currentItem: progress.answeredCount,
@@ -1489,6 +1471,7 @@ function TestSessionScreen() {
 
   return (
     <ReviewQuestionScreen
+      extraStudyComplete={isTestComplete}
       onUndoLastAnswer={undo.undo}
       key={undo.revision}
       ankiUndoEnabled={undo.enabled}

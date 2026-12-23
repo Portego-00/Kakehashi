@@ -7,13 +7,14 @@ import * as safeArea from "../../utils/safe-area";
 import ListeningQuestionScreen from "../ListeningQuestionScreen";
 import KanaInput from "../TextToKanaInput";
 
+jest.mock("expo-router", () => ({ useRouter: () => ({ push: jest.fn() }) }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: "Icon" }));
 jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("@react-native-community/slider", () => "Slider");
 jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: "SafeAreaView" }));
 jest.mock("expo-router/react-navigation", () => ({ ...jest.requireActual("expo-router/react-navigation"), useIsFocused: () => true }));
 jest.mock("../../utils/store", () => ({ useSettingsStore: () => ({ showContextSentenceSpeedControl: false }) }));
-jest.mock("../../utils/subjectColors", () => ({ useSubjectColors: () => ({ vocabulary: "#9933cc" }) }));
+jest.mock("../../utils/subjectColors", () => ({ useSubjectColors: () => ({ vocabulary: "#9933cc", getColorForType: () => "#9933cc" }), getBestContrastTextColor: () => "white" }));
 jest.mock("../../utils/haptics", () => ({ impactAsync: jest.fn(), notificationAsync: jest.fn(), ImpactFeedbackStyle: { Light: "light" }, NotificationFeedbackType: { Success: "success", Error: "error" } }));
 jest.mock("../../utils/expoAvCompat", () => ({ Audio: { Sound: { createAsync: jest.fn() } } }));
 jest.mock("../../modules/AudioSessionManager", () => ({ __esModule: true, default: { overrideSpeaker: jest.fn(async () => "Speaker output active") } }));
@@ -43,6 +44,35 @@ beforeEach(() => {
 afterEach(() => {
   jest.restoreAllMocks();
   jest.useRealTimers();
+});
+
+it("keeps the graded listening card visible without a media image or another input", () => {
+  const screen = render(<ListeningQuestionScreen
+    question={question} questionPhase="meaning" solutionMode="writing"
+    onKanjiAnswer={jest.fn()} onMeaningAnswer={jest.fn()} onExit={jest.fn()}
+    currentItem={1} totalItems={1} correctAnswersCount={1} accuracyPercent={50}
+    lastCompletedItem={{ id: 101, characters: "猫", meaning: "Cat", isCorrect: false }}
+    extraStudyComplete autoPlayAudio={false}
+  />);
+  expect(screen.getByLabelText("Previous WaniKani answer: 猫, incorrect")).toBeTruthy();
+  expect(screen.UNSAFE_queryByType(KanaInput)).toBeNull();
+  expect(screen.getByText("0")).toBeTruthy();
+});
+
+it("accepts only one meaning submission during the final listening feedback", () => {
+  const onMeaningAnswer = jest.fn();
+  const screen = render(<ListeningQuestionScreen
+    question={question} questionPhase="meaning" solutionMode="writing"
+    onKanjiAnswer={jest.fn()} onMeaningAnswer={onMeaningAnswer} onExit={jest.fn()}
+    currentItem={1} totalItems={1} correctAnswersCount={1} accuracyPercent={100}
+    lastCompletedItem={null} extraStudyComplete={false} autoPlayAudio={false}
+  />);
+  const input = screen.UNSAFE_getByType(KanaInput);
+  fireEvent(input, "kanaChange", "cat");
+  fireEvent(input, "submitEditing");
+  fireEvent(input, "submitEditing");
+  act(() => { jest.advanceTimersByTime(350); });
+  expect(onMeaningAnswer).toHaveBeenCalledTimes(1);
 });
 
 it.each(["1", "2", "3", "4"])("selects listening choice %s and submits once with Enter", async (key) => {

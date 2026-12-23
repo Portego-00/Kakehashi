@@ -23,9 +23,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import ContextSentenceQuestionScreen from "../../src/components/ContextSentenceQuestionScreen";
-import ExtraStudyCompletionTransition, {
-  useExtraStudyResultsReveal,
-} from "../../src/components/ExtraStudyCompletionTransition";
+import { useExtraStudyResultsReveal } from "../../src/components/ExtraStudyCompletionTransition";
 import { useSession } from "../../src/contexts/AuthContext";
 import { generateContextSentenceQuestions } from "../../src/services/contextSentencePracticeService";
 import type {
@@ -133,7 +131,7 @@ export default function ContextSentencePracticeSession() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<ContextSentenceAnswer[]>([]);
   const [isComplete, setIsComplete] = useState(false);
-  const shouldRevealResults = useExtraStudyResultsReveal(isComplete);
+  const shouldRevealResults = useExtraStudyResultsReveal(isComplete, "last-answer");
   const [solutionMode, setSolutionMode] =
     useState<ListeningSolutionMode>("multiple_choice");
   const [enableSentenceAudio, setEnableSentenceAudio] = useState(false);
@@ -575,11 +573,7 @@ export default function ContextSentencePracticeSession() {
     );
   }
 
-  if (isComplete && !shouldRevealResults) {
-    return <ExtraStudyCompletionTransition />;
-  }
-
-  if (isComplete) {
+  if (shouldRevealResults) {
     const incorrectAnswersCount = Math.max(0, answers.length - correctAnswersCount);
     return (
       <SummaryScreen
@@ -624,6 +618,7 @@ export default function ContextSentencePracticeSession() {
 
   return (
     <ContextSentenceQuestionScreen
+      extraStudyComplete={isComplete}
       question={currentQuestion}
       solutionMode={solutionMode}
       useJapaneseKeyboard={autoSwitchKeyboard}

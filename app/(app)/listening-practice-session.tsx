@@ -17,9 +17,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import ExtraStudyCompletionTransition, {
-  useExtraStudyResultsReveal,
-} from "../../src/components/ExtraStudyCompletionTransition";
+import { useExtraStudyResultsReveal } from "../../src/components/ExtraStudyCompletionTransition";
 import AudioSessionManager from "../../src/modules/AudioSessionManager";
 import { useSession } from "../../src/contexts/AuthContext";
 import { fontStyles } from "../../src/utils/fonts";
@@ -85,7 +83,7 @@ export default function ListeningPracticeSession() {
     "kanji" | "meaning"
   >("kanji");
   const [isComplete, setIsComplete] = useState(false);
-  const shouldRevealResults = useExtraStudyResultsReveal(isComplete);
+  const shouldRevealResults = useExtraStudyResultsReveal(isComplete, "last-answer");
   const [lastCompletedItem, setLastCompletedItem] = useState<{
     id: number;
     characters: string;
@@ -639,11 +637,7 @@ export default function ListeningPracticeSession() {
     );
   }
 
-  if (isComplete && !shouldRevealResults) {
-    return <ExtraStudyCompletionTransition />;
-  }
-
-  if (isComplete) {
+  if (shouldRevealResults) {
     const kanjiAccuracy =
       answers.length > 0
         ? Math.round((kanjiCorrectCount / answers.length) * 100)
@@ -696,6 +690,7 @@ export default function ListeningPracticeSession() {
 
   return (
     <ListeningQuestionScreen
+      extraStudyComplete={isComplete}
       question={currentQuestion}
       questionPhase={currentQuestionPhase}
       solutionMode={solutionMode}

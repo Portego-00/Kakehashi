@@ -1,3 +1,4 @@
+import { ExtraStudyQuestionBody } from "./ExtraStudyQuestionBody";
 import { scheduleIdleTask } from "../utils/scheduleIdleTask";
 import { showStudyMaterialPermissionAlert } from "../utils/study-material-permission-alert";
 import { useLearningDisplay } from "../features/translation-packages/display";
@@ -264,6 +265,7 @@ interface ReviewQuestionProps {
   onUndoLastAnswer?: () => void;
   ankiUndoEnabled?: boolean;
   onExit?: () => void;
+  extraStudyComplete?: boolean;
   reviewActive?: boolean;
   hidePreviousAnswer?: boolean;
   mixedPrevious?: { title: string; correct: boolean; source: "wanikani" | "bunpro" } | null;
@@ -1049,8 +1051,9 @@ export default function ReviewQuestionScreen({
   onUndoLastAnswer,
   ankiUndoEnabled = false,
   onExit,
+  extraStudyComplete,
   mixedPrevious,
-  reviewActive,
+  reviewActive: activeLane,
   hidePreviousAnswer = false,
   onViewSubjectDetails,
   showHeader = true,
@@ -1360,6 +1363,7 @@ export default function ReviewQuestionScreen({
   const originalNoteSignatureRef = useRef("");
   const checkingNoteChangesRef = useRef(false);
   const screenFocused = useOptionalScreenIsFocused();
+  const reviewActive = extraStudyComplete ? false : activeLane;
   const isScreenFocused = screenFocused && reviewActive !== false;
   const reviewActiveRef = useRef(isScreenFocused);
   reviewActiveRef.current = reviewActive === undefined || isScreenFocused;
@@ -6790,6 +6794,7 @@ export default function ReviewQuestionScreen({
   const hideFloatingToolsForShortLandscapeKeyboard =
     useCompactTypedLayout && activeKeyboardHeight > 0;
   const shouldRenderFloatingReviewTools =
+    !extraStudyComplete &&
     showFloatingReviewTools &&
     !hideFloatingToolsForTopToast &&
     !hideFloatingToolsForShortLandscapeKeyboard;
@@ -7448,6 +7453,7 @@ export default function ReviewQuestionScreen({
 
   return (
     <SafeAreaView
+      pointerEvents={extraStudyComplete ? "none" : undefined}
       testID="review-safe-area"
       style={[styles.container, { backgroundColor: getBackgroundColor() }]}
       edges={
@@ -7481,7 +7487,7 @@ export default function ReviewQuestionScreen({
           },
         ]}
       >
-        <TouchableOpacity style={styles.backButton} onPress={requestExit}>
+        <TouchableOpacity style={styles.backButton} disabled={extraStudyComplete} onPress={requestExit}>
           <Ionicons name="arrow-back" size={24} color="white" />
         </TouchableOpacity>
 
@@ -7512,7 +7518,7 @@ export default function ReviewQuestionScreen({
         </View>
         {reserveHeaderUndo && (
           <View style={styles.headerUndoSlot}>
-            {onUndoLastAnswer && (
+            {!extraStudyComplete && onUndoLastAnswer && (
               <TouchableOpacity
                 style={styles.headerUndoButton}
                 accessibilityRole="button"
@@ -7810,10 +7816,10 @@ export default function ReviewQuestionScreen({
             ]}
             onPress={handlePreviousAnswerPress}
             activeOpacity={0.7}
-            disabled={navigatingToDetail}
-            accessibilityRole="button"
+            disabled={extraStudyComplete || navigatingToDetail}
+            accessibilityRole={extraStudyComplete ? "text" : "button"}
             accessibilityLabel={`Previous answer: ${previousAnswerItem.characters}, ${previousAnswerItem.isCorrect ? "correct" : "incorrect"}`}
-            accessibilityHint={
+            accessibilityHint={extraStudyComplete ? undefined :
               canOfferPreviousMarkWrong
                 ? "Shows options to mark this answer wrong"
                 : "Opens subject details"
@@ -7917,6 +7923,7 @@ export default function ReviewQuestionScreen({
           </View>
         )}
 
+      <ExtraStudyQuestionBody complete={extraStudyComplete}>
       <ReviewKeyboardAvoidingView
         style={[
           styles.questionContainer,
@@ -9667,6 +9674,7 @@ export default function ReviewQuestionScreen({
             />
           )}
       </ReviewKeyboardAvoidingView>
+      </ExtraStudyQuestionBody>
       {renderStudyMaterialNoteModal()}
     </SafeAreaView>
   );

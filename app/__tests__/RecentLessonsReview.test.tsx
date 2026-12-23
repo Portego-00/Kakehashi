@@ -163,7 +163,10 @@ jest.mock('../../src/utils/answerChecker', () => ({
 }));
 
 describe('RecentLessonsReview Screen', () => {
+  afterEach(() => { jest.useRealTimers(); });
+
   beforeEach(() => {
+    jest.useFakeTimers();
     jest.clearAllMocks();
     
     // Setup auth store mock
@@ -394,6 +397,8 @@ describe('RecentLessonsReview Screen', () => {
       });
     };
     grade();
+    expect(mockReviewProps.extraStudyComplete).toBe(true);
+    act(() => jest.advanceTimersByTime(2000));
     await screen.findByText('Recent lessons results');
     expect(mockResultsProps.onUndoLastAnswer).toBeDefined();
     await act(async () => mockResultsProps.onUndoLastAnswer?.());
@@ -401,6 +406,8 @@ describe('RecentLessonsReview Screen', () => {
     expect(mockReviewProps.completedCount).toBe(0);
     expect(mockReviewProps.onUndoLastAnswer).toBeUndefined();
     grade();
+    expect(mockReviewProps.extraStudyComplete).toBe(true);
+    act(() => jest.advanceTimersByTime(2000));
     await screen.findByText('Recent lessons results');
     expect(mockResultsProps.answerStats).toMatchObject({ answered: 2, correct: 2, meaningAttempts: 1, readingAttempts: 1 });
   });

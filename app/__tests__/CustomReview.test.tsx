@@ -86,6 +86,7 @@ jest.mock('../../src/components/ReviewQuestionScreen', () => {
 
   return function MockReviewQuestionScreen(props: React.ComponentProps<typeof ReviewQuestionScreen>) {
     mockReviewProps = props;
+    if (props.extraStudyComplete) return <Text>Final feedback</Text>;
     const {
     isWrapUpAvailable,
     isWrapUpMode,
@@ -110,7 +111,10 @@ jest.mock('../../src/components/ReviewQuestionScreen', () => {
 });
 
 describe('CustomReview Screen', () => {
+  afterEach(() => { jest.useRealTimers(); });
+
   beforeEach(() => {
+    jest.useFakeTimers();
     jest.clearAllMocks();
     (loadExtraStudySessionState as jest.Mock).mockResolvedValue(null);
 
@@ -176,6 +180,8 @@ describe('CustomReview Screen', () => {
       expect(mockReviewProps.questionType).toBe('reading');
       act(() => mockReviewProps.onAnswer(mockReviewProps.item, 'reading', true, false, false));
     }
+    expect(mockReviewProps.extraStudyComplete).toBe(true);
+    act(() => jest.advanceTimersByTime(2000));
     await screen.findByText('Custom review results');
     expect(mockResultsProps.progress.answeredCount).toBe(grouped ? 1 : 2);
     if (reviewMode === 'flashcard') {
@@ -189,6 +195,8 @@ describe('CustomReview Screen', () => {
         if (grouped) last.onAnswer(last.item, 'meaning', true, false, true);
         last.onAnswer(last.item, 'reading', true, false, grouped);
       });
+      expect(mockReviewProps.extraStudyComplete).toBe(true);
+      act(() => jest.advanceTimersByTime(2000));
       await screen.findByText('Custom review results');
       expect(mockResultsProps.progress.answeredCount).toBe(grouped ? 1 : 2);
     } else {
@@ -249,6 +257,8 @@ describe('CustomReview Screen', () => {
           if (grouped) question.onAnswer(question.item, 'reading', true, false, true);
         });
       }
+      expect(mockReviewProps.extraStudyComplete).toBe(true);
+      act(() => jest.advanceTimersByTime(2000));
       await resumed.findByText('Custom review results');
       fireEvent.press(resumed.getByLabelText('Redo'));
       expect(mockReviewProps.ankiSettingsOverride).toEqual(expectedSettings);
@@ -293,6 +303,8 @@ describe('CustomReview Screen', () => {
       for (let index = 0; index < 8 && screen.queryByTestId('custom-review-question'); index += 1) {
         answer(true);
       }
+      expect(mockReviewProps.extraStudyComplete).toBe(true);
+      act(() => jest.advanceTimersByTime(2000));
       await screen.findByText('Custom review results');
     };
 
@@ -338,11 +350,15 @@ describe('CustomReview Screen', () => {
     await screen.findByTestId('custom-review-question');
     expect(mockReviewProps.item.subject.id).toBe(1001);
     act(() => mockReviewProps.onAnswer(mockReviewProps.item, 'meaning', true, false, false));
+    expect(mockReviewProps.extraStudyComplete).toBe(true);
+    act(() => jest.advanceTimersByTime(2000));
     await screen.findByText('Custom review results');
     fireEvent.press(screen.getByLabelText('Redo'));
     expect(mockReviewProps.isWrapUpMode).toBe(false);
     expect(mockReviewProps.correctAnswersCount).toBe(0);
     act(() => mockReviewProps.onAnswer(mockReviewProps.item, 'meaning', true, false, false));
+    expect(mockReviewProps.extraStudyComplete).toBe(true);
+    act(() => jest.advanceTimersByTime(2000));
     await screen.findByText('Custom review results');
     expect(mockResultsProps.reviewItems[0].meaningIncorrect).toBe(0);
     expect(mockResultsProps.progress.completedItems).toBe(1);
@@ -430,6 +446,8 @@ describe('CustomReview Screen', () => {
       retry.onAnswer(retry.item, 'meaning', true, false, true);
       retry.onAnswer(retry.item, 'reading', true, false, true);
     });
+    expect(mockReviewProps.extraStudyComplete).toBe(true);
+    act(() => jest.advanceTimersByTime(2000));
     await screen.findByText('Custom review results');
   });
 });
