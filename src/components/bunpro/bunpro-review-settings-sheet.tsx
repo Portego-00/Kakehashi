@@ -274,6 +274,9 @@ export function BunproReviewSettingsSheet({
               "Show context sentences",
             )}
             {toggle("font-shuffle", "jitaiEnabled", "setJitaiEnabled", "Jitai font randomization")}
+            {settings.jitaiEnabled
+              ? toggle("font-shuffle", "jitaiCycleAllFonts", "setJitaiCycleAllFonts", "Cycle through all Jitai fonts")
+              : null}
             <Choice
               icon="srs-progress"
               label="SRS progression display"
@@ -400,6 +403,7 @@ export function BunproReviewSettingsSheet({
                 onChange={settings.setReviewBatchSize}
               />
             ) : null}
+            {toggle("wrap-up", "hideReviewWrapUpButton", "setHideReviewWrapUpButton", "Hide Wrap Up button")}
             <Choice
               icon="wrap-up"
               label="Wrap-up size"
@@ -482,27 +486,19 @@ export function BunproReviewSettingsSheet({
           ) : null}
           {heading("Answers")}
           <View style={group}>
-            {toggle(
-              "pause-wrong",
-              "disableAutoProgressOnWrong",
-              "setDisableAutoProgressOnWrong",
-              "Pause on wrong answer",
-            )}
-            {mixed
-              ? toggle(
+            {mixed ? (
+              <>
+                {toggle("pause-wrong", "disableAutoProgressOnWrong", "setDisableAutoProgressOnWrong", "Pause on wrong WaniKani answer")}
+                {toggle(
                   "pause-close",
                   "disableAutoProgressOnCloseAnswer",
                   "setDisableAutoProgressOnCloseAnswer",
-                  "Pause on close answer",
+                  "Pause on close WaniKani answer",
                   settings.disableAutoProgressOnCorrect,
-                )
-              : null}
-            {toggle(
-              "pause-correct",
-              "disableAutoProgressOnCorrect",
-              "setDisableAutoProgressOnCorrect",
-              "Pause on correct answer",
-            )}
+                )}
+                {toggle("pause-correct", "disableAutoProgressOnCorrect", "setDisableAutoProgressOnCorrect", "Pause on correct WaniKani answer")}
+              </>
+            ) : null}
             {toggle(
               "details-auto",
               "showDetailsOnWrongAnswer",

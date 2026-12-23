@@ -1,4 +1,5 @@
 import React from "react";
+import * as Font from "expo-font";
 import { Audio } from "../../utils/expoAvCompat";
 import * as Haptics from "../../utils/haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -80,7 +81,11 @@ const mockVoice = jest.fn((_options: { onAnswer: (text: string) => void; languag
   listening: false, error: "", start: mockVoiceStart, stop: jest.fn(),
 }));
 jest.mock("../../hooks/use-bunpro-voice-answer", () => ({ useBunproVoiceAnswer: (options: Parameters<typeof mockVoice>[0]) => mockVoice(options) }));
-jest.mock("../../hooks/use-bunpro-jitai-font", () => ({ useBunproJitaiFont: () => undefined }));
+jest.mock("../../utils/jitaiFonts", () => ({
+  ...jest.requireActual("../../utils/jitaiFonts"),
+  getCachedDownloadedJitaiFonts: () => [],
+  loadDownloadedJitaiFonts: async () => [],
+}));
 jest.mock("../../components/review-shortcuts", () => ({ ReviewShortcuts: () => null }));
 jest.mock("../../components/bunpro/bunpro-details-content", () => ({ BunproDetailsContent: () => null }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -136,6 +141,10 @@ function bridge(active = true): MixedReviewBridge {
 }
 
 beforeEach(() => {
+  Object.assign(mockReviewSettings, {
+    jitaiEnabled: false, jitaiCycleAllFonts: false, reviewSearchButtonEnabled: false,
+    hideReviewWrapUpButton: false, reviewWrapUpTargetSubjects: 10,
+  });
   mockNativeKeyboardHeight.value = 0;
   mockNativeKeyboardState.value = 4;
   mockReviewNativeFrame = null;
@@ -145,6 +154,67 @@ beforeEach(() => {
   mockReviewSettings.ankiShowOtherAcceptedAnswersAndUserSynonyms = false;
   mockReviewSettings.ankiHideAnswerCompletely = false;
   mockReviewSettings.autoSwitchKeyboard = false;
+});
+
+it("keeps the input and draft while scrolling through grammar hints", () => {
+  const first = item("1", "ねこ", "GrammarPoint");
+  first.included![1].attributes.nuance_translation = "Long explanation. ".repeat(50);
+  const view = render(<BunproReviewScreen initialQueue={[first]} initialReviewSessionId={42} />);
+  const input = view.getByLabelText("Bunpro answer");
+  fireEvent.changeText(input, "ね");
+  fireEvent.press(view.getByLabelText("Hint level 2 of 4"));
+  const prompt = view.getByTestId("bunpro-review-prompt");
+  expect(prompt.props.keyboardDismissMode).toBe("none");
+  expect(prompt.props.keyboardShouldPersistTaps).toBe("always");
+  expect(view.getByLabelText("Bunpro answer")).toBe(input);
+  expect(input.props.value).toBe("ね");
+});
+
+it("toggles Jitai on the current question without changing the draft, then resets on skip", async () => {
+  const settings = Object.assign(mockReviewSettings, {
+    jitaiEnabled: true, jitaiSelectedFontIds: ["yuji-syuku"], reviewSearchButtonEnabled: true,
+    allowSkippingReviews: true,
+  });
+  jest.mocked(Font.isLoaded).mockReturnValue(true);
+  const queue = [item("1"), item("2")];
+  const view = render(<BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} />);
+  await act(async () => {});
+  const input = view.getByLabelText("Bunpro answer");
+  fireEvent.changeText(input, "ね");
+  const family = () => StyleSheet.flatten(view.getByText("Question 1 ").props.style).fontFamily;
+  expect(family()).toBe("YujiSyuku-Regular");
+  fireEvent.press(view.getByLabelText("Switch to default font for this question"));
+  expect(family()).toBeUndefined();
+  expect(view.getByLabelText("Bunpro answer")).toBe(input);
+  expect(input.props.value).toBe("ね");
+  expect(settings.jitaiEnabled).toBe(true);
+  fireEvent.press(view.getByLabelText("Switch to random font for this question"));
+  expect(family()).toBe("YujiSyuku-Regular");
+  fireEvent.press(view.getByLabelText("Switch to default font for this question"));
+  fireEvent.press(view.getByLabelText("Skip Bunpro question"));
+  expect(StyleSheet.flatten(view.getByText("Question 2 ").props.style).fontFamily).toBe("YujiSyuku-Regular");
+  expect(view.getByLabelText("Search Bunpro")).toBeTruthy();
+  settings.jitaiEnabled = false;
+  view.rerender(<BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} />);
+  expect(view.queryByLabelText(/font for this question/)).toBeNull();
+});
+
+it("cycles from the question font to the default and then each remaining Jitai family", async () => {
+  Object.assign(mockReviewSettings, {
+    jitaiEnabled: true, jitaiCycleAllFonts: true, jitaiSelectedFontIds: ["reggae-one", "yuji-syuku"],
+  });
+  jest.mocked(Font.isLoaded).mockReturnValue(true);
+  const view = render(<BunproReviewScreen initialQueue={[item("1")]} initialReviewSessionId={42} />);
+  await act(async () => {});
+  const family = () => StyleSheet.flatten(view.getByText("Question 1 ").props.style).fontFamily;
+  const next = () => fireEvent.press(view.getByLabelText("Switch to next font for this question"));
+  const first = family();
+  next();
+  expect(family()).toBeUndefined();
+  next();
+  expect([first, family()].sort()).toEqual(["ReggaeOne-Regular", "YujiSyuku-Regular"]);
+  next();
+  expect(family()).toBe(first);
 });
 
 it("moves the Bunpro answer with native keyboard frames without remounting or losing typed text", () => {
@@ -298,6 +368,59 @@ it("does not fetch review pages while submitting a lesson quiz", async () => {
   expect(getBunproReviewQuizIndex).not.toHaveBeenCalled();
 });
 
+
+it("restores deferred questions on exiting wrap-up without rewinding or clearing the draft", async () => {
+  Object.assign(mockReviewSettings, { reviewWrapUpTargetSubjects: 5, allowSkippingReviews: true });
+  const queue = Array.from({ length: 8 }, (_, i) => item(String(i + 1)));
+  const view = render(<BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} />);
+  fireEvent.press(view.getByText("Wrap Up"));
+  expect(view.getByText("5 left")).toBeTruthy();
+  fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ねこ");
+  fireEvent.press(view.getByLabelText("Check answer"));
+  fireEvent.press(view.getByLabelText("Next question"));
+  await waitFor(() => expect(view.getByText("4 left")).toBeTruthy());
+  fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ね");
+  fireEvent.press(view.getByLabelText(/Exit wrap up mode/));
+  expect(view.getByText("2/8")).toBeTruthy();
+  expect(view.getByLabelText("Bunpro answer").props.value).toBe("ね");
+  for (const id of [2, 3, 4, 5, 6, 7, 8]) {
+    expect(view.getByText(`Question ${id} `)).toBeTruthy();
+    fireEvent.press(view.getByLabelText("Skip Bunpro question"));
+  }
+  expect(view.getByText("Question 2 ")).toBeTruthy();
+  expect(updateBunproReview).toHaveBeenCalledTimes(1);
+});
+
+it("offers wrap-up across server pages and fills only the remaining slots", async () => {
+  Object.assign(mockReviewSettings, { reviewWrapUpTargetSubjects: 5 });
+  jest.mocked(getBunproReviewQuizIndex)
+    .mockResolvedValueOnce({ review_session_id: 42, pending_attempt: [item("1")], pending_wrapup: [], total_pending_attempt_count: 7, total_pending_wrapup_count: 0 })
+    .mockResolvedValueOnce({ review_session_id: 43, pending_attempt: [2, 3, 4, 5, 6, 7].map(i => item(String(i))), pending_wrapup: [], total_pending_attempt_count: 6, total_pending_wrapup_count: 0 });
+  const view = render(<BunproReviewScreen />);
+  fireEvent.press(await view.findByLabelText("Wrap up 5 Bunpro reviews"));
+  expect(view.getByText("1/5")).toBeTruthy();
+  for (let i = 1; i <= 5; i++) {
+    expect(await view.findByText(`${6 - i} left`)).toBeTruthy();
+    fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ねこ");
+    fireEvent.press(view.getByLabelText("Check answer"));
+    await act(async () => { fireEvent.press(view.getByLabelText("Next question")); });
+  }
+  expect(view.getByText("Review complete")).toBeTruthy();
+  expect(updateBunproReview).toHaveBeenCalledTimes(5);
+  expect(getBunproReviewQuizIndex).toHaveBeenCalledTimes(2);
+});
+
+it("respects the Wrap Up visibility preference, target size and lesson boundary", () => {
+  const settings = Object.assign(mockReviewSettings, { hideReviewWrapUpButton: true });
+  const queue = Array.from({ length: 11 }, (_, i) => item(String(i + 1)));
+  const view = render(<BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} />);
+  expect(view.queryByText("Wrap Up")).toBeNull();
+  settings.hideReviewWrapUpButton = false;
+  view.rerender(<BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} submissionContext="learn" />);
+  expect(view.queryByText("Wrap Up")).toBeNull();
+  view.rerender(<BunproReviewScreen initialQueue={queue.slice(1)} initialReviewSessionId={42} />);
+  expect(view.queryByText("Wrap Up")).toBeNull();
+});
 
 it("applies a mixed wrap-up once and does not drop retained questions on later advances", async () => {
   const queue = [item("1"), item("2"), item("3")];
@@ -517,12 +640,20 @@ it("keeps the answer input mounted and editable throughout a successful save", a
   expect(view.getByLabelText("Bunpro answer")).toBe(input);
 });
 
-it("advances on a correct answer when the pause setting is off", async () => {
+it("requires a second Return to continue a typed Bunpro lesson quiz", async () => {
   mockReviewSettings.disableAutoProgressOnCorrect = false;
-  const view = render(<BunproReviewScreen initialQueue={[item("1"), item("2")]} initialReviewSessionId={42} />);
-  fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ねこ");
-  fireEvent.press(view.getByLabelText("Check answer"));
-  await waitFor(() => expect(view.getByText("Question 2 ")).toBeTruthy());
+  const view = render(<BunproReviewScreen initialQueue={[item("1")]} initialReviewSessionId={42} submissionContext="learn" />);
+  const input = view.getByLabelText("Bunpro answer");
+  fireEvent.changeText(input, "ねこ");
+  const pressReturn = () => {
+    fireEvent(input, "keyPress", { nativeEvent: { key: "Enter" } });
+    fireEvent(input, "submitEditing", { nativeEvent: { text: "ねこ" } });
+  };
+  pressReturn();
+  expect(view.getByText("Correct")).toBeTruthy();
+  expect(updateBunproReview).not.toHaveBeenCalled();
+  await act(async () => { pressReturn(); });
+  expect(view.getByText("Review complete")).toBeTruthy();
   expect(updateBunproReview).toHaveBeenCalledTimes(1);
 });
 
@@ -542,6 +673,7 @@ it("preserves the next draft while retrying a failed background save", async () 
   const view = render(<BunproReviewScreen initialQueue={[item("1"), item("2")]} initialReviewSessionId={42} />);
   fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ねこ");
   fireEvent.press(view.getByLabelText("Check answer"));
+  fireEvent.press(view.getByLabelText("Next question"));
   await waitFor(() => expect(view.getByText("Question 2 ")).toBeTruthy());
   fireEvent.changeText(view.getByLabelText("Bunpro answer"), "い");
   await act(async () => saving.reject(new Error("Offline")));
@@ -556,11 +688,18 @@ it("preserves the next draft while retrying a failed background save", async () 
 });
 
 
-it("advances a wrong answer when its pause setting is off and retains it for retry", async () => {
+it("waits for Next on a miss even with WaniKani pause disabled and retains it for retry", async () => {
   mockReviewSettings.disableAutoProgressOnWrong = false;
   const view = render(<BunproReviewScreen initialQueue={[item("1"), item("2")]} initialReviewSessionId={42} />);
-  fireEvent.changeText(view.getByLabelText("Bunpro answer"), "いぬ");
-  fireEvent.press(view.getByLabelText("Check answer"));
+  jest.useFakeTimers();
+  try {
+    fireEvent.changeText(view.getByLabelText("Bunpro answer"), "いぬ");
+    fireEvent.press(view.getByLabelText("Check answer"));
+    await act(async () => { jest.advanceTimersByTime(60000); });
+    expect(view.getByText("Incorrect")).toBeTruthy();
+    expect(updateBunproReview).not.toHaveBeenCalled();
+  } finally { jest.useRealTimers(); }
+  fireEvent.press(view.getByLabelText("Next question"));
   await waitFor(() => expect(view.getByText("Question 2 ")).toBeTruthy());
   expect(updateBunproReview).toHaveBeenCalledWith(expect.objectContaining({ payload: expect.objectContaining({ correct: false }) }));
   fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ねこ");
@@ -576,9 +715,11 @@ it("shows and accepts the next answer before a slow Bunpro save finishes", async
   const view = render(<BunproReviewScreen initialQueue={[item("1"), item("2"), item("3")]} initialReviewSessionId={42} />);
   fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ねこ");
   fireEvent.press(view.getByLabelText("Check answer"));
+  fireEvent.press(view.getByLabelText("Next question"));
   await waitFor(() => expect(view.getByText("Question 2 ")).toBeTruthy());
   fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ねこ");
   fireEvent.press(view.getByLabelText("Check answer"));
+  fireEvent.press(view.getByLabelText("Next question"));
   await waitFor(() => expect(view.getByText("Question 3 ")).toBeTruthy());
   expect(updateBunproReview).toHaveBeenCalledTimes(1);
   await act(async () => saving.resolve({}));
@@ -603,9 +744,11 @@ it("waits for earlier background saves before saving the last answer and showing
   const view = render(<BunproReviewScreen initialQueue={[item("1"), item("2")]} initialReviewSessionId={42} mixed={mixed} />);
   fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ねこ");
   fireEvent.press(view.getByLabelText("Check answer"));
+  fireEvent.press(view.getByLabelText("Next question"));
   await waitFor(() => expect(mixed.onAnswer).toHaveBeenCalledWith(expect.objectContaining({ saveStatus: "pending" })));
   fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ねこ");
   fireEvent.press(view.getByLabelText("Check answer"));
+  fireEvent.press(view.getByLabelText("Next question"));
   expect(updateBunproReview).toHaveBeenCalledTimes(1);
   expect(mixed.report).not.toHaveBeenLastCalledWith(null);
   expect(mixed.reportSaving).toHaveBeenLastCalledWith(true);
@@ -627,6 +770,7 @@ it("hands the last Bunpro turn to another provider while its save is still pendi
   const input = view.getByLabelText("Bunpro answer");
   fireEvent.changeText(input, "ねこ");
   fireEvent.press(view.getByLabelText("Check answer"));
+  fireEvent.press(view.getByLabelText("Next question"));
   await waitFor(() => expect(mixed.onAnswer).toHaveBeenCalledWith(expect.objectContaining({ saveStatus: "pending" })));
   expect(mixed.report).toHaveBeenLastCalledWith({ id: expect.stringMatching(/^saving:/), ready: false });
   expect(view.getByLabelText("Bunpro answer")).toBe(input);
@@ -635,7 +779,7 @@ it("hands the last Bunpro turn to another provider while its save is still pendi
 });
 
 
-it.each([false, true])("keeps a visible verdict for 350ms before advancing (mixed=%s)", async (isMixed) => {
+it.each([false, true])("holds the correct verdict until Next even when WaniKani auto-advances (mixed=%s)", async (isMixed) => {
   jest.useFakeTimers();
   try {
     mockReviewSettings.disableAutoProgressOnCorrect = false;
@@ -645,9 +789,11 @@ it.each([false, true])("keeps a visible verdict for 350ms before advancing (mixe
     fireEvent.press(view.getByLabelText("Check answer"));
     expect(view.getByText("Correct")).toBeTruthy();
     expect(view.getByText("Question 1 ")).toBeTruthy();
-    act(() => jest.advanceTimersByTime(349));
+    await act(async () => { jest.advanceTimersByTime(60000); });
+    expect(view.getByText("Question 1 ")).toBeTruthy();
     expect(updateBunproReview).not.toHaveBeenCalled();
-    await act(async () => jest.advanceTimersByTime(1));
+    if (mixed) expect(mixed.onAnswer).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.press(view.getByLabelText("Next question")); });
     expect(view.getByText("Question 2 ")).toBeTruthy();
     if (mixed) expect(mixed.onAnswer).toHaveBeenCalledWith(expect.objectContaining({ correct: true }));
     else expect(view.getByLabelText("Previous Bunpro answer: Subject 1, correct")).toBeTruthy();
@@ -697,7 +843,7 @@ it("supports correcting a missed answer and skipping without saving", async () =
   expect(updateBunproReview).toHaveBeenCalledWith(expect.objectContaining({ reviewId: "2", payload: expect.objectContaining({ correct: true }) }));
 });
 
-it("autoplays the selected voice and waits for playback before the verdict dwell", async () => {
+it("keeps the answer visible after autoplay finishes until Next", async () => {
   jest.useFakeTimers();
   try {
     mockReviewSettings.autoplayVocabularyAudio = true;
@@ -714,7 +860,10 @@ it("autoplays the selected voice and waits for playback before the verdict dwell
     act(() => jest.advanceTimersByTime(1000));
     expect(view.getByText("Question 1 ")).toBeTruthy();
     await act(async () => clip.setOnPlaybackStatusUpdate.mock.calls[0][0]({ isLoaded: true, didJustFinish: true }));
-    await act(async () => jest.advanceTimersByTime(350));
+    await act(async () => { jest.advanceTimersByTime(60000); });
+    expect(view.getByText("Correct")).toBeTruthy();
+    expect(updateBunproReview).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.press(view.getByLabelText("Next question")); });
     expect(view.getByText("Question 2 ")).toBeTruthy();
     view.unmount();
   } finally { jest.useRealTimers(); }
@@ -975,7 +1124,7 @@ it("allows Undo on a later retry without changing the saved first grade", async 
   expect(updateBunproReview).toHaveBeenCalledTimes(1);
 });
 
-it("advances the retry clock during automatic correct answers", async () => {
+it("advances the retry clock when continuing after correct answers", async () => {
   const random = jest.spyOn(Math, "random").mockReturnValue(0);
   mockReviewSettings.disableAutoProgressOnCorrect = false;
   try {
@@ -987,6 +1136,7 @@ it("advances the retry clock during automatic correct answers", async () => {
       await waitFor(() => expect(view.getByText(`Question ${id} `)).toBeTruthy());
       fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ねこ");
       fireEvent.press(view.getByLabelText("Check answer"));
+      fireEvent.press(view.getByLabelText("Next question"));
     }
     await waitFor(() => expect(view.getByText("Question 1 ")).toBeTruthy());
   } finally { random.mockRestore(); }
@@ -1398,6 +1548,7 @@ it("keeps the input mounted and moves its tools inline only on open Duo or large
 it("keeps the previous saved stage out of the prompt and restores the current one on typing", async () => {
   const first = item("1"), next = item("2");
   first.data.attributes.streak = 3;
+  first.included![1].attributes.level = "JLPT N4";
   next.data.attributes.streak = 2;
   const settings = Object.assign(mockReviewSettings, { showReviewItemLevelAndSrsStage: true, srsProgressionCardDisplayMode: "normal" });
   jest.mocked(updateBunproReview).mockResolvedValueOnce({ updated_review: { attributes: { streak: 4 } } });
@@ -1405,11 +1556,14 @@ it("keeps the previous saved stage out of the prompt and restores the current on
     const queue = [first, next];
     const view = render(<BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} />);
     const indicator = () => within(view.getByTestId("bunpro-stage-indicator"));
+    expect(indicator().getByText("N4")).toBeTruthy();
+    expect(indicator().getByTestId("bunpro-level-divider")).toBeTruthy();
     expect(indicator().getByText("Beginner 3")).toBeTruthy();
     fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ねこ");
     fireEvent.press(view.getByLabelText("Check answer"));
     fireEvent.press(view.getByLabelText("Next question"));
     await waitFor(() => expect(indicator().getByText("Adept 1")).toBeTruthy());
+    expect(indicator().queryByTestId("bunpro-level-divider")).toBeNull();
     expect(within(view.getByTestId("bunpro-review-prompt")).queryByText(/Adept/)).toBeNull();
     settings.srsProgressionCardDisplayMode = "compact";
     view.rerender(<BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} />);
@@ -1417,6 +1571,7 @@ it("keeps the previous saved stage out of the prompt and restores the current on
     expect(indicator().getByText("Adept 1")).toBeTruthy();
     fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ね");
     expect(indicator().getByText("Beginner 2")).toBeTruthy();
+    expect(indicator().queryByTestId("bunpro-level-divider")).toBeNull();
   } finally { settings.showReviewItemLevelAndSrsStage = false; settings.srsProgressionCardDisplayMode = "normal"; }
 });
 

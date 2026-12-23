@@ -44,11 +44,14 @@ export function BunproStageIndicator({ progression, stage, level, overlay }: Pro
       ]}
     >
       {change && mode !== "compact" ? (
-        <Text numberOfLines={1} style={[styles.caption, { color }]}>
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.5} style={[styles.caption, { color }]}>
           {change.title}
         </Text>
       ) : null}
-      {!change && level ? <Text style={[styles.label, { color }]}>{level}</Text> : null}
+      {!change && level ? <Text numberOfLines={1} maxFontSizeMultiplier={1.5} style={[styles.label, { color, flexShrink: 0 }]}>{level}</Text> : null}
+      {!change && level && stage ? (
+        <View testID="bunpro-level-divider" style={[styles.divider, { backgroundColor: color }]} />
+      ) : null}
       {change || stage ? (
         <>
           {change?.direction === "up" || change?.direction === "down" ? (
@@ -56,7 +59,7 @@ export function BunproStageIndicator({ progression, stage, level, overlay }: Pro
           ) : (
             <BunproStageIcon color={color} size={15} />
           )}
-          <Text numberOfLines={1} style={[styles.label, { color }]}>
+          <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.5} style={[styles.label, { color }]}>
             {change?.to ?? stage}
           </Text>
         </>
@@ -68,5 +71,6 @@ export function BunproStageIndicator({ progression, stage, level, overlay }: Pro
 const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 5, maxWidth: "100%", minHeight: 26, flexShrink: 1 },
   caption: { fontSize: 13, flexShrink: 2, maxWidth: 100 },
+  divider: { width: 1, height: 14, marginHorizontal: 5, opacity: 0.45 },
   label: { fontSize: 14, fontWeight: "600", flexShrink: 1 },
 });

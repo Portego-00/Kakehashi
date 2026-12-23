@@ -13,6 +13,12 @@ Bunpro home widgets, mixed reviews, and analytics are restricted to the WaniKani
 
 ## Session behavior
 
+In typed Bunpro reviews and lesson quizzes, the first submission checks the answer. The verdict stays visible until the learner presses Next, submits again with Return, or explicitly changes the grade. Audio finishing and WaniKani's auto-advance preferences never move a Bunpro question forward. Anki still advances on an explicit self-grade.
+
+Scrolling through hints keeps the keyboard open. With Jitai enabled, the font button switches to the default font for the current question. Further taps restore the original font or cycle through the selected fonts. The next question starts with its own font.
+
+Wrap Up appears when the remaining count exceeds the configured target, including questions on later pages. The flag shows how many are left. In a standalone Bunpro review, tapping it again restores the deferred questions. Mixed sessions share one wrap-up across providers.
+
 Bunpro follows the question relationship's resource type, including vocabulary questions. Each question occurrence resets answer feedback, hints, scroll position, and audio; hidden provider drafts survive remounting. English meaning answers do not pass through kana conversion.
 
 Saves are serialized, duplicate taps are ignored, and failed saves retain the current answer for retry. A successful save followed by failed pagination does not resubmit the saved answer. Regular missed reviews return for practice, and the first correct retry is submitted to clear Bunpro’s pending wrap-up queue. Further misses do not repeat the initial grade; results retain first-attempt accuracy. Lesson and Beginner 0 misses remain local until the first correct answer. Lesson quizzes remain isolated from review queues.
