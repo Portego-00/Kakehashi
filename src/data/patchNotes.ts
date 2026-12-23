@@ -59,6 +59,19 @@ export const getCurrentPatchNotesVersion = (): string => {
 // Patch notes data - add new entries at the TOP of this array
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "1.6.8",
+    date: "2026-12-23",
+    changes: [
+      {
+        type: "feature",
+        title: "Match WaniKani's Lessons",
+        description:
+          "Choose this option under Lesson Order on mobile or web for a mix of radicals, kanji, and vocabulary similar to Today’s Lessons on WaniKani.",
+        link: { route: "/lesson-order-settings", label: "Open Lesson Order" },
+      },
+    ],
+  },
+  {
     version: "1.6.7",
     date: "2026-12-18",
     changes: [
