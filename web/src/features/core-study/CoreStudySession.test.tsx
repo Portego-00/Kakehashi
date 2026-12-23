@@ -1661,6 +1661,61 @@ describe("core study prompt layout", () => {
     expect(screen.getByRole("button", { name: "Lesson 1: Fire" })).toBeInTheDocument();
   });
 
+  it.each([
+    // WaniKani's second worked example: https://community.wanikani.com/t/today%E2%80%99s-lessons-lesson-picker/64740/223
+    { limit: 9, size: 3, radicals: 5, kanji: 5, vocab: 40, expected: ["kanji", "radical", ...Array(7).fill("vocabulary")] },
+    { limit: 0, size: 5, radicals: 1, kanji: 0, vocab: 99, expected: ["radical", ...Array(14).fill("vocabulary")] },
+  ])("keeps WaniKani's session proportions across consecutive lesson batches with daily limit $limit", async ({ limit, size, radicals, kanji, vocab, expected }) => {
+    const subjects = Array.from({ length: radicals + kanji + vocab }, (_, index) => {
+      const object = index < radicals ? "radical" : index < radicals + kanji ? "kanji" : "vocabulary";
+      return {
+        ...fixtures.subject, id: 1000 + index, object,
+        data: {
+          ...fixtures.subject.data, lesson_position: index, component_subject_ids: [],
+          meanings: [{ meaning: object, primary: true, accepted_answer: true }],
+          readings: object === "radical" ? undefined : fixtures.subject.data.readings,
+        },
+      };
+    });
+    fixtures.lessonAssignmentsResponse = subjects.map((subject, index) => ({
+      ...fixtures.lessonAssignment, id: 3000 + index,
+      data: { ...fixtures.lessonAssignment.data, subject_id: subject.id, subject_type: subject.object },
+    }));
+    const previousSize = fixtures.settings.study.lessonsBatchSize;
+    const original = vi.mocked(wkCollection).getMockImplementation()!;
+    vi.mocked(wkCollection).mockImplementation((endpoint, ...args) => {
+      if (!endpoint.startsWith("subjects?ids=")) return original(endpoint, ...args);
+      const ids = new Set(endpoint.split("=")[1].split(",").map(Number));
+      return Promise.resolve(subjects.filter((subject) => ids.has(subject.id)));
+    });
+    Object.assign(fixtures.settings.study, {
+      lessonOrder: "wanikaniOrder", lessonsBatchSize: size, dailyLessonLimit: limit,
+      ankiMode: "both", ankiGroupQuestions: true,
+    });
+    try {
+      renderSession("lessons");
+      const seen: string[] = [];
+      for (let batch = 0; batch < 3; batch++) {
+        const list = await screen.findByRole("list", { name: "Lessons in this batch" });
+        const lessons = within(list).getAllByRole("button");
+        expect(lessons).toHaveLength(size);
+        seen.push(...lessons.map((lesson) => lesson.title));
+        if (batch === 2) break;
+        fireEvent.click(lessons[size - 1]);
+        fireEvent.click(await screen.findByRole("button", { name: "Start lesson review" }));
+        for (let item = 0; item < lessons.length; item++) {
+          fireEvent.click(await screen.findByRole("button", { name: /Reveal answer/i }));
+          fireEvent.click(await screen.findByRole("button", { name: /Correct/i }));
+        }
+        fireEvent.click(await screen.findByRole("button", { name: "Next batch" }));
+      }
+      expect(seen.sort()).toEqual(expected);
+    } finally {
+      vi.mocked(wkCollection).mockImplementation(original);
+      fixtures.settings.study.lessonsBatchSize = previousSize;
+    }
+  });
+
   it("prioritizes current-level kanji in the actual lesson batch", async () => {
     fixtures.settings.study.prioritizeCriticalItems = true;
     fixtures.lessonAssignmentsResponse = [fixtures.lessonAssignment, fixtures.secondLessonAssignment];

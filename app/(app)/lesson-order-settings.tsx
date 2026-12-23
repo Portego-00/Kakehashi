@@ -16,6 +16,8 @@ import DraggableFlatList, {
 } from "react-native-draggable-flatlist";
 import Animated, { Easing, LinearTransition } from "react-native-reanimated";
 import { useDashboardData } from "../../src/hooks/useDashboardData";
+import { isAssignmentInLessonQueueState } from "../../src/utils/api";
+import { getRemainingDailyLessonSlots } from "../../src/utils/dailyLessonLimit";
 import {
   LESSON_ORDER_OPTIONS,
   normalizeLessonTypeOrder,
@@ -48,6 +50,7 @@ interface PreviewItem extends OrderableLessonItem {
     object: PreviewSubjectType;
     data: {
       level: number;
+      lessonPosition?: number;
     };
   };
   availableAt: string;
@@ -223,6 +226,8 @@ export default function LessonOrderSettings() {
     lessonOrder,
     setLessonOrder,
     lessonBatchSize,
+    dailyLessonLimit,
+    excludeKanaVocabularyFromLessons,
     lessonTypeOrderEnabled,
     setLessonTypeOrderEnabled,
     lessonTypeOrder,
@@ -261,6 +266,7 @@ export default function LessonOrderSettings() {
     [normalizedTypeOrder]
   );
 
+  const [previewNowMs] = React.useState(Date.now);
   const realPreviewItems = useMemo(() => {
     const subjects = Array.isArray(dashboardData.subjects)
       ? dashboardData.subjects
@@ -284,9 +290,9 @@ export default function LessonOrderSettings() {
 
     assignments.forEach((assignment: any) => {
       const data = assignment?.data;
-      if (!data || data.hidden) return;
-      if (!data.unlocked_at || data.started_at) return;
-      if (typeof data.subject_id !== "number") return;
+      if (!isAssignmentInLessonQueueState(data)) return;
+      const unlockedAt = Date.parse(data.unlocked_at);
+      if (!Number.isFinite(unlockedAt) || unlockedAt > previewNowMs) return;
       if (typeof assignment?.id !== "number") return;
 
       const subject = subjectById.get(data.subject_id);
@@ -295,6 +301,10 @@ export default function LessonOrderSettings() {
 
       const level =
         typeof subject?.data?.level === "number" ? subject.data.level : 1;
+      const lessonPosition =
+        typeof subject?.data?.lesson_position === "number"
+          ? subject.data.lesson_position
+          : undefined;
       const label = getPreviewLabel(subject);
       const availableAt: string =
         typeof data.available_at === "string" && data.available_at
@@ -308,21 +318,27 @@ export default function LessonOrderSettings() {
         subject: {
           id: subject.id,
           object: subjectType,
-          data: { level },
+          data: { level, lessonPosition },
         },
         availableAt,
       });
     });
 
-    return previewItems.slice(0, MAX_PREVIEW_ITEMS);
-  }, [dashboardData.assignments, dashboardData.subjects]);
+    return previewItems;
+  }, [dashboardData.assignments, dashboardData.subjects, previewNowMs]);
 
   const previewUsesSampleItems = realPreviewItems.length === 0;
-  const previewItems = previewUsesSampleItems
-    ? FALLBACK_PREVIEW_ITEMS
-    : realPreviewItems;
+  const previewItems = (previewUsesSampleItems ? FALLBACK_PREVIEW_ITEMS : realPreviewItems)
+    .filter((item) => !excludeKanaVocabularyFromLessons || item.subject.object !== "kana_vocabulary");
+  const remainingSlots = useMemo(
+    () => getRemainingDailyLessonSlots(dailyLessonLimit, dashboardData.assignments),
+    [dailyLessonLimit, dashboardData.assignments]
+  );
 
-  const previewNowMs = Date.now();
+  // "Match WaniKani's Lessons" reproduces WaniKani's own mixing, so the
+  // other lesson ordering settings don't apply to it.
+  const usesWaniKaniLessons = lessonOrder === "wanikaniOrder";
+
   const orderedPreviewItems = sortLessonItemsForQueue(previewItems, {
     lessonOrder,
     lessonTypeOrderEnabled,
@@ -330,10 +346,11 @@ export default function LessonOrderSettings() {
     interleaveLessonTypesEnabled,
     minimumRadicalKanjiPerBatchEnabled,
     lessonBatchSize,
+    lessonSessionLimit: remainingSlots,
     prioritizeCriticalItems,
     userLevel,
     randomFn: () => 0.42,
-  });
+  }).slice(0, Math.min(MAX_PREVIEW_ITEMS, remainingSlots));
 
   const renderTypeOrderRow = ({
     item,
@@ -458,6 +475,15 @@ export default function LessonOrderSettings() {
               </TouchableOpacity>
             );
           })}
+          {usesWaniKaniLessons ? (
+            <Text
+              style={[styles.optionDescription, { color: theme.textSecondary }]}
+            >
+              The options below don&apos;t change lesson order while this is
+              selected. Your daily lesson limit sets the session size (3
+              batches if you have no limit).
+            </Text>
+          ) : null}
         </View>
 
         <View
@@ -466,6 +492,7 @@ export default function LessonOrderSettings() {
             {
               backgroundColor: theme.cardBackground,
               borderColor: theme.border,
+              opacity: usesWaniKaniLessons ? 0.5 : 1,
             },
           ]}
         >
@@ -480,6 +507,7 @@ export default function LessonOrderSettings() {
             </View>
             <Switch
               value={lessonTypeOrderEnabled}
+              disabled={usesWaniKaniLessons}
               onValueChange={(enabled) => {
                 setLessonTypeOrderEnabled(enabled);
                 if (enabled) {
@@ -491,7 +519,7 @@ export default function LessonOrderSettings() {
             />
           </View>
 
-          {lessonTypeOrderEnabled ? (
+          {lessonTypeOrderEnabled && !usesWaniKaniLessons ? (
             <View style={styles.typeOrderWrap}>
               <DraggableFlatList
                 data={typeOrderRows}
@@ -525,6 +553,7 @@ export default function LessonOrderSettings() {
             </View>
             <Switch
               value={interleaveLessonTypesEnabled}
+              disabled={usesWaniKaniLessons}
               onValueChange={(enabled) => {
                 setInterleaveLessonTypesEnabled(enabled);
                 if (enabled) {
@@ -552,6 +581,7 @@ export default function LessonOrderSettings() {
             </View>
             <Switch
               value={minimumRadicalKanjiPerBatchEnabled}
+              disabled={usesWaniKaniLessons}
               onValueChange={setMinimumRadicalKanjiPerBatchEnabled}
               trackColor={{ false: "#767577", true: theme.primary }}
               thumbColor="#f4f3f4"
@@ -598,7 +628,15 @@ export default function LessonOrderSettings() {
           <Text style={[styles.sectionTitle, { color: theme.textColor }]}>
             Example Preview
           </Text>
-          {previewUsesSampleItems ? (
+          {remainingSlots === 0 ? (
+            <Text style={[styles.previewSubtitle, { color: theme.textSecondary }]}>
+              You&apos;ve reached your daily lesson limit.
+            </Text>
+          ) : !orderedPreviewItems.length ? (
+            <Text style={[styles.previewSubtitle, { color: theme.textSecondary }]}>
+              No lessons match your current filters.
+            </Text>
+          ) : previewUsesSampleItems ? (
             <Text style={[styles.previewSubtitle, { color: theme.textSecondary }]}>
               No available lessons found, so this preview uses sample items.
             </Text>
@@ -686,7 +724,7 @@ export default function LessonOrderSettings() {
                         </Text>
                       </View>
 
-                      {isCritical && prioritizeCriticalItems ? (
+                      {isCritical && prioritizeCriticalItems && !usesWaniKaniLessons ? (
                         <View
                           style={[
                             styles.criticalChip,

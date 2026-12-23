@@ -134,17 +134,21 @@ export function LessonSettingsSection() {
     theme,
     updateSectionOffset,
   } = useSettingsControllerContext();
-  const lessonOrderSummary = [
-    getLessonOrderLabel(lessonOrder),
-    lessonTypeOrderEnabled
-      ? "type groups"
-      : interleaveLessonTypesEnabled
-        ? "interleaved mix"
-        : null,
-    minimumRadicalKanjiPerBatchEnabled ? "batch minimums" : null,
-  ]
-    .filter(Boolean)
-    .join(" + ");
+  // "Match WaniKani's Lessons" ignores the other lesson ordering settings.
+  const lessonOrderSummary =
+    lessonOrder === "wanikaniOrder"
+      ? getLessonOrderLabel(lessonOrder)
+      : [
+          getLessonOrderLabel(lessonOrder),
+          lessonTypeOrderEnabled
+            ? "type groups"
+            : interleaveLessonTypesEnabled
+              ? "interleaved mix"
+              : null,
+          minimumRadicalKanjiPerBatchEnabled ? "batch minimums" : null,
+        ]
+          .filter(Boolean)
+          .join(" + ");
 
   return (
     <>

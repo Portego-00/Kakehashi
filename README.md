@@ -114,6 +114,23 @@ npm run lint
 npm test
 ```
 
+## Match WaniKani's Lessons
+
+In **Settings → Lessons → Lesson Order**, choose **Match WaniKani's Lessons**
+on mobile or web. Kakehashi uses the [published Today's Lessons examples](https://community.wanikani.com/t/today%E2%80%99s-lessons-lesson-picker/64740/223)
+to approximate WaniKani's mix of radicals, kanji and vocabulary. The exact
+order within a batch can differ. Kana-only words share the vocabulary order
+unless you hide them.
+
+The app plans the mix using your remaining daily allowance. With no daily
+limit, it plans three batches at a time and you can keep going. **Next batch**
+continues that plan. For the closest match, use the same batch size and daily
+limit as on WaniKani.
+
+This order ignores type grouping, interleaving, batch minimums and critical
+item priority for lessons. Your saved preferences still apply when you switch
+back to another order. Critical item priority still applies to reviews.
+
 ## Require typing before burn
 
 Turn on **Require typing before burn** in Review Settings on mobile or Reviews

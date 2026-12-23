@@ -655,6 +655,7 @@ export type Subject = {
   data: {
     created_at: string;
     level: number;
+    lesson_position?: number;
     slug: string;
     hidden_at: string | null;
     document_url: string;

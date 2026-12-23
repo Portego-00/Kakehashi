@@ -45,6 +45,36 @@ describe("core session planning", () => {
     }
   });
 
+  it("match wanikani's lessons by level, then lesson position", () => {
+    const rows = [1, 2, 3, 4].map((id) => assignment(id, "kanji"));
+    const subjects = [subject(1, 2), subject(2, 1), subject(3, 1), subject(4, 1)];
+    [0, 30, 10, undefined].forEach((position, index) => { subjects[index].data.lesson_position = position; });
+    expect(orderCoreAssignments(rows, subjects, "lessons", { ...DEFAULT_WEB_SETTINGS.study, lessonOrder: "wanikaniOrder" }, { randomFn: () => 0 }).map((row) => row.id)).toEqual([3, 2, 4, 1]);
+  });
+
+  it("starts a match wanikani session with wanikani's first batch", () => {
+    const rows = [
+      ...[1, 2, 3, 4, 5, 6, 7].map((id) => assignment(id, "vocabulary")),
+      ...[8, 9].map((id) => assignment(id, "kanji")),
+      assignment(10, "radical"),
+    ];
+    const subjects = rows.map((row) => subject(row.id, row.data.subject_type === "vocabulary" ? 1 : 2, row.data.subject_type));
+    subjects.forEach((item) => { item.data.lesson_position = item.id; });
+    const settings = { ...DEFAULT_WEB_SETTINGS.study, lessonOrder: "wanikaniOrder" as const, lessonsBatchSize: 5, minimumRadicalKanjiPerBatchEnabled: true };
+    expect(selectCoreAssignments(rows, subjects, "lessons", settings, 5, { lessonSessionLimit: 10 }).map((row) => row.id)).toEqual([1, 2, 8, 3, 4]);
+  });
+
+  it("keeps the WaniKani plan in order, skips unavailable lessons and fills only vacant slots", () => {
+    const rows = [1, 2, 3, 4].map((id) => assignment(id, "kanji"));
+    const subjects = rows.map((row) => subject(row.id, 1));
+    const settings = { ...DEFAULT_WEB_SETTINGS.study, lessonOrder: "wanikaniOrder" as const };
+    const queued = { plannedLessonIds: [4, 5, 2] };
+    expect(selectCoreAssignments(rows, subjects, "lessons", settings, 3, queued).map((row) => row.id))
+      .toEqual([4, 2, 1]);
+    expect(selectCoreAssignments(rows, subjects, "lessons", settings, 1, queued).map((row) => row.id))
+      .toEqual([4]);
+  });
+
   it("mixes available types proportionally before applying the lesson cap only when enabled", () => {
     const rows = [assignment(1, "radical"), assignment(2, "kanji"), assignment(3, "kanji"),
       ...[4, 5, 6, 7, 8, 9].map((id) => assignment(id, "vocabulary"))];
