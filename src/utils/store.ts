@@ -589,6 +589,7 @@ type SettingsState = {
   allowMarkingCorrectAnswersWrong: boolean; // Pause after correct answers and offer Mark Wrong
   reviewLeftHandedMode: boolean; // Mirror review controls for left-handed use
   bunproHideFurigana: boolean;
+  bunproHideExampleTranslations: boolean;
   showDetailsOnWrongAnswer: boolean;
   answerFeedbackSoundEnabled: boolean;
   reviewKeyboardShortcutsEnabled: boolean;
@@ -818,6 +819,7 @@ type SettingsState = {
   setReviewSearchButtonEnabled: (enabled: boolean) => void;
   setReviewLeftHandedMode: (enabled: boolean) => void;
   setBunproHideFurigana: (hidden: boolean) => void;
+  setBunproHideExampleTranslations: (hidden: boolean) => void;
   setShowDetailsOnWrongAnswer: (enabled: boolean) => void;
   setAnswerFeedbackSoundEnabled: (enabled: boolean) => void;
   setReviewKeyboardShortcutsEnabled: (enabled: boolean) => void;
@@ -1028,6 +1030,7 @@ export const useSettingsStore = create<SettingsState>()(
       allowMarkingCorrectAnswersWrong: false,
       reviewLeftHandedMode: false,
       bunproHideFurigana: false,
+      bunproHideExampleTranslations: false,
       showDetailsOnWrongAnswer: false,
       answerFeedbackSoundEnabled: false,
       reviewKeyboardShortcutsEnabled: true,
@@ -1285,6 +1288,7 @@ export const useSettingsStore = create<SettingsState>()(
         set({ allowMarkingCorrectAnswersWrong: enabled }),
       setReviewLeftHandedMode: (enabled) => set({ reviewLeftHandedMode: enabled }),
       setBunproHideFurigana: (hidden) => set({ bunproHideFurigana: hidden }),
+      setBunproHideExampleTranslations: (hidden) => set({ bunproHideExampleTranslations: hidden }),
       setReviewPromptTextColor: (color) => set({ reviewPromptTextColor: normalizeReviewPromptTextColor(color) }),
       setBunproReviewPromptTextColor: (color) => set({ bunproReviewPromptTextColor: normalizeReviewPromptTextColor(color) }),
       setShowDetailsOnWrongAnswer: (enabled) => set({ showDetailsOnWrongAnswer: enabled }),
@@ -1783,6 +1787,9 @@ export const useSettingsStore = create<SettingsState>()(
         }
         if (typeof migratedRecord.bunproHideFurigana !== "boolean") {
           migratedRecord.bunproHideFurigana = false;
+        }
+        if (typeof migratedRecord.bunproHideExampleTranslations !== "boolean") {
+          migratedRecord.bunproHideExampleTranslations = false;
         }
         migratedRecord.reviewInputFontScale = normalizeReviewInputFontScale(
           migratedRecord.reviewInputFontScale

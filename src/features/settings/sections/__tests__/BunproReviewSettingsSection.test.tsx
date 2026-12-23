@@ -93,6 +93,7 @@ it("lets Portego connect without a key and reveals themed preferences after savi
   expect(saveBunproApiToken).toHaveBeenCalledWith("fixture-key");
   for (const [label, enabled] of [
     ["Hide Bunpro furigana", true],
+    ["Hide example translations by default", true],
     ["Show details on wrong answer", true],
     ["Answer feedback sounds", true],
     ["Bunpro keyboard shortcuts", false],
@@ -105,6 +106,7 @@ it("lets Portego connect without a key and reveals themed preferences after savi
     JSON.parse(permanentStorage.getString("wanikani-settings")!).state,
   ).toMatchObject({
     bunproHideFurigana: true,
+    bunproHideExampleTranslations: true,
     showDetailsOnWrongAnswer: true,
     answerFeedbackSoundEnabled: true,
     reviewKeyboardShortcutsEnabled: false,

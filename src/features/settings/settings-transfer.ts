@@ -64,6 +64,7 @@ const booleanSettings = [
   "allowMarkingCorrectAnswersWrong",
   "reviewLeftHandedMode",
   "bunproHideFurigana",
+  "bunproHideExampleTranslations",
   "showDetailsOnWrongAnswer",
   "answerFeedbackSoundEnabled",
   "reviewKeyboardShortcutsEnabled",

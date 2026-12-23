@@ -117,7 +117,7 @@ it("finishes a lesson batch, saves only correct quiz answers, refreshes the next
   }
   await waitFor(() => expect(view.getByText("Lesson quiz complete")).toBeTruthy());
   expect(saved).toEqual([2, 1]);
-  fireEvent.press(view.getByText("Continue lessons"));
+  fireEvent.press(view.getByLabelText("Continue lessons"));
   await waitFor(() => expect(view.getByText("Lesson 3")).toBeTruthy());
   fireEvent.press(view.getByLabelText("Start Quiz"));
   await waitFor(() => expect(view.getByText("Quiz 3 ")).toBeTruthy());
@@ -125,7 +125,7 @@ it("finishes a lesson batch, saves only correct quiz answers, refreshes the next
   fireEvent.press(view.getByLabelText("Check answer"));
   fireEvent.press(view.getByLabelText("Next question"));
   await waitFor(() => expect(view.getByText("Continue lessons")).toBeTruthy());
-  fireEvent.press(view.getByText("Continue lessons"));
+  fireEvent.press(view.getByLabelText("Continue lessons"));
   await waitFor(() => expect(view.getByText("Lessons complete")).toBeTruthy());
   expect(quizBatches).toHaveLength(2);
   expect(saved).toEqual([2, 1, 3]);
