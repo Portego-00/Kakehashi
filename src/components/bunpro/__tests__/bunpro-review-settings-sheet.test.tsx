@@ -8,19 +8,29 @@ jest.mock("../../../utils/theme", () => ({ useTheme: () => ({ theme: { primary: 
 beforeEach(() => jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null));
 afterEach(() => useSettingsStore.setState(useSettingsStore.getInitialState(), true));
 
-it("edits ordering, pause, sound, and Anki preferences in the active session", async () => {
+it("edits ordering, sound, and Anki preferences in the active session", async () => {
   const view = render(<BunproReviewSettingsSheet visible onClose={jest.fn()} />);
   await act(async () => {});
   expect(view.getByLabelText("Answer feedback sounds").props.onTintColor).toBe("#326ac0");
-  fireEvent(view.getByLabelText("Pause on correct answer"), "valueChange", true);
+  expect(view.queryByLabelText(/Pause on/)).toBeNull();
   fireEvent(view.getByLabelText("Answer feedback sounds"), "valueChange", true);
   fireEvent.press(view.getByLabelText("Review subject order"));
   fireEvent.press(view.getByLabelText("Review subject order: Lower SRS first"));
   fireEvent(view.getByLabelText("Anki mode"), "valueChange", true);
   expect(view.getByLabelText("Show pitch accent graph")).toBeTruthy();
   fireEvent(view.getByLabelText("Show pitch accent graph"), "valueChange", true);
-  expect(useSettingsStore.getState()).toMatchObject({ disableAutoProgressOnCorrect: true, answerFeedbackSoundEnabled: true, reviewOrder: "ascendingSrsStage", ankiCardMode: true, ankiShowPitchAccentGraph: true });
+  expect(useSettingsStore.getState()).toMatchObject({ answerFeedbackSoundEnabled: true, reviewOrder: "ascendingSrsStage", ankiCardMode: true, ankiShowPitchAccentGraph: true });
 });
+it("lets reviewers manage the Jitai cycle and visibility of the Wrap Up button", async () => {
+  const view = render(<BunproReviewSettingsSheet visible onClose={jest.fn()} />);
+  await act(async () => {});
+  expect(view.queryByLabelText("Cycle through all Jitai fonts")).toBeNull();
+  fireEvent(view.getByLabelText("Jitai font randomization"), "valueChange", true);
+  fireEvent(view.getByLabelText("Cycle through all Jitai fonts"), "valueChange", true);
+  fireEvent(view.getByLabelText("Hide Wrap Up button"), "valueChange", true);
+  expect(useSettingsStore.getState()).toMatchObject({ jitaiCycleAllFonts: true, hideReviewWrapUpButton: true });
+});
+
 it("edits shortcuts and excludes conflicting keys", async () => {
   const view = render(<BunproReviewSettingsSheet visible onClose={jest.fn()} />);
   await act(async () => {});
@@ -41,6 +51,8 @@ it("limits WaniKani-specific settings to mixed sessions and exposes keyboard swi
   fireEvent(view.getByLabelText("Switch keyboard by question"), "valueChange", true);
   expect(useSettingsStore.getState().autoSwitchKeyboard).toBe(true);
   view.rerender(<BunproReviewSettingsSheet mixed visible onClose={jest.fn()} />);
+  fireEvent(view.getByLabelText("Pause on correct WaniKani answer"), "valueChange", true);
+  expect(useSettingsStore.getState().disableAutoProgressOnCorrect).toBe(true);
   expect(view.getByLabelText("Group by item type")).toBeTruthy();
   expect(view.getByLabelText("Accept any kanji on’yomi reading")).toBeTruthy();
 });

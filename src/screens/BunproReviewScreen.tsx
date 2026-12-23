@@ -590,8 +590,9 @@ export default function BunproReviewScreen({
   const autoplayAudio = useSettingsStore((state) => state.autoplayVocabularyAudio);
   const audioVoice = useSettingsStore((state) => state.vocabularyAudioVoice);
   const allowSkipping = useSettingsStore((state) => state.allowSkippingReviews);
-  const pauseOnCorrect = useSettingsStore((state) => state.disableAutoProgressOnCorrect);
-  const pauseOnWrong = useSettingsStore((state) => state.disableAutoProgressOnWrong);
+  // Preserve the existing save policy after Next. A typed answer always
+  // waits for a second submission, regardless of WaniKani's pause settings.
+  const waitForCorrectSave = useSettingsStore(state => state.disableAutoProgressOnCorrect);
   const reviewOrder = useSettingsStore((state) => state.reviewOrder);
   const reviewBatchSizeEnabled = useSettingsStore((state) => state.reviewBatchSizeEnabled);
   const reviewBatchSize = useSettingsStore((state) => state.reviewBatchSize);
@@ -636,7 +637,11 @@ export default function BunproReviewScreen({
   const savedStagesRef = useRef(new Map<string, string>());
   const pendingWrapupIdsRef = useRef(new Set<string>());
   const retryScheduleRef = useRef(createReviewRetrySchedule());
-  const [wrappedUp, setWrappedUp] = useState(false);
+  const [beforeWrapUp, setBeforeWrapUp] = useState<{
+    limit: number;
+    total: number;
+    deferred: BunproReviewQueueItem[];
+  } | null>(null);
   const unconfirmedRef = useRef(new Map<string, string>());
   const localSavePolicyRef = useRef(createBunproReviewSavePolicy());
   const savePolicy = sharedSavePolicy ?? localSavePolicyRef.current;
@@ -752,7 +757,7 @@ export default function BunproReviewScreen({
       latestCompletedKeyRef.current = "";
       setProgression(null);
       retryScheduleRef.current = createReviewRetrySchedule();
-      setWrappedUp(false);
+      setBeforeWrapUp(null);
       unconfirmedRef.current.clear();
       setSaveFailure(null);
       localSavePolicyRef.current.succeeded();
@@ -790,13 +795,13 @@ export default function BunproReviewScreen({
     sessionGenerationRef.current += 1;
     outbox.reset();
     processedIdsRef.current.clear();
-      pendingWrapupIdsRef.current.clear();
-      savedProgressionsRef.current.clear();
-      savedStagesRef.current.clear();
-      latestCompletedKeyRef.current = "";
-      setProgression(null);
-      retryScheduleRef.current = createReviewRetrySchedule();
-      setWrappedUp(false);
+    pendingWrapupIdsRef.current.clear();
+    savedProgressionsRef.current.clear();
+    savedStagesRef.current.clear();
+    latestCompletedKeyRef.current = "";
+    setProgression(null);
+    retryScheduleRef.current = createReviewRetrySchedule();
+    setBeforeWrapUp(null);
     unconfirmedRef.current.clear();
     setSaveFailure(null);
     localSavePolicyRef.current.succeeded();
@@ -998,7 +1003,9 @@ export default function BunproReviewScreen({
     ? value.trim().toLocaleLowerCase().replace(/[.!?]+$/g, "").replace(/\s+/g, " ")
     : normalizeAnswer(value);
   const occurrenceId = `${currentIndex}:${currentReviewIdString}:${studyQuestionId ?? ""}`;
-  const jitaiFamily = useBunproJitaiFont(`bunpro:${currentReviewIdString}`);
+  const [fontCycleIndex, setFontCycleIndex] = useState(0);
+  const jitai = useBunproJitaiFont(`bunpro:${currentReviewIdString}`, fontCycleIndex);
+  const jitaiFamily = jitai?.family;
   // Use the rendered results for UI state. The ref guards concurrent saves.
   const recordedIds = useMemo(() => new Set(reviewResults.map(result => result.reviewId)), [reviewResults]);
   const answerAlreadySaved = recordedIds.has(currentReviewIdString);
@@ -1027,10 +1034,12 @@ export default function BunproReviewScreen({
   const firstCorrectRequired = submissionContext === "learn" || (currentReviewType === "review" && currentReviewAttributes?.streak === 0);
   const pendingFirstAnswer = Boolean(pendingOutcome && !answerAlreadySaved && (!firstCorrectRequired || pendingOutcome.correct));
   const answerAccuracy = { correct: correctCount + (pendingFirstAnswer && pendingOutcome?.correct ? 1 : 0), answered: correctCount + incorrectCount + (pendingFirstAnswer ? 1 : 0) };
+  const accuracy = mixed?.accuracy ?? answerAccuracy;
   const totalItems = queue.length;
   const displayTotalItems = loadedReviewTotal;
+  const completedCount = correctCount + incorrectCount - masteryRepeatReviewIds.filter(id => recordedIds.has(id)).length;
   const displayCurrentItem = Math.min(
-    Math.max(0, correctCount + incorrectCount - masteryRepeatReviewIds.filter(id => recordedIds.has(id)).length) + 1,
+    Math.max(0, completedCount) + 1,
     Math.max(1, displayTotalItems)
   );
   const isWaitingForMoreReviews =
@@ -1038,6 +1047,7 @@ export default function BunproReviewScreen({
   const isComplete = totalItems > 0 && currentIndex >= totalItems && !isWaitingForMoreReviews;
 
   useLayoutEffect(() => {
+    setFontCycleIndex(0);
     setPendingOutcome(null);
     setSaveFailure(null);
 
@@ -1121,15 +1131,42 @@ export default function BunproReviewScreen({
   };
   const wrapUpSize = useSettingsStore(state => state.reviewWrapUpTargetSubjects) || 10;
   const hideWrapUpButton = useSettingsStore(state => state.hideReviewWrapUpButton) === true;
+  const remainingCount = mixed
+    ? mixed.progress.total - mixed.progress.completed
+    : Math.max(queue.length - currentIndex, loadedReviewTotal - completedCount);
+  const wrappingUp = Boolean(beforeWrapUp || mixed?.wrapUpRequest);
+  const showWrapUp = submissionContext !== "learn" &&
+    (wrappingUp || (!hideWrapUpButton && remainingCount > wrapUpSize));
   const wrapUp = (limit = wrapUpSize) => {
     const open = new Set(masteryRepeatReviewIds);
     if (currentItem && isActive) open.add(currentReviewIdString);
-    const retained = retainWrapUpReviews(queue.slice(currentIndex), open, getBunproReviewKey, Math.max(0, limit));
+    const remaining = queue.slice(currentIndex);
+    const retained = retainWrapUpReviews(remaining, open, getBunproReviewKey, limit);
+    const keep = new Set(retained);
+    setBeforeWrapUp({
+      limit: sessionLimitRef.current,
+      total: loadedReviewTotal,
+      deferred: mixed ? [] : remaining.filter(item => !keep.has(item)),
+    });
     const pending = retained.filter(item => !processedIdsRef.current.has(getBunproReviewKey(item))).length;
-    sessionLimitRef.current = processedIdsRef.current.size + pending;
+    // The server can return a page smaller than the target. Leave room for
+    // later pages, counting any open retries toward the wrap-up size.
+    const availableSlots = Math.max(0, limit - retained.length);
+    sessionLimitRef.current = Math.min(loadedReviewTotal, processedIdsRef.current.size + pending + availableSlots);
     setLoadedReviewTotal(sessionLimitRef.current);
     setQueue(items => [...items.slice(0, currentIndex), ...retained]);
-    setWrappedUp(true);
+  };
+  const toggleWrapUp = () => {
+    if (mixed) {
+      mixed.onWrapUp();
+    } else if (beforeWrapUp) {
+      sessionLimitRef.current = beforeWrapUp.limit;
+      setLoadedReviewTotal(beforeWrapUp.total);
+      setQueue(items => [...items, ...beforeWrapUp.deferred]);
+      setBeforeWrapUp(null);
+    } else {
+      wrapUp();
+    }
   };
   const wrapUpRequest = mixed?.wrapUpRequest;
   useEffect(() => {
@@ -1208,7 +1245,7 @@ export default function BunproReviewScreen({
       setRevealedAnswerIndex(null);
       if (feedbackSounds) void playBunproFeedback(correct);
       void Haptics.notificationAsync(correct ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Error);
-      if (autoplayAudio && (correct || pauseOnWrong)) void playCurrentAudio();
+      if (autoplayAudio) void playCurrentAudio();
       return;
     }
 
@@ -1225,7 +1262,7 @@ export default function BunproReviewScreen({
     // pending head until persistence completes so results cannot finish early.
     const canHandOffLastMixedAnswer = mixed &&
       processedIdsRef.current.size + 1 >= Math.min(loadedReviewTotal, sessionLimitRef.current);
-    if (outcome.correct && !pauseOnCorrect && !continueWithoutSaving &&
+    if (outcome.correct && !waitForCorrectSave && !continueWithoutSaving &&
         (currentIndex + 1 < queue.length || canHandOffLastMixedAnswer) && !processedIdsRef.current.has(currentReviewIdString)) {
       committedOccurrenceRef.current = occurrenceId;
       processedIdsRef.current.add(currentReviewIdString);
@@ -1411,17 +1448,6 @@ export default function BunproReviewScreen({
     }
   };
 
-  const advanceRef = useRef(submitCurrentAnswer);
-  useLayoutEffect(() => { advanceRef.current = submitCurrentAnswer; });
-  useEffect(() => {
-    if (reviewSettingsOpen || selfAssessment || !pendingOutcome || !isActive || isSubmitting || saveFailure || outboxState.failure || errorMessage ||
-        (pendingOutcome.correct ? pauseOnCorrect : pauseOnWrong || showDetailsOnWrong) || isPlayingAudio || audio.error || revealedAnswerIndex !== null) return;
-    // Match the web app: show the verdict briefly, independently of save latency.
-    const timer = setTimeout(() => { void advanceRef.current(); }, 350);
-    return () => clearTimeout(timer);
-  }, [reviewSettingsOpen, selfAssessment, pendingOutcome, isActive, isSubmitting, saveFailure, outboxState.failure, errorMessage,
-      pauseOnCorrect, pauseOnWrong, showDetailsOnWrong, isPlayingAudio, audio.error, revealedAnswerIndex]);
-
   const skipCurrentQuestion = () => {
     if (!allowSkipping || commitLockRef.current || answerAlreadySaved || saveFailure || outboxState.failure || currentIndex + 1 >= queue.length) return;
     setQueue((items) => [...items.slice(0, currentIndex), ...items.slice(currentIndex + 1), items[currentIndex]]);
@@ -1536,6 +1562,10 @@ export default function BunproReviewScreen({
   const protectFooter = reclaimRightRail && footerTop < systemOcclusion.topRightRailOcclusionBottom + 4;
   const toolWidth = windowWidth - insets.left - (reclaimRightRail && !protectFooter ? 0 : insets.right);
   const wideReview = toolWidth >= 620 && windowHeight > FOLDABLE_LAYOUT_METRICS.shortLandscapeMaxHeight;
+  const headerWidth = windowWidth - insets.left - insets.right;
+  const compactHeader = headerWidth < 370 || (largeText && headerWidth < 420);
+  const wrapUpColor = wrappingUp ? accent : theme.textColor;
+  const wrapUpLabel = wrappingUp ? `${remainingCount} left` : "Wrap Up";
   const inlineTools = wideReview && !selfAssessment;
   const compactTools = inlineTools || isShortLandscape || duoPosture.isCoverPortraitSideRail || toolWidth < (canSkip && canOverride ? 550 : canSkip || canOverride ? 450 : 380);
   const showToolLabels = !compactTools || (toolWidth >= 350 && !isShortLandscape);
@@ -1557,8 +1587,7 @@ export default function BunproReviewScreen({
   );
   const ankiDisabled = !isActive || isSubmitting || Boolean(questionError || saveFailure || outboxState.failure);
   const displayAnswer = acceptedDisplayAnswers[revealedAnswerIndex ?? 0] ?? canonicalAnswer;
-  const showExpected = pendingOutcome && ((showPauseDetails && (pendingOutcome.correct ? pauseOnCorrect : pauseOnWrong)) ||
-    (!pendingOutcome.correct && showDetailsOnWrong));
+  const showExpected = pendingOutcome && (showPauseDetails || (!pendingOutcome.correct && showDetailsOnWrong));
   const partsOfSpeech = Array.isArray(reviewableAttributes.jmdict_pos)
     ? reviewableAttributes.jmdict_pos.map(sanitizeText).filter(Boolean)
     : [sanitizeText(reviewableAttributes.part_of_speech_translation)].filter(Boolean);
@@ -1572,7 +1601,7 @@ export default function BunproReviewScreen({
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} disabled={disabled || isSubmitting}
         style={[styles.tool, compactTools && styles.compactTool, (disabled || isSubmitting) && styles.disabled]} onPress={onPress}>
         <Ionicons name={icon} size={20} color={theme.textColor} />
-        {showToolLabels ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.toolText, compactTools && styles.compactToolText, { color: theme.textColor }]}>{title}</Text> : null}
+        {showToolLabels ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.4} style={[styles.toolText, compactTools && styles.compactToolText, { color: theme.textColor }]}>{title}</Text> : null}
       </TouchableOpacity>
     );
   }
@@ -1743,12 +1772,12 @@ export default function BunproReviewScreen({
           isCompactVerticalLayout && styles.headerCompact,
           {
             borderBottomColor: inputBorder,
-            paddingLeft: 12 + insets.left,
-            paddingRight: 12 + insets.right,
+            paddingLeft: (compactHeader ? 4 : 12) + insets.left,
+            paddingRight: (compactHeader ? 8 : 12) + insets.right,
           },
         ]}
       >
-        <View style={styles.headerLeftGroup}>
+        <View style={[styles.headerLeftGroup, compactHeader && { gap: 0 }]}>
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel={mixed ? "Exit mixed reviews" : "Back"}
@@ -1771,24 +1800,64 @@ export default function BunproReviewScreen({
           >
             <Ionicons name="search" size={23} color={theme.textColor} />
           </TouchableOpacity> : null}
-        </View>
-
-        <View style={styles.headerRightGroup}>
-          {wideReview ? stageIndicator : null}
-          <Text accessibilityLabel={mixed ? "Mixed review accuracy" : "Bunpro review accuracy"} style={[styles.headerStatsText, { color: mutedColor }]}>{(mixed?.accuracy ?? answerAccuracy).answered ? `${Math.round((mixed?.accuracy ?? answerAccuracy).correct / (mixed?.accuracy ?? answerAccuracy).answered * 100)}%` : "—"}</Text>
-          <Text accessibilityLabel={mixed ? "Mixed review progress" : "Bunpro review progress"} style={[styles.headerStatsText, { color: mutedColor }]}>
-            {mixed ? `${mixed.progress.completed}/${mixed.progress.total}` : `${displayCurrentItem}/${displayTotalItems}`}
-          </Text>
-          {submissionContext !== "learn" && !hideWrapUpButton && !wrappedUp && !mixed?.wrapUpRequest && (mixed ? mixed.progress.total - mixed.progress.completed : queue.length - currentIndex) > wrapUpSize ? (
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={mixed ? "Wrap up mixed reviews" : `Wrap up ${wrapUpSize} Bunpro reviews`} disabled={isSubmitting} style={styles.iconButton} onPress={() => mixed ? mixed.onWrapUp() : wrapUp()}>
-              <Ionicons name="stop-circle-outline" size={24} color={theme.textColor} />
+          {jitai ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={jitai.cycleAll
+                ? "Switch to next font for this question"
+                : jitaiFamily ? "Switch to default font for this question" : "Switch to random font for this question"}
+              style={styles.iconButton}
+              onPress={() => setFontCycleIndex(index => index + 1)}
+            >
+              <Ionicons name={jitaiFamily ? "text" : "shuffle"} size={22} color={theme.textColor} />
             </TouchableOpacity>
           ) : null}
+        </View>
+
+        {showWrapUp ? (
+          <TouchableOpacity
+            accessibilityRole={mixed && wrappingUp ? "text" : "button"}
+            accessibilityLabel={wrappingUp
+              ? `${mixed ? "Wrapping up" : "Exit wrap up mode"}. ${remainingCount} reviews left.`
+              : mixed ? "Wrap up mixed reviews" : `Wrap up ${wrapUpSize} Bunpro reviews`}
+            disabled={isSubmitting || Boolean(mixed && wrappingUp)}
+            onPress={toggleWrapUp}
+            style={styles.wrapUpTarget}
+          >
+            <View style={[styles.wrapUpPill, compactHeader && { paddingHorizontal: 6 }, { borderColor: wrappingUp ? accent : inputBorder }]}>
+              <Ionicons name="flag" size={14} color={wrapUpColor} />
+              <Text numberOfLines={1} maxFontSizeMultiplier={compactHeader ? 1.1 : 1.3} style={[styles.wrapUpText, { color: wrapUpColor }]}>
+                {wrapUpLabel}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        ) : null}
+        <View style={styles.headerRightGroup}>
+          {wideReview ? stageIndicator : null}
+          <Text
+            accessibilityLabel={mixed ? "Mixed review accuracy" : "Bunpro review accuracy"}
+            numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.5}
+            style={[styles.headerStatsText, { color: mutedColor }]}
+          >
+            {accuracy.answered ? `${Math.round(accuracy.correct / accuracy.answered * 100)}%` : "—"}
+          </Text>
+          <Text
+            accessibilityLabel={mixed ? "Mixed review progress" : "Bunpro review progress"}
+            numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.5}
+            style={[styles.headerStatsText, { color: mutedColor }]}
+          >
+            {mixed ? `${mixed.progress.completed}/${mixed.progress.total}` : `${displayCurrentItem}/${displayTotalItems}`}
+          </Text>
         </View>
       </View>
 
       {!wideReview ? (
-        <View testID="bunpro-review-metadata" style={[styles.reviewMetadata, { paddingRight: 16 + insets.right }]}>
+        <View testID="bunpro-review-metadata" style={[
+          styles.reviewMetadata,
+          { paddingRight: 16 + insets.right },
+          // Keep the previous answer card clear of the first furigana row.
+          largeText && (mixed ? mixed.previous : previousAnswer) && { minHeight: 62 },
+        ]}>
           {stageIndicator}
         </View>
       ) : null}
@@ -1830,8 +1899,8 @@ export default function BunproReviewScreen({
             selfAssessment && { paddingHorizontal: 16, paddingBottom: 8 },
             reclaimRightRail && { paddingHorizontal: 16 },
           ]}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode={selfAssessment ? "none" : "on-drag"}
+          keyboardShouldPersistTaps="always"
+          keyboardDismissMode="none"
         >
           <Animated.View key={occurrenceId} entering={reducedMotion ? undefined : revealTransition} style={styles.promptBody}>
           <BunproAnkiPane
@@ -2032,7 +2101,7 @@ export default function BunproReviewScreen({
                 {reviewableKind === "grammar" ? (
                   <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Hint level ${hintLevel} of 4`} disabled={isSubmitting} style={[styles.tool, compactTools && styles.compactTool]} onPress={() => setHintLevel(level => (level + 1) % 5)}>
                     <Text allowFontScaling={false} numberOfLines={1} style={[styles.hintDots, { color: theme.textColor }]}>{ "●".repeat(hintLevel)}{"○".repeat(4 - hintLevel)}</Text>
-                    {showToolLabels ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={[styles.toolText, compactTools && styles.compactToolText, { color: theme.textColor }]}>Hints</Text> : null}
+                    {showToolLabels ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.4} style={[styles.toolText, compactTools && styles.compactToolText, { color: theme.textColor }]}>Hints</Text> : null}
                   </TouchableOpacity>
                 ) : null}
                 {((!inlineTools && !selfAssessment) || pendingOutcome) ? tool("Undo answer", "Undo", "arrow-undo-outline", () => undoAnswer(),
@@ -2116,6 +2185,7 @@ export default function BunproReviewScreen({
                   accessibilityLabel="Bunpro answer"
                   placeholder={voice.listening ? "Listening…" : questionKind === "meaning" ? "Meaning" : autoSwitchKeyboard ? "Reading" : "Kana or romaji"}
                   placeholderTextColor={mutedColor}
+                  maxFontSizeMultiplier={1.5}
                   style={[styles.answerInput, { fontSize: 22 * inputScale, lineHeight: 28 * inputScale, color: isFrozenOnResult ? statusColor : theme.textColor }]}
                   returnKeyType="send"
                   onKeyPress={event => {
@@ -2244,11 +2314,25 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  headerRightGroup: {
+  wrapUpTarget: { minHeight: 44, justifyContent: "center", marginHorizontal: 6 },
+  wrapUpPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    flexShrink: 1,
+    gap: 5,
+    borderRadius: 18,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  wrapUpText: { fontSize: 14, fontWeight: "600" },
+  headerRightGroup: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "flex-end",
+    alignItems: "center",
+    columnGap: 10,
+    rowGap: 2,
   },
   reviewMetadata: { minHeight: 30, paddingLeft: 122, gap: 6, flexDirection: "row", justifyContent: "flex-end", alignItems: "center" },
   headerStatsText: {
