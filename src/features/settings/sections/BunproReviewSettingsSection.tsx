@@ -162,6 +162,13 @@ function BunproReviewSettingsContent() {
       settings.bunproHideFurigana,
       settings.setBunproHideFurigana,
     ],
+    [
+      "Hide example translations by default",
+      "Start Bunpro examples in Japanese only. You can reveal the translations on each item.",
+      "hide-translation",
+      settings.bunproHideExampleTranslations,
+      settings.setBunproHideExampleTranslations,
+    ],
   ] as const;
   const busy = loading || saving;
 

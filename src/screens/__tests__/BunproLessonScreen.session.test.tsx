@@ -9,14 +9,14 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn(), push: jes
 jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("react-native-safe-area-context", () => ({ ...jest.requireActual("react-native-safe-area-context"), useSafeAreaInsets: () => ({ top: 59, right: 0, bottom: 34, left: 0 }) }));
 jest.mock("../../utils/navigation-focus", () => ({ useOptionalScreenIsFocused: () => true }));
-jest.mock("../../utils/store", () => ({ useAuthStore: () => ({ userData: { username: "Portego" } }) }));
+jest.mock("../../utils/store", () => ({ useAuthStore: () => ({ userData: { username: "Portego" } }), useSettingsStore: () => false }));
 jest.mock("../../utils/theme", () => ({ useTheme: () => ({ theme: { textColor: "#000", textSecondary: "#666", backgroundColor: "#fff", headerBackground: "#c55", headerText: "#fff", border: "#ccc", error: "#a00" }, isDark: false }) }));
 jest.mock("../../utils/bunproApi", () => ({ BunproApiError: class extends Error {}, getBunproLearnIndex: jest.fn(), getBunproLearnQuiz: jest.fn(), getBunproQueue: jest.fn(), getBunproReviewableDetails: jest.fn(), getBunproCoverage: jest.fn() }));
 jest.mock("../../utils/expoAvCompat", () => ({ Audio: { Sound: { createAsync: jest.fn() }, setAudioModeAsync: jest.fn(async () => undefined) } }));
 jest.mock("react-native-reanimated", () => {
   const React = jest.requireActual<typeof import("react")>("react");
   const { View, ScrollView } = jest.requireActual<typeof import("react-native")>("react-native");
-  return { __esModule: true, default: { View, ScrollView }, Extrapolation: { CLAMP: "clamp" }, interpolate: () => 0, useAnimatedScrollHandler: () => undefined, useAnimatedStyle: (fn: () => object) => fn(), useSharedValue: (value: unknown) => React.useRef({ value }).current };
+  return { __esModule: true, default: { View, ScrollView }, useReducedMotion: () => false, FadeInLeft: { duration: () => "previous" }, FadeInRight: { duration: () => "next" }, Extrapolation: { CLAMP: "clamp" }, interpolate: () => 0, useAnimatedScrollHandler: () => undefined, useAnimatedStyle: (fn: () => object) => fn(), useSharedValue: (value: unknown) => React.useRef({ value }).current };
 });
 jest.mock("react-native-pager-view", () => {
   const React = jest.requireActual<typeof import("react")>("react");
@@ -117,7 +117,9 @@ it("uses the native Bunpro lesson tabs with prefetched structure and examples", 
   const view = render(<BunproLessonScreen />);
   await waitFor(() => expect(view.getByRole("tab", { name: "Meaning" })).toBeTruthy());
   expect(view.getByText("Standard structure")).toBeTruthy();
-  fireEvent.press(view.getByText("Polite"));
+  expect(view.getByRole("button", { name: "Standard", selected: true })).toBeTruthy();
+  fireEvent.press(view.getByRole("button", { name: "Polite" }));
+  expect(view.getByRole("button", { name: "Polite", selected: true })).toBeTruthy();
   expect(view.getByText("Polite structure")).toBeTruthy();
   fireEvent.press(view.getByRole("tab", { name: "Examples" }));
   expect(view.getByText("I read books.")).toBeTruthy();
@@ -133,14 +135,19 @@ it("resets native tabs between grammar and vocabulary lessons while keeping batc
     { data: { id: "2", type: "vocab", attributes: { title: "猫", kana: "ねこ", meaning: "Cat", jlpt_level: "N5" } } },
   ] } as any);
   const view = render(<BunproLessonScreen />);
-  await waitFor(() => expect(view.getByRole("tab", { name: "Resources" })).toBeTruthy());
-  fireEvent.press(view.getByRole("tab", { name: "Resources" }));
-  fireEvent.press(view.getByLabelText("Next"));
+  await waitFor(() => expect(view.getByRole("tab", { name: "Examples" })).toBeTruthy());
+  fireEvent.press(view.getByRole("tab", { name: "Examples" }));
+  expect(view.getByLabelText("Previous")).toBeDisabled();
+  fireEvent.press(view.getByRole("button", { name: "Lesson 2: 猫" }));
+  expect(view.getByRole("button", { name: "Lesson 2: 猫", selected: true })).toBeTruthy();
+  expect(view.getByTestId("bunpro-detail-pages").props.entering).toBe("next");
   expect(view.getByText("猫")).toBeTruthy();
+  expect(view.getByRole("button", { name: "Start Quiz" })).toBeTruthy();
   expect(view.getByRole("tab", { name: "Meaning" }).props.accessibilityState.selected).toBe(true);
   fireEvent.press(view.getByRole("tab", { name: "Context" }));
   expect(view.getByText("Context for 猫")).toBeTruthy();
   fireEvent.press(view.getByLabelText("Previous"));
+  expect(view.getByTestId("bunpro-detail-pages").props.entering).toBe("previous");
   expect(view.getByText("Grammar lesson")).toBeTruthy();
   expect(view.queryByRole("tab", { name: "Context" })).toBeNull();
   expect(view.getByRole("tab", { name: "Meaning" }).props.accessibilityState.selected).toBe(true);
@@ -174,14 +181,14 @@ it("advances only past the final tab, including the extra vocabulary context tab
   const view = render(<BunproLessonScreen />);
   const page = (position: number) => fireEvent(view.getByTestId("lesson-pager"), "pageSelected", { nativeEvent: { position } });
   await view.findByText("Grammar lesson");
-  page(2);
+  page(1);
   expect(view.getByText("Grammar lesson")).toBeTruthy();
-  page(3);
+  page(2);
   expect(view.getByText("猫")).toBeTruthy();
   expect(view.getByRole("tab", { name: "Meaning" }).props.accessibilityState.selected).toBe(true);
-  page(3);
+  page(2);
   expect(getBunproLearnQuiz).not.toHaveBeenCalled();
-  page(4);
+  page(3);
   await view.findByText("Complete quiz");
   expect(getBunproLearnQuiz).toHaveBeenCalledTimes(1);
   expect(getBunproLearnQuiz).toHaveBeenCalledWith({ deckId: 1, reviewables: [["GrammarPoint", 1], ["Vocab", 2]] });
