@@ -660,19 +660,19 @@ export default function LessonsScreen() {
         return;
       }
 
-      let remainingDailyLessonSlots = Number.POSITIVE_INFINITY;
+      let lessonSessionLimit: number | undefined;
       if (dailyLessonLimit > 0 && !hasSelectedLessonFilter) {
         const assignmentsResponse = await getAssignmentsOptimized(
           apiToken,
           {},
           { forceFullRefresh: false }
         );
-        remainingDailyLessonSlots = getRemainingDailyLessonSlots(
+        lessonSessionLimit = getRemainingDailyLessonSlots(
           dailyLessonLimit,
           assignmentsResponse.data
         );
 
-        if (remainingDailyLessonSlots <= 0) {
+        if (lessonSessionLimit <= 0) {
           Alert.alert(
             "Daily Lesson Limit Reached",
             "You've reached your daily lesson limit. Come back tomorrow for more lessons.",
@@ -705,11 +705,11 @@ export default function LessonsScreen() {
 
       const needsLevelForOrdering =
         prioritizeCriticalItems ||
-        lessonOrder === "wanikaniOrder" ||
         lessonOrder === "currentLevelFirst" ||
         lessonOrder === "lowestLevelFirst";
       const needsSubjectsForOrdering =
         needsLevelForOrdering ||
+        lessonOrder === "wanikaniOrder" ||
         lessonTypeOrderEnabled ||
         interleaveLessonTypesEnabled;
       const needsSubjectsForLessonFiltering =
@@ -787,19 +787,12 @@ export default function LessonsScreen() {
           interleaveLessonTypesEnabled,
           minimumRadicalKanjiPerBatchEnabled,
           lessonBatchSize,
-          lessonSessionLimit:
-            !hasSelectedLessonFilter &&
-            Number.isFinite(remainingDailyLessonSlots)
-              ? remainingDailyLessonSlots
-              : undefined,
+          lessonSessionLimit,
           prioritizeCriticalItems,
         }
       );
 
-      const cappedAssignments =
-        !hasSelectedLessonFilter && Number.isFinite(remainingDailyLessonSlots)
-          ? orderedAssignments.slice(0, remainingDailyLessonSlots)
-          : orderedAssignments;
+      const cappedAssignments = orderedAssignments.slice(0, lessonSessionLimit);
 
       if (cappedAssignments.length === 0) {
         Alert.alert(

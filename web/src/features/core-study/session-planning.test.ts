@@ -64,6 +64,17 @@ describe("core session planning", () => {
     expect(selectCoreAssignments(rows, subjects, "lessons", settings, 5, { lessonSessionLimit: 10 }).map((row) => row.id)).toEqual([1, 2, 8, 3, 4]);
   });
 
+  it("keeps the WaniKani plan in order, skips unavailable lessons and fills only vacant slots", () => {
+    const rows = [1, 2, 3, 4].map((id) => assignment(id, "kanji"));
+    const subjects = rows.map((row) => subject(row.id, 1));
+    const settings = { ...DEFAULT_WEB_SETTINGS.study, lessonOrder: "wanikaniOrder" as const };
+    const queued = { plannedLessonIds: [4, 5, 2] };
+    expect(selectCoreAssignments(rows, subjects, "lessons", settings, 3, queued).map((row) => row.id))
+      .toEqual([4, 2, 1]);
+    expect(selectCoreAssignments(rows, subjects, "lessons", settings, 1, queued).map((row) => row.id))
+      .toEqual([4]);
+  });
+
   it("mixes available types proportionally before applying the lesson cap only when enabled", () => {
     const rows = [assignment(1, "radical"), assignment(2, "kanji"), assignment(3, "kanji"),
       ...[4, 5, 6, 7, 8, 9].map((id) => assignment(id, "vocabulary"))];

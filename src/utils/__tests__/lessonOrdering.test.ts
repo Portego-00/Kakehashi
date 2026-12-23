@@ -148,6 +148,17 @@ describe("lessonOrdering", () => {
       ]);
     });
 
+    it("uses lesson position across kana and regular vocabulary within a level", () => {
+      const items = [
+        createTestItem({ id: 1, subjectType: "vocabulary", lessonPosition: 20 }),
+        createTestItem({ id: 2, subjectType: "kana_vocabulary", lessonPosition: 10 }),
+        createTestItem({ id: 3, subjectType: "kana_vocabulary", lessonPosition: 30 }),
+      ];
+
+      expect(sortLikeWaniKani(items, { lessonSessionLimit: 1 }).map((item) => item.id))
+        .toEqual([2, 1, 3]);
+    });
+
     it("matches a real Today's Lessons session", () => {
       // A level 22 learner with leftover level 21 vocabulary and a limit of 15.
       const vocabulary = lessons(24, "vocabulary", 21, 128);

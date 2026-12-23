@@ -79,7 +79,13 @@ type Mode = "lessons" | "reviews";
 type Phase = "loading" | "resume" | "teaching" | "quiz" | "results";
 type ErrorCounts = Record<number, { meaning: number; reading: number }>;
 type PreviousAnswerItem = { subject: Subject; kind: QuestionKind; isCorrect: boolean };
-type LessonTeachingSnapshot = { savedAt?: string; subjectIds: number[]; index: number; tab: SubjectDetailTab };
+type LessonTeachingSnapshot = {
+  savedAt?: string;
+  subjectIds: number[];
+  upcomingSubjectIds?: number[];
+  index: number;
+  tab: SubjectDetailTab;
+};
 type SessionSnapshot = {
   savedAt?: string;
   startedAt?: string;
@@ -102,6 +108,16 @@ function lessonTeachingSessionKey(username: string) {
   return `kakehashi:core-study:${username}:lesson-teaching`;
 }
 
+function startLessonBatch(ids: number[], batchSize: number): LessonTeachingSnapshot {
+  return {
+    savedAt: new Date().toISOString(),
+    subjectIds: ids.slice(0, batchSize),
+    upcomingSubjectIds: ids.length > batchSize ? ids.slice(batchSize) : undefined,
+    index: 0,
+    tab: "meaning",
+  };
+}
+
 function clearLessonTeachingSession(storage: Storage, username: string) {
   try { storage.removeItem(lessonTeachingSessionKey(username)); } catch { /* Storage may be unavailable. */ }
 }
@@ -120,6 +136,7 @@ function loadLessonTeachingSession(storage: Storage, username: string) {
       if (raw) clearLessonTeachingSession(storage, username);
       return null;
     }
+    if (parsed && !Array.isArray(parsed.upcomingSubjectIds)) delete parsed.upcomingSubjectIds;
     return parsed as LessonTeachingSnapshot;
   } catch {
     clearLessonTeachingSession(storage, username);
@@ -286,8 +303,12 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
       const remaining = remainingDailyLessons(preferences.dailyLessonLimit, startedToday);
       const limit = Math.min(preferences.lessonsBatchSize, remaining);
       if (snapshot && snapshot.subjectIds.length > limit) {
-        picked = [...new Set([...snapshot.subjectIds, ...(picked ?? [])])];
-        savePickedLessons(window.localStorage, username, picked);
+        if (snapshot.upcomingSubjectIds) {
+          snapshot.upcomingSubjectIds = [...snapshot.subjectIds.slice(limit), ...snapshot.upcomingSubjectIds];
+        } else {
+          picked = [...new Set([...snapshot.subjectIds, ...(picked ?? [])])];
+          savePickedLessons(window.localStorage, username, picked);
+        }
         const ids = snapshot.subjectIds.slice(0, limit);
         snapshot = ids.length ? { ...snapshot, subjectIds: ids, index: snapshot.index < ids.length ? snapshot.index : 0 } : null;
         if (snapshot) {
@@ -341,7 +362,10 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
     ? new Map([...getLessonUnlocks(subjects, vocabularyUnlockQuery.data)].map(([id, unlocks]) => [id, unlocks.length])) : undefined,
   [preferences.showLessonVocabularyUnlockCounts, subjects, vocabularyUnlockQuery.data]);
   const dailyRemaining = remainingDailyLessons(preferences.dailyLessonLimit, lessonStartsToday);
-  const assignmentLimit = mode === "lessons" ? Math.min(preferences.lessonsBatchSize, dailyRemaining) : preferences.reviewBatchSize;
+  // WaniKani allocates types across a whole session. Keep its order when the learner continues.
+  const planWaniKaniSession = mode === "lessons" && preferences.lessonOrder === "wanikaniOrder" && !pickedLessonIds;
+  const assignmentLimit = mode === "reviews" ? preferences.reviewBatchSize
+    : planWaniKaniSession ? dailyRemaining : Math.min(preferences.lessonsBatchSize, dailyRemaining);
   const plannedAssignments = useMemo(
     () => {
       if (mode === "lessons" && pickedLessonIds) {
@@ -367,22 +391,21 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
     if (lessonBatchIds !== null && (lessonBatchIds.length === 0 || restoredLessonAssignments.length === lessonBatchIds.length)) return;
     if (lessonBatchIds?.length && (restoredAssignmentsQuery.isLoading || restoredAssignmentsQuery.isError)) return;
     const timer = window.setTimeout(() => {
-      const subjectIds = plannedAssignments.map((assignment) => assignment.data.subject_id);
+      const snapshot = startLessonBatch(plannedAssignments.map((assignment) => assignment.data.subject_id), preferences.lessonsBatchSize);
       if (lessonBatchIds?.length) {
         clearLessonTeachingSession(window.localStorage, username);
       }
-      if (subjectIds.length) {
-        const snapshot: LessonTeachingSnapshot = { savedAt: new Date().toISOString(), subjectIds, index: 0, tab: "meaning" };
+      if (snapshot.subjectIds.length) {
         try { window.localStorage.setItem(lessonTeachingSessionKey(username), JSON.stringify(snapshot)); } catch { /* The lesson remains usable when storage is unavailable. */ }
         setLessonTeachingSnapshot(snapshot);
       } else {
         clearLessonTeachingSession(window.localStorage, username);
         setLessonTeachingSnapshot(null);
       }
-      setLessonBatchIds(subjectIds);
+      setLessonBatchIds(snapshot.subjectIds);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [dailyHistoryReady, pickingLessons, assignmentQuery.isSuccess, lessonBatchIds, lessonBatchStorageReady, mode, plannedAssignments, restoredAssignmentsQuery.isError, restoredAssignmentsQuery.isLoading, restoredLessonAssignments.length, subjectsQuery.isSuccess, username]);
+  }, [dailyHistoryReady, pickingLessons, assignmentQuery.isSuccess, lessonBatchIds, lessonBatchStorageReady, mode, plannedAssignments, preferences.lessonsBatchSize, restoredAssignmentsQuery.isError, restoredAssignmentsQuery.isLoading, restoredLessonAssignments.length, subjectsQuery.isSuccess, username]);
 
   const selectedAssignments = useMemo(() => {
     if (mode !== "lessons") return reviewSessionAssignments ?? plannedAssignments;
@@ -498,10 +521,10 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   useEffect(() => {
     if (mode !== "lessons" || phase !== "teaching" || !selectedIds.length) return;
     try {
-      const snapshot: LessonTeachingSnapshot = { savedAt: new Date().toISOString(), subjectIds: selectedIds, index: lessonIndex, tab: lessonTab };
+      const snapshot: LessonTeachingSnapshot = { savedAt: new Date().toISOString(), subjectIds: selectedIds, upcomingSubjectIds: lessonTeachingSnapshot?.upcomingSubjectIds, index: lessonIndex, tab: lessonTab };
       window.localStorage.setItem(lessonTeachingSessionKey(username), JSON.stringify(snapshot));
     } catch { /* The lesson remains usable when storage is unavailable. */ }
-  }, [lessonIndex, lessonTab, mode, phase, selectedIds, username]);
+  }, [lessonIndex, lessonTab, lessonTeachingSnapshot?.upcomingSubjectIds, mode, phase, selectedIds, username]);
 
   const studyKeys = preferences.studyShortcuts ?? DEFAULT_STUDY_SHORTCUTS;
   useEffect(() => {
@@ -1098,15 +1121,13 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
     if (mode === "lessons") {
       clearLessonTeachingSession(window.localStorage, username);
       const subjectIds = nextLessonIds ?? plannedAssignments.map((assignment) => assignment.data.subject_id);
-      const snapshot: LessonTeachingSnapshot | null = subjectIds.length
-        ? { savedAt: new Date().toISOString(), subjectIds, index: 0, tab: "meaning" }
-        : null;
+      const snapshot = subjectIds.length ? startLessonBatch(subjectIds, preferences.lessonsBatchSize) : null;
       if (snapshot) {
         try { window.localStorage.setItem(lessonTeachingSessionKey(username), JSON.stringify(snapshot)); } catch { /* The lesson remains usable when storage is unavailable. */ }
       }
       initializedSessionKeyRef.current = "";
       setLessonTeachingSnapshot(snapshot);
-      setLessonBatchIds(subjectIds);
+      setLessonBatchIds(snapshot?.subjectIds ?? []);
       queue = [];
     }
     setResumeSnapshot(null);
@@ -1205,7 +1226,11 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
     const remainingById = new Map(remaining.map((assignment) => [assignment.data.subject_id, assignment]));
     const upcoming = pickedLessonIds
       ? pickedLessonIds.map((id) => remainingById.get(id)).filter((assignment): assignment is Assignment => Boolean(assignment)).slice(0, dailyRemaining)
-      : selectCoreAssignments(remaining, subjects, "lessons", preferences, dailyRemaining, { userLevel: liveUser?.data.level ?? 1, lessonSessionLimit: dailyRemaining });
+      : selectCoreAssignments(remaining, subjects, "lessons", preferences, dailyRemaining, {
+        userLevel: liveUser?.data.level ?? 1,
+        lessonSessionLimit: dailyRemaining,
+        plannedLessonIds: lessonTeachingSnapshot?.upcomingSubjectIds,
+      });
     const upcomingSubjects = upcoming.map((assignment) => subjectById.get(assignment.data.subject_id)).filter((subject): subject is Subject => Boolean(subject));
     return <LessonBatchComplete
       pendingCount={outboxCount}
@@ -1214,7 +1239,10 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
       upcoming={upcomingSubjects}
       batchSize={preferences.lessonsBatchSize}
       dailyLimitReached={dailyRemaining === 0 && remaining.length > 0}
-      onNextBatch={() => restartSession(upcomingSubjects.slice(0, preferences.lessonsBatchSize).map((subject) => subject.id))}
+      onNextBatch={() => {
+        const next = planWaniKaniSession ? upcomingSubjects : upcomingSubjects.slice(0, preferences.lessonsBatchSize);
+        restartSession(next.map((subject) => subject.id));
+      }}
     />;
   }
 

@@ -11,6 +11,8 @@ export interface CoreAssignmentOrderOptions {
   userLevel?: number;
   /** Lessons left today, used to size "Match WaniKani's Lessons" sessions. */
   lessonSessionLimit?: number;
+  /** Unfinished subjects in the active WaniKani session, in teaching order. */
+  plannedLessonIds?: readonly number[];
   now?: Date;
   randomFn?: () => number;
 }
@@ -47,6 +49,23 @@ export function orderCoreAssignments(assignments: Assignment[], subjects: Subjec
 }
 
 export function selectCoreAssignments(assignments: Assignment[], subjects: Subject[], mode: "lessons" | "reviews", settings: WebStudyPreferences, limit: number, options: CoreAssignmentOrderOptions = {}) {
+  if (mode === "lessons" && settings.lessonOrder === "wanikaniOrder" && options.plannedLessonIds?.length) {
+    // Drop lessons that are no longer available without recalculating the original mix.
+    const available = new Map(assignments.map((row) => [row.data.subject_id, row]));
+    const planned: Assignment[] = [];
+    for (const id of options.plannedLessonIds) {
+      if (planned.length >= limit) break;
+      const row = available.get(id);
+      if (!row || (settings.excludeKanaVocabularyFromLessons && row.data.subject_type === "kana_vocabulary")) continue;
+      planned.push(row);
+      available.delete(id);
+    }
+    const slots = limit - planned.length;
+    if (slots <= 0 || !available.size) return planned;
+    const extra = orderCoreAssignments([...available.values()], subjects, mode, settings, { ...options, lessonSessionLimit: slots });
+    return planned.concat(extra.slice(0, slots));
+  }
+
   let ordered = orderCoreAssignments(assignments, subjects, mode, settings, options);
   if (mode === "lessons" && settings.minimumRadicalKanjiPerBatchEnabled && settings.lessonOrder !== "wanikaniOrder") {
     const batchSize = Math.min(settings.lessonsBatchSize, Number.isFinite(limit) ? Math.max(0, Math.trunc(limit)) : settings.lessonsBatchSize);

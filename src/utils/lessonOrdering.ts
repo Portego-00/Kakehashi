@@ -538,15 +538,14 @@ export function ensureMinimumTypesPerBatch<T extends OrderableLessonItem>(
 // https://community.wanikani.com/t/today%E2%80%99s-lessons-lesson-picker/64740/223
 const WANIKANI_DEFAULT_LESSON_BATCH_SIZE = 5;
 const WANIKANI_SESSION_BATCHES_WITHOUT_LIMIT = 3;
-const WANIKANI_TYPE_GROUPS: readonly LessonTypeOrderSetting[] = [
-  "radical",
-  "kanji",
-  "vocabulary",
-];
 
 type WaniKaniTypeCounts = Record<LessonTypeOrderSetting, number>;
 
-// WaniKani's Lesson Picker order: level, then type, then lesson position.
+function totalLessons(counts: WaniKaniTypeCounts): number {
+  return LESSON_TYPE_ORDER_VALUES.reduce((sum, type) => sum + counts[type], 0);
+}
+
+// Within each group, including both vocabulary types, use level then lesson position.
 function compareByWaniKaniLessonOrder(
   left: OrderableLessonItem,
   right: OrderableLessonItem
@@ -554,9 +553,6 @@ function compareByWaniKaniLessonOrder(
   const levelComparison =
     (left.subject.data.level ?? 0) - (right.subject.data.level ?? 0);
   if (levelComparison !== 0) return levelComparison;
-  const subjectTypeComparison =
-    getFallbackSubjectTypeOrder(left) - getFallbackSubjectTypeOrder(right);
-  if (subjectTypeComparison !== 0) return subjectTypeComparison;
   const positionComparison =
     (left.subject.data.lessonPosition ?? Number.MAX_SAFE_INTEGER) -
     (right.subject.data.lessonPosition ?? Number.MAX_SAFE_INTEGER);
@@ -575,17 +571,14 @@ function getWaniKaniSessionTypeCounts(
   sessionLimit: number
 ): WaniKaniTypeCounts {
   const counts = emptyWaniKaniTypeCounts();
-  const totalAvailable = WANIKANI_TYPE_GROUPS.reduce(
-    (total, type) => total + available[type],
-    0
-  );
+  const totalAvailable = totalLessons(available);
   let remaining = Math.min(sessionLimit, totalAvailable);
   if (remaining <= 0) return counts;
   const sessionSize = remaining;
 
-  WANIKANI_TYPE_GROUPS.forEach((type, index) => {
+  LESSON_TYPE_ORDER_VALUES.forEach((type, index) => {
     if (available[type] === 0 || remaining === 0) return;
-    const laterTypesNeedingOne = WANIKANI_TYPE_GROUPS.slice(index + 1).filter(
+    const laterTypesNeedingOne = LESSON_TYPE_ORDER_VALUES.slice(index + 1).filter(
       (laterType) => available[laterType] > 0
     ).length;
     const share =
@@ -602,8 +595,7 @@ function getWaniKaniSessionTypeCounts(
   });
 
   // If vocabulary ran out, give its unused places to kanji, then radicals.
-  ["kanji", "radical"].forEach((type) => {
-    const key = type as LessonTypeOrderSetting;
+  (["kanji", "radical"] as const).forEach((key) => {
     const extra = Math.min(available[key] - counts[key], remaining);
     counts[key] += extra;
     remaining -= extra;
@@ -619,27 +611,23 @@ function getWaniKaniBatchTypeCounts(
   capacity: number
 ): WaniKaniTypeCounts {
   const counts = emptyWaniKaniTypeCounts();
-  const remainingTotal = WANIKANI_TYPE_GROUPS.reduce(
-    (total, type) => total + remainingByType[type],
-    0
-  );
+  const remainingTotal = totalLessons(remainingByType);
   if (remainingTotal === 0 || capacity <= 0) return counts;
 
-  const exactShares = WANIKANI_TYPE_GROUPS.map((type) => {
+  const exactShares = LESSON_TYPE_ORDER_VALUES.map((type) => {
     const exact = (remainingByType[type] * capacity) / remainingTotal;
     counts[type] = Math.floor(exact);
     return { type, remainder: exact - Math.floor(exact) };
   });
-  let unfilled =
-    capacity - WANIKANI_TYPE_GROUPS.reduce((total, type) => total + counts[type], 0);
+  let unfilled = capacity - totalLessons(counts);
 
   exactShares
     .sort(
       (left, right) =>
         right.remainder - left.remainder ||
         remainingByType[right.type] - remainingByType[left.type] ||
-        WANIKANI_TYPE_GROUPS.indexOf(left.type) -
-          WANIKANI_TYPE_GROUPS.indexOf(right.type)
+        LESSON_TYPE_ORDER_VALUES.indexOf(left.type) -
+          LESSON_TYPE_ORDER_VALUES.indexOf(right.type)
     )
     .forEach(({ type }) => {
       if (unfilled > 0 && counts[type] < remainingByType[type]) {
@@ -656,16 +644,13 @@ function arrangeWaniKaniSession<T extends OrderableLessonItem>(
   batchSize: number
 ): T[] {
   const remainingByType = emptyWaniKaniTypeCounts();
-  WANIKANI_TYPE_GROUPS.forEach((type) => {
+  LESSON_TYPE_ORDER_VALUES.forEach((type) => {
     remainingByType[type] = sessionByType.get(type)?.length ?? 0;
   });
   const arranged: T[] = [];
 
   for (;;) {
-    const remainingTotal = WANIKANI_TYPE_GROUPS.reduce(
-      (total, type) => total + remainingByType[type],
-      0
-    );
+    const remainingTotal = totalLessons(remainingByType);
     if (remainingTotal === 0) break;
 
     const batchCounts = getWaniKaniBatchTypeCounts(
@@ -673,13 +658,13 @@ function arrangeWaniKaniSession<T extends OrderableLessonItem>(
       Math.min(batchSize, remainingTotal)
     );
     const batch: T[] = [];
-    WANIKANI_TYPE_GROUPS.forEach((type) => {
+    LESSON_TYPE_ORDER_VALUES.forEach((type) => {
       batch.push(...(sessionByType.get(type) ?? []).splice(0, batchCounts[type]));
       remainingByType[type] -= batchCounts[type];
     });
     // Space types out within the batch, avoiding neighbours of the same type.
     arranged.push(
-      ...interleaveItemsBySubjectType(batch, [...WANIKANI_TYPE_GROUPS])
+      ...interleaveItemsBySubjectType(batch, [...LESSON_TYPE_ORDER_VALUES])
     );
   }
 
@@ -697,33 +682,34 @@ export function sortLessonItemsLikeWaniKani<T extends OrderableLessonItem>(
   options: { lessonBatchSize?: number; lessonSessionLimit?: number } = {}
 ): T[] {
   const batchSize =
-    options.lessonBatchSize && options.lessonBatchSize > 0
+    options.lessonBatchSize !== undefined && options.lessonBatchSize >= 1
       ? Math.floor(options.lessonBatchSize)
       : WANIKANI_DEFAULT_LESSON_BATCH_SIZE;
   const sessionLimit =
     options.lessonSessionLimit !== undefined &&
     Number.isFinite(options.lessonSessionLimit) &&
-    options.lessonSessionLimit > 0
+    options.lessonSessionLimit >= 1
       ? Math.floor(options.lessonSessionLimit)
       : batchSize * WANIKANI_SESSION_BATCHES_WITHOUT_LIMIT;
 
   const groups = new Map<LessonTypeOrderSetting, T[]>(
-    WANIKANI_TYPE_GROUPS.map((type) => [type, []])
+    LESSON_TYPE_ORDER_VALUES.map((type) => [type, []])
   );
-  [...items].sort(compareByWaniKaniLessonOrder).forEach((item) => {
+  items.forEach((item) => {
     groups.get(getTypeOrderBucket(item))?.push(item);
   });
+  groups.forEach((group) => group.sort(compareByWaniKaniLessonOrder));
 
   const ordered: T[] = [];
   for (;;) {
     const available = emptyWaniKaniTypeCounts();
-    WANIKANI_TYPE_GROUPS.forEach((type) => {
+    LESSON_TYPE_ORDER_VALUES.forEach((type) => {
       available[type] = groups.get(type)?.length ?? 0;
     });
-    if (WANIKANI_TYPE_GROUPS.every((type) => available[type] === 0)) break;
+    if (totalLessons(available) === 0) break;
     const sessionCounts = getWaniKaniSessionTypeCounts(available, sessionLimit);
     const session = new Map<LessonTypeOrderSetting, T[]>(
-      WANIKANI_TYPE_GROUPS.map((type) => [
+      LESSON_TYPE_ORDER_VALUES.map((type) => [
         type,
         (groups.get(type) ?? []).splice(0, sessionCounts[type]),
       ])
