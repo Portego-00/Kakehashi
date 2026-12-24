@@ -294,7 +294,7 @@ jest.mock("react-native-worklets", () => ({
 jest.mock("react-native-svg", () => {
   const { View } =
     jest.requireActual<typeof import("react-native")>("react-native");
-  return { SvgXml: View };
+  return { __esModule: true, default: View, Path: View, SvgXml: View };
 });
 
 jest.mock("../../utils/haptics", () => ({
@@ -927,6 +927,32 @@ describe("ReviewQuestionScreen question occurrences", () => {
     } finally {
       platform.restore();
     }
+  });
+
+  it.each([undefined, false])("preserves the typed answer across review settings (extraStudyComplete: %s)", (extraStudyComplete) => {
+    const onAnswer = jest.fn();
+    const screen = render(
+      <ReviewQuestionScreen item={radicalItem} questionType="meaning" onAnswer={onAnswer}
+        totalItems={20} completedCount={6} extraStudyComplete={extraStudyComplete} />,
+    );
+    const input = screen.getByTestId("answer-input");
+    fireEvent.changeText(input, "gro");
+    fireEvent.press(screen.getByLabelText("Review settings"));
+    expect(screen.getByLabelText("Auto-shrink review prompt")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Done with review settings"));
+    expect(screen.queryByLabelText("Auto-shrink review prompt")).toBeNull();
+    expect(screen.getByTestId("answer-input")).toBe(input);
+    expect(input.props.value).toBe("gro");
+    expect(screen.getByLabelText("6 items completed")).toBeTruthy();
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it("leaves settings to the mixed review header and keeps them out of lessons", () => {
+    const props = { item: radicalItem, questionType: "meaning" as const, onAnswer: jest.fn() };
+    const screen = render(<ReviewQuestionScreen {...props} reviewActive />);
+    expect(screen.queryByLabelText("Review settings")).toBeNull();
+    screen.rerender(<ReviewQuestionScreen {...props} isLessonFlow />);
+    expect(screen.queryByLabelText("Review settings")).toBeNull();
   });
 
   it("measures Android Extra Study keyboard overlap from the full screen, including the header", () => {
@@ -4268,6 +4294,43 @@ describe("review layout with context and long buttonless answers", () => {
       },
     );
   });
+});
+
+it.each([true, false])("fits long review counters between settings and the optional Undo button (Undo: %s)", async (undo) => {
+  const insets = { top: 20, right: 0, bottom: 0, left: 0 };
+  await withDuoReviewHarness(
+    {
+      width: 320, height: 640, insets,
+      settings: { ankiCardMode: undo, ankiButtonlessMode: undo },
+    },
+    ({ setViewport }) => {
+      const view = render(
+        <ReviewQuestionScreen
+          item={radicalItem} questionType="meaning" onAnswer={jest.fn()}
+          currentItem={2468} correctAnswersCount={2468} completedCount={1234} totalItems={2468}
+          ankiUndoEnabled={undo} onUndoLastAnswer={undo ? jest.fn() : undefined}
+        />,
+      );
+      try {
+        const expectHeader = (direction: "row" | "column") => {
+          expect(view.getByLabelText("Review settings")).toBeEnabled();
+          expect(Boolean(view.queryByLabelText("Undo last answer"))).toBe(undo);
+          for (const label of ["100% answer accuracy", "1234 items completed", "2468 total items"]) {
+            expect(view.getByLabelText(label)).toHaveStyle({ flexDirection: direction });
+          }
+        };
+        expectHeader("column");
+        setViewport(375, 667, insets);
+        expectHeader(undo ? "column" : "row");
+        setViewport(402, 874, insets);
+        expectHeader("row");
+        setViewport(466, 678, DUO_COVER_INSETS);
+        expectHeader(undo ? "column" : "row");
+      } finally {
+        view.unmount();
+      }
+    },
+  );
 });
 
 it("scales kanji prompt, compacts metadata, clears cover insets, and tracks Kana Flick frame jumps on iPhone Duo", async () => {
