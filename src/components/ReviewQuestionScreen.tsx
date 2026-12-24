@@ -1042,6 +1042,30 @@ const AnsweredItemCharacterDisplay = React.memo(function AnsweredItemCharacterDi
   );
 });
 
+function ReviewQuestionBody({
+  extraStudyComplete,
+  children,
+  ...keyboardProps
+}: React.ComponentProps<typeof ReviewKeyboardAvoidingView> & { extraStudyComplete?: boolean }) {
+  // Android compares a parent-relative layout with the keyboard's screen Y.
+  // Keep the fade inside the pane so the header counts toward its position.
+  if (Platform.OS === "android" && extraStudyComplete !== undefined) {
+    return (
+      <ReviewKeyboardAvoidingView {...keyboardProps}>
+        <ExtraStudyQuestionBody complete={extraStudyComplete}>
+          {children}
+        </ExtraStudyQuestionBody>
+      </ReviewKeyboardAvoidingView>
+    );
+  }
+
+  return (
+    <ExtraStudyQuestionBody complete={extraStudyComplete}>
+      <ReviewKeyboardAvoidingView {...keyboardProps}>{children}</ReviewKeyboardAvoidingView>
+    </ExtraStudyQuestionBody>
+  );
+}
+
 export default function ReviewQuestionScreen({
   item,
   questionType,
@@ -7926,8 +7950,8 @@ export default function ReviewQuestionScreen({
           </View>
         )}
 
-      <ExtraStudyQuestionBody complete={extraStudyComplete}>
-      <ReviewKeyboardAvoidingView
+      <ReviewQuestionBody
+        extraStudyComplete={extraStudyComplete}
         style={[
           styles.questionContainer,
           {
@@ -9676,8 +9700,7 @@ export default function ReviewQuestionScreen({
               onKey={effectiveAnkiCardMode ? tryHandleAnkiShortcutKey : tryHandlePausedShortcutKey}
             />
           )}
-      </ReviewKeyboardAvoidingView>
-      </ExtraStudyQuestionBody>
+      </ReviewQuestionBody>
       {renderStudyMaterialNoteModal()}
     </SafeAreaView>
   );

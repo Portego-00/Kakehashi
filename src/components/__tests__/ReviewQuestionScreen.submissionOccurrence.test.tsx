@@ -5,6 +5,7 @@ import React from "react";
 import { Alert, AppState, BackHandler, Dimensions, Keyboard, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import ReviewQuestionScreen from "../ReviewQuestionScreen";
+import ReviewKeyboardAvoidingView from "../ReviewKeyboardAvoidingView";
 import ReviewPromptCharacters from "../ReviewPromptCharacters";
 import { Audio } from "../../utils/expoAvCompat";
 import { getStudyMaterials, updateStudyMaterial } from "../../utils/api";
@@ -923,6 +924,27 @@ describe("ReviewQuestionScreen question occurrences", () => {
       expect(mockUseReviewKeyboard).not.toHaveBeenCalled();
       expect(screen.getByTestId("answer-input")).toBeTruthy();
       screen.unmount();
+    } finally {
+      platform.restore();
+    }
+  });
+
+  it("measures Android Extra Study keyboard overlap from the full screen, including the header", () => {
+    const platform = jest.replaceProperty(Platform, "OS", "android");
+    try {
+      const props = { item: radicalItem, questionType: "meaning" as const, onAnswer: jest.fn(), totalItems: 4 };
+      const screen = render(<ReviewQuestionScreen {...props} extraStudyComplete={false} />);
+      const pane = screen.UNSAFE_getByType(ReviewKeyboardAvoidingView);
+      expect(pane.props.behavior).toBe("height");
+      // React Native measures the pane's y relative to its nearest native parent.
+      let parent = pane.parent;
+      while (parent && typeof parent.type !== "string") parent = parent.parent;
+      expect(parent?.props.testID).toBe("review-safe-area");
+      expect(within(pane).getByTestId("answer-input")).toBeTruthy();
+
+      screen.rerender(<ReviewQuestionScreen {...props} extraStudyComplete completedCount={4} />);
+      expect(screen.queryByTestId("answer-input")).toBeNull();
+      expect(screen.getByLabelText("4 items completed")).toBeTruthy();
     } finally {
       platform.restore();
     }
