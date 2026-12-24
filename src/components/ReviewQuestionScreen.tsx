@@ -1,4 +1,5 @@
 import { ExtraStudyQuestionBody } from "./ExtraStudyQuestionBody";
+import { ReviewSettingsSheet } from "./ReviewSettingsSheet";
 import { scheduleIdleTask } from "../utils/scheduleIdleTask";
 import { showStudyMaterialPermissionAlert } from "../utils/study-material-permission-alert";
 import { useLearningDisplay } from "../features/translation-packages/display";
@@ -1388,7 +1389,10 @@ export default function ReviewQuestionScreen({
   const originalNoteSignatureRef = useRef("");
   const checkingNoteChangesRef = useRef(false);
   const screenFocused = useOptionalScreenIsFocused();
-  const reviewActive = extraStudyComplete ? false : activeLane;
+  const [reviewSettingsOpen, setReviewSettingsOpen] = useState(false);
+  // Mixed sessions already have a shared settings button above both lanes.
+  const showReviewSettings = showHeader && !isLessonFlow && activeLane === undefined;
+  const reviewActive = extraStudyComplete || reviewSettingsOpen ? false : activeLane;
   const isScreenFocused = screenFocused && reviewActive !== false;
   const reviewActiveRef = useRef(isScreenFocused);
   reviewActiveRef.current = reviewActive === undefined || isScreenFocused;
@@ -6005,9 +6009,10 @@ export default function ReviewQuestionScreen({
   // Both halves of the buttonless pane grade answers. Keep Undo outside the
   // responder and reserve its space so the stats stay put after the first grade.
   const reserveHeaderUndo = effectiveAnkiButtonlessMode && (ankiUndoEnabled || !!onUndoLastAnswer);
-  const statItemStyle = reserveHeaderUndo ? [styles.statItem, styles.statItemWithUndo] : styles.statItem;
-  const statTextProps = reserveHeaderUndo
-    ? { style: [styles.statText, styles.statTextWithUndo], numberOfLines: 1, adjustsFontSizeToFit: true }
+  const compactStats = reserveHeaderUndo || showReviewSettings;
+  const statItemStyle = compactStats ? [styles.statItem, styles.flexibleStatItem] : styles.statItem;
+  const statTextProps = compactStats
+    ? { style: [styles.statText, styles.flexibleStatText], numberOfLines: 1, adjustsFontSizeToFit: true }
     : { style: styles.statText };
 
   function renderCardAction(
@@ -7514,9 +7519,33 @@ export default function ReviewQuestionScreen({
           },
         ]}
       >
-        <TouchableOpacity style={styles.backButton} disabled={extraStudyComplete} onPress={requestExit}>
-          <Ionicons name="arrow-back" size={24} color="white" />
-        </TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            style={styles.headerButton}
+            hitSlop={{ top: 2, bottom: 2 }}
+            disabled={extraStudyComplete}
+            onPress={requestExit}
+          >
+            <Ionicons name="arrow-back" size={24} color="white" />
+          </TouchableOpacity>
+          {showReviewSettings && (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Review settings"
+              style={styles.headerButton}
+              hitSlop={{ top: 2, bottom: 2 }}
+              disabled={extraStudyComplete || (answered && !isPausedOnAnswer)}
+              onPress={() => {
+                Keyboard.dismiss();
+                setReviewSettingsOpen(true);
+              }}
+            >
+              <Ionicons name="settings-outline" size={23} color="white" />
+            </TouchableOpacity>
+          )}
+        </View>
 
         {!isLessonFlow && (
           <View
@@ -7529,7 +7558,7 @@ export default function ReviewQuestionScreen({
         )}
 
         <View
-          style={[statItemStyle, !reserveHeaderUndo && { marginHorizontal: 20 }]}
+          style={[statItemStyle, !compactStats && { marginHorizontal: 20 }]}
           accessibilityLabel={`${completedCount} items completed`}
         >
           <Ionicons name="checkmark-done" size={24} color="white" />
@@ -9501,7 +9530,7 @@ export default function ReviewQuestionScreen({
                     convertOnSubmitOnly={reviewConvertOnSubmit}
                     preferEnglishKeyboard={autoSwitchKeyboard && questionType === "meaning"}
                     useJapaneseKeyboard={autoSwitchKeyboard && questionType === "reading"}
-                    preserveKeyboardOnHandoff={reviewActive !== undefined}
+                    preserveKeyboardOnHandoff={activeLane !== undefined}
                     resetSignal={`${currentQuestionKey}-${inputResetNonce}`}
                     submitBehavior="submit"
                   />
@@ -9702,6 +9731,13 @@ export default function ReviewQuestionScreen({
           )}
       </ReviewQuestionBody>
       {renderStudyMaterialNoteModal()}
+      {reviewSettingsOpen && (
+        <ReviewSettingsSheet
+          provider="wanikani"
+          visible
+          onClose={() => setReviewSettingsOpen(false)}
+        />
+      )}
     </SafeAreaView>
   );
 }
@@ -9724,12 +9760,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     minWidth: 70,
   },
-  statItemWithUndo: {
+  flexibleStatItem: {
     flex: 1,
     minWidth: 0,
     maxWidth: 90,
   },
-  statTextWithUndo: {
+  flexibleStatText: {
     flexShrink: 1,
   },
   headerUndoSlot: {
@@ -10479,9 +10515,15 @@ const styles = StyleSheet.create({
   retryFeedbackBannerOverlayTextCompact: {
     fontSize: 11.5,
   },
-  backButton: {
-    padding: 8,
+  headerActions: {
+    flexDirection: "row",
     marginRight: "auto",
+  },
+  headerButton: {
+    width: 44,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
   },
   disabledTouchable: {
     opacity: 0.7, // Slightly dim the button when disabled

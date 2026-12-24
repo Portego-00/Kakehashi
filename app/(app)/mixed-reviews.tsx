@@ -13,7 +13,7 @@ import { useTheme } from "../../src/utils/theme";
 import { useActivityTracking } from "../../src/hooks/useActivityTracking";
 import { BunproResults } from "../../src/components/bunpro/bunpro-results";
 import type { BunproProgression } from "../../src/utils/bunpro-progression";
-import { BunproReviewSettingsSheet } from "../../src/components/bunpro/bunpro-review-settings-sheet";
+import { ReviewSettingsSheet } from "../../src/components/ReviewSettingsSheet";
 import { BunproStageIndicator } from "../../src/components/bunpro/bunpro-stage-indicator";
 import { createBunproReviewSavePolicy } from "../../src/utils/bunproReviewSavePolicy";
 import { resolveReviewOverlayTopAnchor } from "../../src/utils/safe-area";
@@ -247,7 +247,7 @@ export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab"
         {bunproProgression ? <View pointerEvents="none" style={{ position: "absolute", top: Math.max(settingsPosition.top + 48, topAnchor.headerBottom + 6), right: 16 + insets.right, maxWidth: "50%" }}><BunproStageIndicator overlay progression={bunproProgression} /></View> : null}
       </>;
     })() : null}
-    <BunproReviewSettingsSheet mixed visible={settingsOpen} onClose={() => setSettingsOpen(false)} />
+    <ReviewSettingsSheet provider="mixed" visible={settingsOpen} onClose={() => setSettingsOpen(false)} />
     {!state.complete && previous ? <ReviewPreviousAnswerCard answer={previous} /> : null}
   </View>;
 }

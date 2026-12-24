@@ -294,7 +294,7 @@ jest.mock("react-native-worklets", () => ({
 jest.mock("react-native-svg", () => {
   const { View } =
     jest.requireActual<typeof import("react-native")>("react-native");
-  return { SvgXml: View };
+  return { __esModule: true, default: View, Path: View, SvgXml: View };
 });
 
 jest.mock("../../utils/haptics", () => ({
@@ -927,6 +927,32 @@ describe("ReviewQuestionScreen question occurrences", () => {
     } finally {
       platform.restore();
     }
+  });
+
+  it.each([undefined, false])("preserves the typed answer across review settings (extraStudyComplete: %s)", (extraStudyComplete) => {
+    const onAnswer = jest.fn();
+    const screen = render(
+      <ReviewQuestionScreen item={radicalItem} questionType="meaning" onAnswer={onAnswer}
+        totalItems={20} completedCount={6} extraStudyComplete={extraStudyComplete} />,
+    );
+    const input = screen.getByTestId("answer-input");
+    fireEvent.changeText(input, "gro");
+    fireEvent.press(screen.getByLabelText("Review settings"));
+    expect(screen.getByLabelText("Auto-shrink review prompt")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Done with review settings"));
+    expect(screen.queryByLabelText("Auto-shrink review prompt")).toBeNull();
+    expect(screen.getByTestId("answer-input")).toBe(input);
+    expect(input.props.value).toBe("gro");
+    expect(screen.getByLabelText("6 items completed")).toBeTruthy();
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
+  it("leaves settings to the mixed review header and keeps them out of lessons", () => {
+    const props = { item: radicalItem, questionType: "meaning" as const, onAnswer: jest.fn() };
+    const screen = render(<ReviewQuestionScreen {...props} reviewActive />);
+    expect(screen.queryByLabelText("Review settings")).toBeNull();
+    screen.rerender(<ReviewQuestionScreen {...props} isLessonFlow />);
+    expect(screen.queryByLabelText("Review settings")).toBeNull();
   });
 
   it("measures Android Extra Study keyboard overlap from the full screen, including the header", () => {
