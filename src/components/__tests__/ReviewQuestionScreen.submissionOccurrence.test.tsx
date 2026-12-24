@@ -160,6 +160,7 @@ const mockSettings = {
   reviewSearchButtonEnabled: false,
   reviewLeftHandedMode: false,
   reviewCharacterFontScale: 1,
+  reviewAutoShrinkPrompt: false,
   reviewInputFontScale: 1,
   srsProgressionCardDisplayMode: "never",
   visuallySimilarKanjiSource: "wanikani",
@@ -4110,6 +4111,61 @@ describe("review layout with context and long buttonless answers", () => {
   const cover = { width: 466, height: 678, insets: DUO_COVER_INSETS };
 
   it.each([
+    { hints: true, height: 812, top: 44, bottom: 34, keyboard: 310 },
+    { hints: false, height: 667, top: 20, bottom: 0, keyboard: 258 },
+  ])("only shrinks the prompt above the keyboard when enabled (hints: $hints)", async ({ hints, height, top, bottom, keyboard }) => {
+    const width = 375;
+    await withDuoReviewHarness(
+      {
+        width, height, insets: { top, bottom, left: 0, right: 0 },
+        settings: {
+          reviewCharacterFontScale: 1.4,
+          reviewSearchButtonEnabled: true,
+          showVocabularyFrequency: true,
+          srsProgressionCardDisplayMode: "normal",
+        },
+      },
+      ({ emitKeyboard }) => {
+        const props = {
+          item: makeReviewTestItem({
+            id: 2653, object: "vocabulary", characters: "第二章",
+            meaning: "Chapter Two", reading: "だいにしょう",
+          }),
+          questionType: "meaning" as const,
+          onAnswer: jest.fn(),
+          isWrapUpAvailable: true,
+          onWrapUp: jest.fn(),
+          contextHintDisplayMode: "visible" as const,
+          contextHintTranslationMode: "toggle" as const,
+          contextSentencesHint: hints ? [
+            { ja: "第二章を読みます。", en: "I'll read chapter two." },
+            { ja: "第二章が始まります。", en: "Chapter two begins." },
+          ] : [],
+        };
+        const view = render(<ReviewQuestionScreen {...props} />);
+        try {
+          const promptSize = () => view.UNSAFE_getByType(ReviewPromptCharacters).props.size;
+          const preferred = hints ? 96 : width * 0.25 * 1.4;
+          expect(promptSize()).toBe(preferred);
+          emitKeyboard("keyboardDidShow", { height: keyboard, width, screenX: 0, screenY: height - keyboard });
+          expect(promptSize()).toBe(preferred);
+          expect(view.getByTestId("review-prompt-scroll").props.scrollEnabled).toBe(true);
+
+          mockSettings.reviewAutoShrinkPrompt = true;
+          view.rerender(<ReviewQuestionScreen {...props} />);
+          expect(promptSize()).toBeLessThan(preferred);
+
+          mockSettings.reviewAutoShrinkPrompt = false;
+          view.rerender(<ReviewQuestionScreen {...props} />);
+          expect(promptSize()).toBe(preferred);
+        } finally {
+          view.unmount();
+        }
+      },
+    );
+  });
+
+  it.each([
     { viewport: iphone, keyboard: 300, scale: 1 },
     { viewport: iphone, keyboard: 300, scale: 0.5 },
     { viewport: proMax, keyboard: 300, scale: 1 },
@@ -4118,7 +4174,7 @@ describe("review layout with context and long buttonless answers", () => {
     { viewport: cover, keyboard: 265, scale: 0.5 },
   ])("honors the $scale× context prompt size on a $viewport.width pt screen", async ({ viewport, keyboard, scale }) => {
     await withDuoReviewHarness(
-      { ...viewport, settings: { ankiCardMode: false, reviewCharacterFontScale: scale, reviewSearchButtonEnabled: true } },
+      { ...viewport, settings: { ankiCardMode: false, reviewAutoShrinkPrompt: true, reviewCharacterFontScale: scale, reviewSearchButtonEnabled: true } },
       ({ emitKeyboard }) => {
         const view = render(
           <ReviewQuestionScreen
@@ -4209,6 +4265,7 @@ it("scales kanji prompt, compacts metadata, clears cover insets, and tracks Kana
       height: 678,
       insets: DUO_COVER_INSETS,
       settings: {
+        reviewAutoShrinkPrompt: true,
         showJLPTLevel: true,
         showReviewItemLevelAndSrsStage: true,
         reviewSearchButtonEnabled: true,
@@ -5083,6 +5140,7 @@ it("keeps Anki Skip chip shrink-safe, clamps revealed Anki context prompts, and 
       insets: { top: 59, right: 0, bottom: 34, left: 0 },
       settings: {
         ankiCardMode: false,
+        reviewAutoShrinkPrompt: true,
         disableAutoProgressOnWrong: true,
         showAnswerStopSubjectDetails: true,
         appTextSizeScale: 1.3,

@@ -1153,6 +1153,7 @@ export default function ReviewQuestionScreen({
     allowMarkingCorrectAnswersWrong,
     reviewLeftHandedMode,
     reviewCharacterFontScale,
+    reviewAutoShrinkPrompt,
     reviewPromptTextColor,
     reviewInputFontScale,
     srsProgressionCardDisplayMode,
@@ -6195,12 +6196,15 @@ export default function ReviewQuestionScreen({
           vocabularyFrequencyBadgeReserve,
       );
   const promptTextScaleMultiplier = isImageRadicalPrompt ? 1 : normalizedAppTextScale;
-  // Unrevealed Anki fronts with open context hints do not height-clamp the prompt
-  // against a docked keyboard or revealed card, so width-based top-tool clearance
-  // uses the full rendered prompt size; revealed Anki prompts use the clamped height.
+  // Keep the original size limits for open hints and short landscape layouts.
+  const baselinePromptCharacterSize = useCompactTypedLayout
+    ? Math.min(contextHintPromptSize, 64)
+    : contextHintPromptSize;
+  // Reserve clearance around the floating tools using the full prompt width
+  // whenever the prompt won't shrink to fit the available height.
   const prelimRenderedCharSize =
-    effectiveAnkiCardMode && !shouldClampAnkiPromptHeight
-      ? contextHintPromptSize * promptTextScaleMultiplier
+    !reviewAutoShrinkPrompt || (effectiveAnkiCardMode && !shouldClampAnkiPromptHeight)
+      ? baselinePromptCharacterSize * promptTextScaleMultiplier
       : Math.min(
           contextHintPromptSize * promptTextScaleMultiplier,
           Math.max(32, Math.floor((prelimPromptHeightForWidth * 0.92) / 1.45)),
@@ -6603,9 +6607,6 @@ export default function ReviewQuestionScreen({
           ),
         )
       : Number.POSITIVE_INFINITY;
-  const baselinePromptCharacterSize = useCompactTypedLayout
-    ? Math.min(contextHintPromptSize, 64)
-    : contextHintPromptSize;
   // Apply height clamping on short/compact viewports (<=720pt, landscape, tight
   // precomputed keyboard space), Anki cards, or whenever text/character scaling
   // would exceed the available vertical box.
@@ -6674,6 +6675,8 @@ export default function ReviewQuestionScreen({
       : Number.POSITIVE_INFINITY;
   })();
   const effectivePromptCharacterSize = (() => {
+    if (!reviewAutoShrinkPrompt) return baselinePromptCharacterSize;
+
     const rawSize = !adaptiveDuoReviewLayout
       ? baselinePromptCharacterSize
       : useCompactTypedLayout

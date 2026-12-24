@@ -595,6 +595,7 @@ type SettingsState = {
   reviewKeyboardShortcutsEnabled: boolean;
   bunproStudyShortcuts: StudyShortcuts;
   reviewCharacterFontScale: number; // Scale for the large Japanese prompt during reviews
+  reviewAutoShrinkPrompt: boolean;
   reviewPromptTextColor: string;
   bunproReviewPromptTextColor: string;
   reviewInputFontScale: number; // Scale for answer text entered during reviews
@@ -825,6 +826,7 @@ type SettingsState = {
   setReviewKeyboardShortcutsEnabled: (enabled: boolean) => void;
   setBunproStudyShortcuts: (shortcuts: StudyShortcuts) => void;
   setReviewCharacterFontScale: (scale: number) => void;
+  setReviewAutoShrinkPrompt: (enabled: boolean) => void;
   setReviewPromptTextColor: (color: string) => void;
   setBunproReviewPromptTextColor: (color: string) => void;
   setReviewInputFontScale: (scale: number) => void;
@@ -1036,6 +1038,7 @@ export const useSettingsStore = create<SettingsState>()(
       reviewKeyboardShortcutsEnabled: true,
       bunproStudyShortcuts: { ...DEFAULT_STUDY_SHORTCUTS },
       reviewCharacterFontScale: DEFAULT_REVIEW_CHARACTER_FONT_SCALE, // Default to the current prompt size
+      reviewAutoShrinkPrompt: false,
       reviewPromptTextColor: "",
       bunproReviewPromptTextColor: "",
       reviewInputFontScale: DEFAULT_REVIEW_INPUT_FONT_SCALE, // Default to the current answer input size
@@ -1299,6 +1302,7 @@ export const useSettingsStore = create<SettingsState>()(
         set({
           reviewCharacterFontScale: normalizeReviewCharacterFontScale(scale),
         }),
+      setReviewAutoShrinkPrompt: (enabled) => set({ reviewAutoShrinkPrompt: enabled }),
       setReviewInputFontScale: (scale) =>
         set({
           reviewInputFontScale: normalizeReviewInputFontScale(scale),
@@ -1637,6 +1641,7 @@ export const useSettingsStore = create<SettingsState>()(
           ...persisted,
           honorReviewExclusions: persisted.honorReviewExclusions !== false,
           reviewLeftHandedMode: persisted.reviewLeftHandedMode === true,
+          reviewAutoShrinkPrompt: persisted.reviewAutoShrinkPrompt === true,
           showYouGlishContext: persisted.showYouGlishContext === true,
           reviewPromptTextColor: normalizeReviewPromptTextColor(persisted.reviewPromptTextColor),
           bunproReviewPromptTextColor: normalizeReviewPromptTextColor(persisted.bunproReviewPromptTextColor),

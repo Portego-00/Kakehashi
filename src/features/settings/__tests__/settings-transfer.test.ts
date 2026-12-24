@@ -127,6 +127,7 @@ it("round-trips study preferences but leaves local speech identifiers on the dev
   const values = {
     criticalAccuracyThreshold: 82, ankiReadingAbovePrompt: true,
     ankiKeyboardShortcuts: false, reviewConvertOnSubmit: true,
+    reviewAutoShrinkPrompt: true,
     customStudyHideMeanings: true, customStudyListOrder: "addedDesc" as const,
     showMatchingKanjiAndRadicals: false,
     jlptSentencePauseMs: 1500,
