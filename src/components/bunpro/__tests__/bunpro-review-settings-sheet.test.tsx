@@ -44,6 +44,7 @@ it("limits WaniKani-specific settings to mixed sessions and exposes keyboard swi
   const view = render(<BunproReviewSettingsSheet visible onClose={jest.fn()} />);
   await act(async () => {});
   expect(view.queryByLabelText("Group by item type")).toBeNull();
+  expect(view.queryByLabelText("Auto-shrink WaniKani prompts")).toBeNull();
   expect(view.queryByLabelText("Accept any kanji on’yomi reading")).toBeNull();
   fireEvent(view.getByLabelText("Back-to-back questions"), "valueChange", true);
   fireEvent(view.getByLabelText("Immediate retry on wrong"), "valueChange", true);
@@ -51,6 +52,8 @@ it("limits WaniKani-specific settings to mixed sessions and exposes keyboard swi
   fireEvent(view.getByLabelText("Switch keyboard by question"), "valueChange", true);
   expect(useSettingsStore.getState().autoSwitchKeyboard).toBe(true);
   view.rerender(<BunproReviewSettingsSheet mixed visible onClose={jest.fn()} />);
+  fireEvent(view.getByLabelText("Auto-shrink WaniKani prompts"), "valueChange", true);
+  expect(useSettingsStore.getState().reviewAutoShrinkPrompt).toBe(true);
   fireEvent(view.getByLabelText("Pause on correct WaniKani answer"), "valueChange", true);
   expect(useSettingsStore.getState().disableAutoProgressOnCorrect).toBe(true);
   expect(view.getByLabelText("Group by item type")).toBeTruthy();

@@ -63,6 +63,7 @@ const booleanSettings = [
   "hideReviewWrapUpButton",
   "allowMarkingCorrectAnswersWrong",
   "reviewLeftHandedMode",
+  "reviewAutoShrinkPrompt",
   "bunproHideFurigana",
   "bunproHideExampleTranslations",
   "showDetailsOnWrongAnswer",

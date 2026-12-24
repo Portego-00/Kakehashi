@@ -197,6 +197,33 @@ it.each([20, useSettingsStore.persist.getOptions().version])(
   },
 );
 
+it("keeps automatic prompt shrinking opt-in and saves it separately from character size", async () => {
+  expect(useSettingsStore.getInitialState().reviewAutoShrinkPrompt).toBe(false);
+  permanentStorage.set("wanikani-settings", JSON.stringify({
+    state: { reviewCharacterFontScale: 1.4 },
+    version: useSettingsStore.persist.getOptions().version,
+  }));
+  await useSettingsStore.persist.rehydrate();
+  const screen = render(<ReviewSettingsSection />);
+  await act(async () => {});
+  fireEvent.press(screen.getByLabelText("Prompt & display"));
+  const toggle = () => screen.getByLabelText("Auto-Shrink Review Prompt");
+  expect(toggle().props.value).toBe(false);
+
+  for (const enabled of [true, false]) {
+    fireEvent(toggle(), "valueChange", enabled);
+    const saved = permanentStorage.getString("wanikani-settings")!;
+    expect(JSON.parse(saved).state).toMatchObject({
+      reviewAutoShrinkPrompt: enabled,
+      reviewCharacterFontScale: 1.4,
+    });
+    act(() => useSettingsStore.setState({ reviewAutoShrinkPrompt: !enabled }));
+    permanentStorage.set("wanikani-settings", saved);
+    await act(async () => useSettingsStore.persist.rehydrate());
+    expect(toggle().props.value).toBe(enabled);
+  }
+});
+
 it("shrinks review characters to 30% from the basic settings without changing other text", async () => {
   useSettingsStore.setState({ appTextSizeScale: 1.15, reviewInputFontScale: 1.1 });
   const screen = render(<ReviewSettingsSection />);

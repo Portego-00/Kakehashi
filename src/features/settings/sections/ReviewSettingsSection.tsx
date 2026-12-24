@@ -50,6 +50,12 @@ export function ReviewSettingsSection() {
   const setHideReviewWrapUpButton = useSettingsStore(
     (state) => state.setHideReviewWrapUpButton,
   );
+  const reviewAutoShrinkPrompt = useSettingsStore(
+    (state) => state.reviewAutoShrinkPrompt,
+  );
+  const setReviewAutoShrinkPrompt = useSettingsStore(
+    (state) => state.setReviewAutoShrinkPrompt,
+  );
   const reviewAnswerRevealScale = useSettingsStore(
     (state) => state.reviewAnswerRevealScale,
   );
@@ -1034,6 +1040,31 @@ export function ReviewSettingsSection() {
                   />
                 </TouchableOpacity>
               </View>
+            </View>
+            <View
+              style={[styles.settingItem, { borderBottomColor: theme.border }]}
+            >
+              <SettingsRowIcon setting="character-size" color={theme.primary} />
+              <View style={styles.settingTextContainer}>
+                <SettingsLabel
+                  style={[styles.settingText, { color: theme.textColor }]}
+                >
+                  Auto-Shrink Review Prompt
+                </SettingsLabel>
+                <Text
+                  style={[styles.settingSubtext, { color: theme.textSecondary }]}
+                >
+                  Make characters smaller when the keyboard, hints, or answers
+                  leave less room
+                </Text>
+              </View>
+              <Switch
+                accessibilityLabel="Auto-Shrink Review Prompt"
+                value={reviewAutoShrinkPrompt}
+                onValueChange={setReviewAutoShrinkPrompt}
+                trackColor={{ false: "#767577", true: theme.primary }}
+                thumbColor="#f4f3f4"
+              />
             </View>
             <AdvancedSetting>
               <View

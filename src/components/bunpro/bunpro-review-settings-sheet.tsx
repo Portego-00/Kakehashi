@@ -243,6 +243,12 @@ export function BunproReviewSettingsSheet({
               ])}
               onChange={settings.setReviewCharacterFontScale}
             />
+            {mixed && toggle(
+              "character-size",
+              "reviewAutoShrinkPrompt",
+              "setReviewAutoShrinkPrompt",
+              "Auto-shrink WaniKani prompts",
+            )}
             <Choice
               icon="input-size"
               label="Answer text size"
