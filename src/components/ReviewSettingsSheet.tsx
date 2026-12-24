@@ -2,7 +2,7 @@ import { SettingsIcon } from "../ui/settings/settings-icon";
 import { SettingsRowIcon } from "../ui/settings/settings-row-icon";
 import type { SettingRowId } from "../ui/settings/row-icons";
 import React, { useRef, useState } from "react";
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
 import { useSettingsStore } from "../utils/store";
 import { useOptionalSafeAreaInsets } from "../utils/safe-area";
 import { useTheme } from "../utils/theme";
@@ -123,6 +123,7 @@ export function ReviewSettingsSheet({
   }[provider];
   const { theme, themeMode, setThemeMode } = useTheme();
   const insets = useOptionalSafeAreaInsets();
+  const sheetWidth = useWindowDimensions().width - insets.left - insets.right;
   const settings = useSettingsStore((state) => state);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const sections = useRef<Record<string, number>>({});
@@ -204,7 +205,7 @@ export function ReviewSettingsSheet({
             horizontal
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.links}
+            contentContainerStyle={sheetWidth < 400 ? styles.compactLinks : styles.links}
           >
             {links.map((title) => (
               <Pressable
@@ -216,7 +217,9 @@ export function ReviewSettingsSheet({
                   scroll.current?.scrollTo({ y: Math.max(0, (sections.current[title] ?? 0) - 12) })
                 }
               >
-                <Text style={{ color: accent, fontSize: 15, fontWeight: "600" }}>{title}</Text>
+                <Text style={{ color: accent, fontSize: sheetWidth < 350 ? 14 : 15, fontWeight: "600" }}>
+                  {title}
+                </Text>
               </Pressable>
             ))}
           </ScrollView>
@@ -670,6 +673,7 @@ const styles = StyleSheet.create({
   },
   content: { paddingHorizontal: 16, alignSelf: "center", maxWidth: 680, width: "100%" },
   links: { paddingHorizontal: 18, gap: 22 },
+  compactLinks: { flexGrow: 1, justifyContent: "space-between", paddingHorizontal: 12, gap: 8 },
   link: { minHeight: 44, justifyContent: "center" },
   group: {
     borderWidth: StyleSheet.hairlineWidth,

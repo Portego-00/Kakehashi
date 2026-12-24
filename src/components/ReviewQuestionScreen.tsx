@@ -164,6 +164,9 @@ import { parseFormattedNote } from "../utils/note-formatting";
 import { getNoteVisualEditorRunsSignature } from "./note-visual-editor-model";
 
 const ANSWER_INPUT_HEIGHT = REVIEW_ANSWER_INPUT_HEIGHT;
+const HEADER_ACTION_WIDTH = 44;
+const HEADER_SIDE_PADDING = 16;
+const MIN_INLINE_STAT_WIDTH = 78; // 24pt icon, 5pt gap, and room for 100% or four digits.
 const ANDROID_AUTOFOCUS_DELAY_MS = 200;
 const ANKI_REVEAL_DURATION_MS = 200;
 const SKIP_CUE_VISIBLE_MS = 2000;
@@ -6010,9 +6013,26 @@ export default function ReviewQuestionScreen({
   // responder and reserve its space so the stats stay put after the first grade.
   const reserveHeaderUndo = effectiveAnkiButtonlessMode && (ankiUndoEnabled || !!onUndoLastAnswer);
   const compactStats = reserveHeaderUndo || showReviewSettings;
-  const statItemStyle = compactStats ? [styles.statItem, styles.flexibleStatItem] : styles.statItem;
+  // Reserve Back, Settings and the optional Undo slot before sizing the three counters.
+  // Base this on available space so the layout stays put as the numbers change.
+  const statsWidth =
+    safeContentWidth -
+    HEADER_SIDE_PADDING -
+    (duoUnfoldedInlineHeaderPadding?.paddingRight ?? HEADER_SIDE_PADDING) -
+    HEADER_ACTION_WIDTH * (reserveHeaderUndo ? 3 : 2);
+  const stackStats = showReviewSettings && statsWidth < 3 * MIN_INLINE_STAT_WIDTH * normalizedAppTextScale;
+  const statIconSize = stackStats ? 18 : 24;
+  const statItemStyle = [
+    styles.statItem,
+    compactStats && styles.flexibleStatItem,
+    stackStats && styles.stackedStatItem,
+  ];
   const statTextProps = compactStats
-    ? { style: [styles.statText, styles.flexibleStatText], numberOfLines: 1, adjustsFontSizeToFit: true }
+    ? {
+        style: [styles.statText, styles.flexibleStatText, stackStats && styles.stackedStatText],
+        numberOfLines: 1,
+        adjustsFontSizeToFit: true,
+      }
     : { style: styles.statText };
 
   function renderCardAction(
@@ -7498,7 +7518,13 @@ export default function ReviewQuestionScreen({
             : ["left", "right", "bottom"]
       }
     >
-      <StatusBar style={showBackgroundColor ? "light" : theme.statusBarStyle} />
+      <StatusBar
+        style={
+          !showBackgroundColor || (Platform.OS === "android" && reviewSettingsOpen)
+            ? theme.statusBarStyle
+            : "light"
+        }
+      />
       {/* Stats Header */}
       <View
         style={[
@@ -7514,7 +7540,7 @@ export default function ReviewQuestionScreen({
                   ),
                 }
               : safeAreaReclaimsRightRail
-                ? { paddingRight: 16 + noteModalInsets.right }
+                ? { paddingRight: HEADER_SIDE_PADDING + noteModalInsets.right }
                 : null),
           },
         ]}
@@ -7552,7 +7578,7 @@ export default function ReviewQuestionScreen({
             style={statItemStyle}
             accessibilityLabel={`${accuracyPercent}% answer accuracy`}
           >
-            <Ionicons name="pie-chart" size={24} color="white" />
+            <Ionicons name="pie-chart" size={statIconSize} color="white" />
             <Text {...statTextProps}>{accuracyPercent}%</Text>
           </View>
         )}
@@ -7561,7 +7587,7 @@ export default function ReviewQuestionScreen({
           style={[statItemStyle, !compactStats && { marginHorizontal: 20 }]}
           accessibilityLabel={`${completedCount} items completed`}
         >
-          <Ionicons name="checkmark-done" size={24} color="white" />
+          <Ionicons name="checkmark-done" size={statIconSize} color="white" />
           <Text {...statTextProps}>{completedCount}</Text>
         </View>
 
@@ -7569,7 +7595,7 @@ export default function ReviewQuestionScreen({
           style={statItemStyle}
           accessibilityLabel={`${totalItems} total items`}
         >
-          <Ionicons name="folder-open" size={24} color="white" />
+          <Ionicons name="folder-open" size={statIconSize} color="white" />
           <Text {...statTextProps}>{totalItems - completedCount}</Text>
         </View>
         {reserveHeaderUndo && (
@@ -9752,7 +9778,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingTop: 10,
     paddingBottom: 10,
-    paddingHorizontal: 16,
+    paddingHorizontal: HEADER_SIDE_PADDING,
   },
   statItem: {
     flexDirection: "row",
@@ -9768,8 +9794,18 @@ const styles = StyleSheet.create({
   flexibleStatText: {
     flexShrink: 1,
   },
+  stackedStatItem: {
+    flexDirection: "column",
+    height: 40,
+    paddingHorizontal: 3,
+  },
+  stackedStatText: {
+    marginLeft: 0,
+    fontSize: 16,
+    includeFontPadding: false,
+  },
   headerUndoSlot: {
-    width: 44,
+    width: HEADER_ACTION_WIDTH,
     height: 44,
     alignItems: "center",
     justifyContent: "center",
@@ -10520,7 +10556,7 @@ const styles = StyleSheet.create({
     marginRight: "auto",
   },
   headerButton: {
-    width: 44,
+    width: HEADER_ACTION_WIDTH,
     height: 40,
     alignItems: "center",
     justifyContent: "center",
