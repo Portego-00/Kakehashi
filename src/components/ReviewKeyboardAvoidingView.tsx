@@ -83,7 +83,7 @@ function IosReviewKeyboardAvoidingView({
     // A keyboard switch can add a candidate bar without a matching final
     // movement frame. Only apply the validated iOS frame once fully open,
     // so interactive movement and dismissal keep following the controller.
-    const height = keyboard.state.value === KeyboardState.OPEN
+    const height = settledKeyboardHeight > 0 && keyboard.state.value === KeyboardState.OPEN
       ? Math.max(keyboard.height.value, settledKeyboardHeight)
       : keyboard.height.value;
     if (!enabled || height <= 0 || height >= windowHeight * IOS_SUSPICIOUS_KEYBOARD_HEIGHT_RATIO) {
