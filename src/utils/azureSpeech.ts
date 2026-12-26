@@ -3,7 +3,7 @@ import { Audio } from '@/src/utils/expoAvCompat';
 import * as Speech from 'expo-speech';
 import { Platform } from 'react-native';
 import AudioSessionManager from '../modules/AudioSessionManager';
-import { prepareNativeSpeech } from './prepareNativeSpeech';
+import { nativeJapaneseSpeechLanguage, prepareNativeSpeech } from './prepareNativeSpeech';
 import {
   azureSpeechKeyService,
   type AzureSpeechActiveKey,
@@ -631,7 +631,7 @@ export class AzureSpeechService {
 
       try {
         Speech.speak(fallbackText, {
-          language: 'ja-JP',
+          language: nativeJapaneseSpeechLanguage(),
           voice,
           rate,
           onDone: safeResolve,

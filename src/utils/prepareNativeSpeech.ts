@@ -3,6 +3,12 @@ import { Platform } from 'react-native';
 
 import { Audio } from './expoAvCompat';
 
+// expo-speech on Android uses Locale.Builder.setLanguage, which rejects
+// region tags like ja-JP and falls back to the device's default language.
+export function nativeJapaneseSpeechLanguage() {
+  return Platform.OS === 'android' ? 'ja' : 'ja-JP';
+}
+
 /** Prepare the shared iOS session even when speech is the app's first audio. */
 export async function prepareNativeSpeech(): Promise<void> {
   if (Platform.OS !== 'ios') {
