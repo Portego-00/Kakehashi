@@ -46,6 +46,9 @@ export function ReviewShortcuts({ enabled, questionKey, onKey }: {
       canBeFocused={enabled}
       focusable={enabled}
       autoFocus={enabled}
+      // React Native uses this prop to allow focus in Android touch mode.
+      // Otherwise tapping an answer leaves requestFocus() unable to capture X/C.
+      hasTVPreferredFocus={Platform.OS === "android" && enabled}
       haloEffect={false}
       accessible={false}
       style={{ width: 1, height: 1, position: "absolute" }}

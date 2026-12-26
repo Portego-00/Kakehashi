@@ -2301,6 +2301,31 @@ describe("ReviewQuestionScreen question occurrences", () => {
     expect(onAnswer).toHaveBeenCalledWith(audioItem, "reading", correct, !correct, false);
   });
 
+  it.each([["x", false], ["c", true]] as const)(
+    "keeps Android grading shortcut %s focusable in touch mode after tapping a wrong choice",
+    async (key, correct) => {
+      const platform = jest.replaceProperty(Platform, "OS", "android");
+      try {
+        mockSettings.reviewMultipleChoiceEnabled = true;
+        mockSettings.disableAutoProgressOnWrong = true;
+        const onAnswer = jest.fn();
+        const screen = render(<ReviewQuestionScreen item={audioItem} questionType="reading" onAnswer={onAnswer} />);
+        await screen.findByRole("button", { name: /\d\. ねこ$/ });
+        const wrong = screen.getAllByRole("button", { name: /^\d\. / }).find(
+          (button) => !button.props.accessibilityLabel.endsWith("ねこ"),
+        )!;
+        fireEvent.press(wrong);
+        const keyboard = await screen.findByTestId("review-shortcuts");
+        expect(keyboard.props.hasTVPreferredFocus).toBe(true);
+        fireEvent(keyboard, "keyUpPress", { nativeEvent: { unicodeChar: key, hasNoModifiers: true } });
+        await waitFor(() => expect(onAnswer).toHaveBeenCalledWith(audioItem, "reading", correct, !correct, false));
+        expect(onAnswer).toHaveBeenCalledTimes(1);
+      } finally {
+        platform.restore();
+      }
+    },
+  );
+
   it("keeps keyboard answers inactive during navigation and resumes on return", async () => {
     mockSettings.reviewMultipleChoiceEnabled = true;
     const onAnswer = jest.fn();
