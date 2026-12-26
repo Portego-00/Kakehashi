@@ -54,6 +54,7 @@ const booleanSettings = [
   "singlePageLessonView",
   "limitLessonCardSwipes",
   "lessonSearchButtonEnabled",
+  "lessonPickerHighestLevelFirst",
   "showLessonVocabularyUnlockCounts",
   "skipCustomLessonQuiz",
   "excludeKanaVocabularyFromLessons",

@@ -1170,6 +1170,7 @@ export function CoreStudySession({ mode, pickLessons = false, mixed, reviewPrese
   if (!dailyHistoryReady && dailyAssignmentsQuery.isError) return <div className={styles.stage}><p role="alert">Today’s lesson count could not be checked.</p><Button onClick={() => void dailyAssignmentsQuery.refetch()}>Try Again</Button></div>;
   if (!dailyHistoryReady) return <LessonLoading picking={pickingLessons} />;
   if (pickingLessons && assignmentQuery.isSuccess && subjectsQuery.isSuccess && lessonBatchStorageReady) return <LessonPicker
+    username={username}
     subjects={subjects.filter((subject) => candidateIds.includes(subject.id))}
     radicals={lessonRadicals.data}
     limit={dailyRemaining}
