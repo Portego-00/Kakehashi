@@ -565,6 +565,7 @@ type SettingsState = {
   apprenticeLessonThreshold: number; // Block home-page lessons above this Apprentice count (0 = disabled)
   guruLessonThreshold: number; // Block home-page lessons above this Guru count (0 = disabled)
   lessonPickerViewMode: LessonPickerViewMode; // Default visual style for lesson picker subject selection
+  lessonPickerHighestLevelFirst: boolean;
   singlePageLessonView: boolean; // Show all lesson content in a single scrollable page instead of tabs
   limitLessonCardSwipes: boolean;
   lessonSearchButtonEnabled: boolean; // Show quick search on lesson details cards
@@ -800,6 +801,7 @@ type SettingsState = {
   setApprenticeLessonThreshold: (threshold: number) => void;
   setGuruLessonThreshold: (threshold: number) => void;
   setLessonPickerViewMode: (mode: LessonPickerViewMode) => void;
+  setLessonPickerHighestLevelFirst: (enabled: boolean) => void;
   setSinglePageLessonView: (enabled: boolean) => void;
   setLimitLessonCardSwipes: (enabled: boolean) => void;
   setLessonSearchButtonEnabled: (enabled: boolean) => void;
@@ -1010,6 +1012,7 @@ export const useSettingsStore = create<SettingsState>()(
       apprenticeLessonThreshold: 0, // 0 means no Apprentice threshold
       guruLessonThreshold: 0, // 0 means no Guru threshold
       lessonPickerViewMode: "cards", // Default to card grid selection in lesson picker
+      lessonPickerHighestLevelFirst: false,
       singlePageLessonView: false, // Default to tab-based view
       limitLessonCardSwipes: false,
       lessonSearchButtonEnabled: false,
@@ -1257,6 +1260,8 @@ export const useSettingsStore = create<SettingsState>()(
         set({ guruLessonThreshold: normalizeLessonSrsThreshold(threshold) }),
       setLessonPickerViewMode: (mode) =>
         set({ lessonPickerViewMode: normalizeLessonPickerViewMode(mode) }),
+      setLessonPickerHighestLevelFirst: (enabled) =>
+        set({ lessonPickerHighestLevelFirst: enabled }),
       setSinglePageLessonView: (enabled) => set({ singlePageLessonView: enabled }),
       setLimitLessonCardSwipes: (enabled) => set({ limitLessonCardSwipes: enabled }),
       setLessonSearchButtonEnabled: (enabled) =>
@@ -1646,6 +1651,7 @@ export const useSettingsStore = create<SettingsState>()(
           reviewPromptTextColor: normalizeReviewPromptTextColor(persisted.reviewPromptTextColor),
           bunproReviewPromptTextColor: normalizeReviewPromptTextColor(persisted.bunproReviewPromptTextColor),
           limitLessonCardSwipes: persisted.limitLessonCardSwipes === true,
+          lessonPickerHighestLevelFirst: persisted.lessonPickerHighestLevelFirst === true,
           showLessonVocabularyUnlockCounts: persisted.showLessonVocabularyUnlockCounts === true,
           ankiUndoEnabled: persisted.ankiUndoEnabled === true,
           requireTypingBeforeBurn: persisted.requireTypingBeforeBurn === true,

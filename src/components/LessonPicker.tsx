@@ -568,6 +568,9 @@ export default function LessonPicker({
   const lessonPickerViewMode = useSettingsStore(
     (state) => state.lessonPickerViewMode
   );
+  const highestLevelFirst = useSettingsStore((state) => state.lessonPickerHighestLevelFirst);
+  const setHighestLevelFirst = useSettingsStore((state) => state.setLessonPickerHighestLevelFirst);
+  const levelOrderLabel = highestLevelFirst ? "Highest level first" : "Lowest level first";
   const showVocabularyFrequency = useSettingsStore(
     (state) => state.showVocabularyFrequency
   );
@@ -790,8 +793,10 @@ export default function LessonPicker({
       }
     });
 
-    return Object.values(sections).sort((a, b) => a.level - b.level);
-  }, [filteredLessons]);
+    return Object.values(sections).sort((a, b) =>
+      highestLevelFirst ? b.level - a.level : a.level - b.level
+    );
+  }, [filteredLessons, highestLevelFirst]);
 
   useEffect(() => {
     setCollapsedLevels((previousLevels) => {
@@ -1309,47 +1314,60 @@ export default function LessonPicker({
           )}
         </View>
 
-        <TouchableOpacity
-          style={[
-            styles.frequencyFilterButton,
-            {
-              backgroundColor: "rgba(255, 255, 255, 0.1)",
-              borderColor: "rgba(255, 255, 255, 0.2)",
-            },
-          ]}
-          onPress={() => setShowLessonFilters(true)}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-          accessibilityLabel={`Lesson filters, ${vocabularyTypes.length} vocabulary types selected`}
-        >
-          <Ionicons
-            name={hasActiveFrequencyFilter || vocabularyTypes.length > 0 ? "funnel" : "funnel-outline"}
-            size={16}
-            color={theme.headerText}
-          />
-          <Text
-            style={[styles.frequencyFilterText, { color: theme.headerText }]}
+        <View style={styles.toolbar}>
+          <TouchableOpacity
+            style={styles.toolbarButton}
+            onPress={() => setShowLessonFilters(true)}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel={`Lesson filters, ${vocabularyTypes.length} vocabulary types selected`}
           >
-            Filters{vocabularyTypes.length > 0 ? ` · ${vocabularyTypes.length} vocab type${vocabularyTypes.length === 1 ? "" : "s"}` : ""}
-            {hasActiveFrequencyFilter ? ` · ${getLessonFrequencyFilterLabel(frequencyFilter)}` : ""}
-          </Text>
-          {isLoadingFrequencyRanks && hasActiveFrequencyFilter ? (
-            <Text
-              style={[
-                styles.frequencyFilterProgress,
-                { color: theme.headerText },
-              ]}
-            >
-              {frequencyLoadProgress.completed}/{frequencyLoadProgress.total}
-            </Text>
-          ) : (
             <Ionicons
-              name="chevron-down"
+              name={hasActiveFrequencyFilter || vocabularyTypes.length > 0 ? "funnel" : "funnel-outline"}
               size={16}
               color={theme.headerText}
             />
-          )}
-        </TouchableOpacity>
+            <Text
+              style={[styles.toolbarLabel, { color: theme.headerText }]}
+            >
+              Filters{vocabularyTypes.length > 0 ? ` · ${vocabularyTypes.length} vocab type${vocabularyTypes.length === 1 ? "" : "s"}` : ""}
+              {hasActiveFrequencyFilter ? ` · ${getLessonFrequencyFilterLabel(frequencyFilter)}` : ""}
+            </Text>
+            {isLoadingFrequencyRanks && hasActiveFrequencyFilter ? (
+              <Text
+                style={[
+                  styles.frequencyFilterProgress,
+                  { color: theme.headerText },
+                ]}
+              >
+                {frequencyLoadProgress.completed}/{frequencyLoadProgress.total}
+              </Text>
+            ) : (
+              <Ionicons
+                name="chevron-down"
+                size={16}
+                color={theme.headerText}
+              />
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.toolbarButton}
+            onPress={() => setHighestLevelFirst(!highestLevelFirst)}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel={levelOrderLabel}
+            accessibilityHint="Reverses the order of the lesson levels"
+          >
+            <Ionicons
+              name={highestLevelFirst ? "arrow-down" : "arrow-up"}
+              size={16}
+              color={theme.headerText}
+            />
+            <Text style={[styles.toolbarLabel, { color: theme.headerText }]}>
+              {levelOrderLabel}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {hasUnlockLessons ? (
@@ -1402,7 +1420,8 @@ export default function LessonPicker({
           ) : null}
         </View>
       ) : null}
-      <View style={styles.listContainer}>
+      {/* Start at the new first level even if the previous list was scrolled. */}
+      <View key={highestLevelFirst ? "descending" : "ascending"} style={styles.listContainer}>
         {lessonPickerViewMode === "cards" ? (
           <FlashList
             data={levelSections}
@@ -1950,18 +1969,26 @@ const styles = StyleSheet.create({
   clearButton: {
     padding: 4,
   },
-  frequencyFilterButton: {
-    alignSelf: "flex-start",
+  toolbar: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 10,
+  },
+  toolbarButton: {
     flexDirection: "row",
     alignItems: "center",
     gap: 7,
-    marginTop: 10,
-    minHeight: 34,
+    maxWidth: "100%",
+    minHeight: 44,
     paddingHorizontal: 10,
     borderRadius: 7,
     borderWidth: 1,
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
+    borderColor: "rgba(255, 255, 255, 0.2)",
   },
-  frequencyFilterText: {
+  toolbarLabel: {
+    flexShrink: 1,
     fontSize: 13,
     fontWeight: "700",
   },

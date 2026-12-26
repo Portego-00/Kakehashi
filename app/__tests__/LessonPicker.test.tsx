@@ -51,13 +51,17 @@ jest.mock("../../src/utils/store", () => {
     dailyLessonLimit: 0,
     excludeKanaVocabularyFromLessons: true,
     lessonPickerViewMode: "cards",
+    lessonPickerHighestLevelFirst: false,
     showVocabularyFrequency: false,
     showLessonVocabularyUnlockCounts: false,
   };
   const useSettingsStore = create<typeof settings & {
+    setLessonPickerHighestLevelFirst: (enabled: boolean) => void;
     setShowLessonVocabularyUnlockCounts: (enabled: boolean) => void;
   }>((set) => ({
     ...settings,
+    setLessonPickerHighestLevelFirst: (enabled) =>
+      set({ lessonPickerHighestLevelFirst: enabled }),
     setShowLessonVocabularyUnlockCounts: (enabled) =>
       set({ showLessonVocabularyUnlockCounts: enabled }),
   }));
@@ -85,6 +89,7 @@ beforeEach(() => {
   jest.mocked(getSubjects).mockReset();
   Object.assign(useSettingsStore.getState(), {
     lessonPickerViewMode: "cards",
+    lessonPickerHighestLevelFirst: false,
     showLessonVocabularyUnlockCounts: false,
   });
 });
@@ -134,6 +139,29 @@ it("starts the chosen assignments using stable IDs after excluded lessons are fi
     params: { selectedLessonIds: "[5001,5025]" },
   });
   expect(getSubjects).toHaveBeenCalledTimes(1);
+});
+
+it.each(["cards", "list"])("reverses levels in %s without losing selected lessons", async (mode) => {
+  Object.assign(useSettingsStore.getState(), { lessonPickerViewMode: mode });
+  const subjects = [
+    { id: 101, object: "kanji", data: { characters: "川", meanings: [{ meaning: "River" }], level: 10 } },
+    { id: 102, object: "kanji", data: { characters: "火", meanings: [{ meaning: "Fire" }], level: 2 } },
+  ];
+  jest.mocked(getAvailableLessons).mockResolvedValue({
+    data: subjects.map(({ id }) => ({ id: id + 5000, data: { subject_id: id } })),
+  } as Awaited<ReturnType<typeof getAvailableLessons>>);
+  jest.mocked(getSubjects).mockResolvedValue({ data: subjects } as Awaited<ReturnType<typeof getSubjects>>);
+
+  const screen = render(<LessonPickerScreen />);
+  const firstLevel = () => screen.getAllByText(/^Level \d+$/)[0];
+  fireEvent.press(await screen.findByText("川"));
+  expect(firstLevel()).toHaveTextContent("Level 2");
+  fireEvent.press(screen.getByRole("button", { name: "Lowest level first" }));
+  expect(firstLevel()).toHaveTextContent("Level 10");
+  fireEvent.press(screen.getByRole("button", { name: "Highest level first" }));
+  expect(firstLevel()).toHaveTextContent("Level 2");
+  fireEvent.press(screen.getByText("Start 1 Lesson"));
+  expect(router.replace).toHaveBeenCalledWith({ pathname: "/lessons", params: { selectedLessonIds: "[5101]" } });
 });
 
 const unlockLessons = [
