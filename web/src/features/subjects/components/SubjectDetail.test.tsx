@@ -768,6 +768,18 @@ describe("subject detail nested tabs", () => {
   expect(container.querySelector("ruby mark")).toHaveTextContent("熱心");
 });
 
+it.each(["(かんてん)", "（かんてん）"])("shows a ruby reading only once when subtitles repeat it as %s", (suffix) => {
+  const { container } = render(<AnimeSentence example={{
+    sentence: `干天${suffix}の慈雨(じう)（比喩）`,
+    sentenceWithFurigana: `干天[かんてん]${suffix}の 慈雨[じう](じう)（比喩）`,
+    title: "Example", translation: "A welcome rain.",
+  }} query="慈雨" />);
+  expect([...container.querySelectorAll("rt")].map((rt) => rt.textContent)).toEqual(["かんてん", "じう"]);
+  expect(container.querySelector("mark")).toHaveTextContent("慈雨");
+  container.querySelectorAll("rt, rp").forEach((node) => node.remove());
+  expect(container.textContent).toBe("干天の慈雨（比喩）");
+});
+
 it("highlights a word across ruby boundaries while preserving sentence spacing", () => {
   const { container } = render(<AnimeSentence example={{ sentence: " 食べる 人。 ", sentenceWithFurigana: "食[た]べる 人[ひと]。", title: "Example", translation: "A person eating." }} query="食べる" />);
   expect([...container.querySelectorAll("mark")].map((mark) => mark.textContent).join("")).toBe("食べる");

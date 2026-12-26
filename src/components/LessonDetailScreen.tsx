@@ -1,3 +1,4 @@
+import { parseImmersionKitFurigana } from "../../shared/immersion-kit-furigana";
 import { TranslatedStudyText } from "../features/translation-packages/TranslatedStudyText";
 import { useLearningDisplay } from "../features/translation-packages/display";
 import { showStudyMaterialPermissionAlert } from "../utils/study-material-permission-alert";
@@ -1877,15 +1878,11 @@ const SubjectContent = ({
 
     // Parse format like: 俺[おれ]も 食[た]べなさい
     const parts: React.ReactNode[] = [];
-    const regex = /([^\s\[]+)\[([^\]]+)\]|([^\s\[]+)/g;
-    let match;
     let index = 0;
-
-    while ((match = regex.exec(furiganaText)) !== null) {
-      if (match[1] && match[2]) {
-        // Kanji with reading: 俺[おれ]
-        const kanji = match[1];
-        const reading = match[2];
+    for (const { base, reading } of parseImmersionKitFurigana(furiganaText)) {
+      if (!base) continue;
+      if (reading) {
+        const kanji = base;
         const isKeyword = kanji.includes(keyword);
 
         parts.push(
@@ -1898,9 +1895,8 @@ const SubjectContent = ({
             </Text>
           </View>
         );
-      } else if (match[3]) {
-        // Plain text without reading
-        const text = match[3];
+      } else {
+        const text = base;
         const isKeyword = text.includes(keyword);
 
         parts.push(
