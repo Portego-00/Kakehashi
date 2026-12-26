@@ -487,8 +487,10 @@ export function AnimeSentence({ example, query }: { example: ImmersionExample; q
     }
   }
   let cursor = 0;
-  return <>{parts.map((part, index) => {
+  const nodes: React.ReactNode[] = [];
+  for (const [index, part] of parts.entries()) {
     const start = example.sentence.indexOf(part.text, cursor);
+    if (start < 0) return <HighlightedJapanese value={example.sentence} query={query} />;
     const whitespace = example.sentence.slice(cursor, start);
     const end = start + part.text.length;
     cursor = end;
@@ -502,11 +504,11 @@ export function AnimeSentence({ example, query }: { example: ImmersionExample; q
       textCursor = to;
     }
     content.push(example.sentence.slice(textCursor, end));
-    return <Fragment key={index}>{whitespace}{part.reading
+    nodes.push(<Fragment key={index}>{whitespace}{part.reading
       ? <ruby>{content}<rp>(</rp><rt>{part.reading}</rt><rp>)</rp></ruby>
-      : content}</Fragment>;
-  })}{example.sentence.slice(cursor)}</>;
-
+      : content}</Fragment>);
+  }
+  return <>{nodes}{example.sentence.slice(cursor)}</>;
 }
 
 export function AnimeContext({ examples, query, loading, failed }: { examples: ImmersionExample[]; query: string; loading: boolean; failed: boolean }) {
