@@ -5,7 +5,7 @@ Implemented in the local checkout. These changes have **not** been published to 
 ## Reviews and mixed reviews
 
 - Regular misses save the initial grade, then submit the first correct retry to clear Bunpro's pending wrap-up queue. Additional misses stay local. Results retain first-attempt accuracy and update the final saved stage.
-- Lessons and regular Beginner 0 reviews keep misses local until the first correct submission. Ghost and self-study reviews retain their own endpoints and identities.
+- Beginner 0 reviews follow the regular grading rules. Only lesson quizzes keep misses local until the first correct submission. Ghost and self-study reviews retain their own endpoints and identities.
 - Retries use a two-to-ten-question schedule. Mixed sessions use the shared provider question clock; due retries can be promoted without losing typed drafts. Wrap-up preserves started and missed items, including partially answered WaniKani subjects.
 - Standalone Bunpro wrap-up is available. In-session ordering changes preserve the current question, answers, saved progress, and open items. WaniKani's queue no longer reloads when settings change during a mixed session.
 - The gear menu exposes appearance, text sizes, furigana, Jitai, Anki display options, ordering, batch and wrap-up limits, pause/details behavior, feedback sounds, configurable Bunpro shortcuts, voice input, and audio preferences. It is also available on WaniKani mixed turns.

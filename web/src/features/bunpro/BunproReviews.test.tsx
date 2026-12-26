@@ -144,7 +144,7 @@ it("submits a normal review and a ghost with the same ID independently", async (
   expect(reportBunproProgression).toHaveBeenCalledTimes(1);
 });
 function setup(ui = <BunproReviews />) { const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }); return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>); }
-it.each([1, 2, 4, 6])("clears Bunpro's pending wrapup after a mixed review miss and correct retry at stage %s", async (streak) => {
+it.each([0, 1, 2, 4, 6])("clears Bunpro's pending wrapup after a mixed review miss and correct retry at stage %s", async (streak) => {
   let pendingWrapup = false;
   let finished = false;
   const review = { ...item, data: { ...item.data, attributes: { ...item.data.attributes, streak } } };
@@ -327,35 +327,44 @@ it("keeps answer controls available until Next and shows the confirmed Bunpro SR
   expect(screen.getByRole("status", { name: "Bunpro SRS progression" })).toHaveTextContent("Adept 1");
 });
 it.each([
-  { type: "review", streak: 0, saveCorrect: true },
-  { type: "review", streak: 1, saveCorrect: false },
-  { type: "review", streak: null, saveCorrect: false },
-  { type: "review", streak: undefined, saveCorrect: false },
-  { type: "ghost_review", streak: 0, saveCorrect: false },
-])("defers Beginner 0 grading and completes other missed reviews: $type/$streak", async ({ type, streak, saveCorrect }) => {
-  const review = { ...item, data: { ...item.data, type, attributes: { ...item.data.attributes, streak } } };
+  { type: "review", streak: 0 },
+  { type: "review", streak: 1 },
+  { type: "review", streak: null },
+  { type: "review", streak: undefined },
+  { type: "ghost_review", streak: 0 },
+])("records one miss and one correct wrapup: $type/$streak", async ({ type, streak }) => {
+  const review = {
+    data: {
+      ...item.data, type, attributes: { ...item.data.attributes, streak, reviewable_type: "Vocab" },
+      relationships: { ...item.data.relationships, reviewable: { data: { id: "20", type: "vocab" } } },
+    },
+    included: [
+      { id: "30", type: "study_question", attributes: { content: "これは____です。", answer: "ねこ" } },
+      { id: "20", type: "vocab", attributes: { title: "猫", slug: "neko", meaning: "Cat" } },
+    ],
+  };
   vi.mocked(bunpro).mockImplementation(async (query, options) => {
     if (query === "action=connection") return { connected: true };
-    if (options?.method === "POST") return { updated_review: { id: "10", type: "review", attributes: { streak: 1 } } };
+    if (options?.method === "POST") return { updated_review: { id: "10", type: "review", attributes: { streak } } };
     return { review_session_id: 1, pending_attempt: [review], pending_wrapup: [] };
   });
   await start();
-  for (const answer of ["ちがう", "ちがう", "です"]) {
+  for (const answer of ["ちがう", "ちがう", "ねこ"]) {
     fireEvent.change(screen.getByLabelText("Your answer"), { target: { value: answer } });
     fireEvent.click(screen.getByRole("button", { name: "Check" }));
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: /^(Next|Next Question)$/ })); });
-    if (answer !== "です") {
+    if (answer !== "ねこ") {
       expect(screen.getByRole("progressbar", { name: "Review progress" })).toHaveAttribute("aria-valuenow", "0");
-      expect(vi.mocked(bunpro).mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(saveCorrect ? 0 : 1);
+      expect(vi.mocked(bunpro).mock.calls.filter(([, options]) => options?.method === "POST")).toHaveLength(1);
     }
   }
   await screen.findByText("Bunpro reviews complete");
   const posts = vi.mocked(bunpro).mock.calls.filter(([, options]) => options?.method === "POST");
-  expect(posts.map(([, options]) => JSON.parse(String(options?.body)).correct)).toEqual(saveCorrect ? [true] : [false, true]);
+  expect(posts.map(([, options]) => JSON.parse(String(options?.body)).correct)).toEqual([false, true]);
   const payload = JSON.parse(String(posts[0][1]?.body));
-  expect(payload).toMatchObject({ reviewId: "10", reviewType: type, correct: saveCorrect });
+  expect(payload).toMatchObject({ reviewId: "10", reviewType: type, correct: false, reviewableType: "Vocab" });
   expect(payload.context).toBeUndefined();
-  if (saveCorrect) expect(screen.getByRole("status", { name: "Bunpro SRS progression" })).toHaveTextContent("Beginner 1");
+  expect(screen.getByLabelText("0 correct and 1 missed")).toBeVisible();
 });
 
 it("waits for the correct wrapup before showing the saved stage", async () => {

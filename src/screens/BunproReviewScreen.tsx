@@ -1031,7 +1031,7 @@ export default function BunproReviewScreen({
     sanitizeText(reviewableAttributes.level) ||
     sanitizeText(reviewableAttributes.jlpt_level);
 
-  const firstCorrectRequired = submissionContext === "learn" || (currentReviewType === "review" && currentReviewAttributes?.streak === 0);
+  const firstCorrectRequired = submissionContext === "learn";
   const pendingFirstAnswer = Boolean(pendingOutcome && !answerAlreadySaved && (!firstCorrectRequired || pendingOutcome.correct));
   const answerAccuracy = { correct: correctCount + (pendingFirstAnswer && pendingOutcome?.correct ? 1 : 0), answered: correctCount + incorrectCount + (pendingFirstAnswer ? 1 : 0) };
   const accuracy = mixed?.accuracy ?? answerAccuracy;
@@ -1330,9 +1330,8 @@ export default function BunproReviewScreen({
       if (generation !== sessionGenerationRef.current) return;
       let updatedQueue = queue;
       const wasProcessed = processedIdsRef.current.has(currentReviewIdString);
-      const needsFirstCorrect = submissionContext === "learn" || (currentReviewType === "review" && currentReviewAttributes?.streak === 0);
       const completingWrapup = wasProcessed && outcome.correct && pendingWrapupIdsRef.current.has(currentReviewIdString);
-      if ((!wasProcessed && (!needsFirstCorrect || outcome.correct)) || completingWrapup) {
+      if ((!wasProcessed && (!firstCorrectRequired || outcome.correct)) || completingWrapup) {
         savingGrade = !continueWithoutSaving;
         const loadedIds = getBunproLoadedReviewIds(remainingLoadedQueue);
         const response = continueWithoutSaving ? null : await updateBunproReview({
