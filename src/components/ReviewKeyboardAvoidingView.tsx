@@ -9,6 +9,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import Animated, {
+  KeyboardState,
   measure,
   useAnimatedRef,
   useAnimatedStyle,
@@ -47,6 +48,7 @@ function bumpSharedValue(shared: {
 type ReviewKeyboardAvoidingViewProps = React.ComponentProps<typeof KeyboardAvoidingView> & {
   bottomInset: number;
   windowHeight: number;
+  settledKeyboardHeight?: number;
 };
 
 function IosReviewKeyboardAvoidingView({
@@ -58,6 +60,7 @@ function IosReviewKeyboardAvoidingView({
   testID,
   bottomInset,
   windowHeight,
+  settledKeyboardHeight = 0,
 }: ReviewKeyboardAvoidingViewProps) {
   // The root observer is already running before the first quiz opens. Consume
   // its movement frames instead of starting a private keyboard observer here.
@@ -77,7 +80,12 @@ function IosReviewKeyboardAvoidingView({
     // A first layout must remeasure even when the keyboard was already visible
     // and its native observer has no new height/state event to publish.
     layoutVersion.get();
-    const height = keyboard.height.value;
+    // A keyboard switch can add a candidate bar without a matching final
+    // movement frame. Only apply the validated iOS frame once fully open,
+    // so interactive movement and dismissal keep following the controller.
+    const height = keyboard.state.value === KeyboardState.OPEN
+      ? Math.max(keyboard.height.value, settledKeyboardHeight)
+      : keyboard.height.value;
     if (!enabled || height <= 0 || height >= windowHeight * IOS_SUSPICIOUS_KEYBOARD_HEIGHT_RATIO) {
       return { paddingBottom: basePaddingBottom };
     }
@@ -123,6 +131,7 @@ function IosReviewKeyboardAvoidingView({
 export default function ReviewKeyboardAvoidingView({
   bottomInset,
   windowHeight,
+  settledKeyboardHeight,
   ...props
 }: ReviewKeyboardAvoidingViewProps) {
   if (Platform.OS === "ios") {
@@ -131,6 +140,7 @@ export default function ReviewKeyboardAvoidingView({
         {...props}
         bottomInset={bottomInset}
         windowHeight={windowHeight}
+        settledKeyboardHeight={settledKeyboardHeight}
       />
     );
   }

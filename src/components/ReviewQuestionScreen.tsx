@@ -7964,6 +7964,7 @@ export default function ReviewQuestionScreen({
         ]}
         bottomInset={shouldShowPausedSubjectDetails ? 0 : noteModalInsets.bottom}
         windowHeight={windowHeight}
+        settledKeyboardHeight={isTrustedLiveKeyboardHeight ? activeKeyboardHeight : 0}
         behavior={
           Platform.OS === "ios" &&
           iosKeyboardAvoidingEnabled &&
