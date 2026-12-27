@@ -47,7 +47,7 @@ import { useTheme } from "../utils/theme";
 import * as Haptics from "../utils/haptics";
 import { ReviewPreviousAnswerCard } from "../components/ReviewPreviousAnswerCard";
 import { BunproRubyWord } from "../components/bunpro/bunpro-ruby-word";
-import { BunproReviewSettingsSheet } from "../components/bunpro/bunpro-review-settings-sheet";
+import { ReviewSettingsSheet } from "../components/ReviewSettingsSheet";
 import { useBunproJitaiFont } from "../hooks/use-bunpro-jitai-font";
 import { playBunproFeedback } from "../utils/bunpro-feedback-audio";
 import { bunproStage, bunproProgression, type BunproProgression } from "../utils/bunpro-progression";
@@ -1863,7 +1863,7 @@ export default function BunproReviewScreen({
       ) : null}
       {!mixed ? <ReviewPreviousAnswerCard answer={previousAnswer} /> : null}
       <ReviewShortcuts enabled={shortcutsEnabled && isActive && !reviewSettingsOpen && selfAssessment} questionKey={occurrenceId} onKey={handleShortcut} />
-      <BunproReviewSettingsSheet mixed={Boolean(mixed)} visible={reviewSettingsOpen} onClose={() => setReviewSettingsOpen(false)} />
+      <ReviewSettingsSheet provider={mixed ? "mixed" : "bunpro"} visible={reviewSettingsOpen} onClose={() => setReviewSettingsOpen(false)} />
       <BunproKeyboardPane
         androidKeyboardHeight={androidKeyboardHeight}
         testID="bunpro-review-keyboard-pane"

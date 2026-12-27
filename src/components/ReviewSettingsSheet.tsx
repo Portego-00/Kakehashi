@@ -1,19 +1,19 @@
-import { SettingsIcon } from "../../ui/settings/settings-icon";
-import { SettingsRowIcon } from "../../ui/settings/settings-row-icon";
-import type { SettingRowId } from "../../ui/settings/row-icons";
+import { SettingsIcon } from "../ui/settings/settings-icon";
+import { SettingsRowIcon } from "../ui/settings/settings-row-icon";
+import type { SettingRowId } from "../ui/settings/row-icons";
 import React, { useRef, useState } from "react";
-import { Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
-import { useSettingsStore } from "../../utils/store";
-import { useOptionalSafeAreaInsets } from "../../utils/safe-area";
-import { useTheme } from "../../utils/theme";
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from "react-native";
+import { useSettingsStore } from "../utils/store";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
+import { useTheme } from "../utils/theme";
 import {
   DEFAULT_STUDY_SHORTCUTS,
   STUDY_SHORTCUT_LABELS,
   type StudyShortcutAction,
-} from "../../utils/bunpro-study-shortcuts";
-import type { ReviewOrderSetting } from "../../utils/reviewOrdering";
-import { useBunproApiKeyAdded } from "../../hooks/use-bunpro-api-key-added";
-import { ReviewPromptColorSetting } from "../../features/settings/components/review-prompt-color-setting";
+} from "../utils/bunpro-study-shortcuts";
+import type { ReviewOrderSetting } from "../utils/reviewOrdering";
+import { useBunproApiKeyAdded } from "../hooks/use-bunpro-api-key-added";
+import { ReviewPromptColorSetting } from "../features/settings/components/review-prompt-color-setting";
 
 const orders: [ReviewOrderSetting, string][] = [
   ["random", "Random"],
@@ -27,20 +27,21 @@ const orders: [ReviewOrderSetting, string][] = [
 ];
 
 function Choice<T extends string | number>({
+  accent,
   icon,
   label,
   value,
   options,
   onChange,
 }: {
+  accent: string;
   icon: SettingRowId | "theme";
   label: string;
   value: T;
   options: readonly (readonly [T, string])[];
   onChange: (value: T) => void;
 }) {
-  const { theme, isDark } = useTheme();
-  const accent = isDark ? "#ff969e" : "#a73742";
+  const { theme } = useTheme();
   const [open, setOpen] = useState(false);
   return (
     <View>
@@ -84,7 +85,7 @@ function Choice<T extends string | number>({
               style={[
                 styles.option,
                 { borderColor: theme.border },
-                value === key && { backgroundColor: isDark ? "#502931" : "#fce4e6", borderColor: accent },
+                value === key && { backgroundColor: `${accent}20`, borderColor: accent },
               ]}
             >
               <Text
@@ -103,23 +104,33 @@ function Choice<T extends string | number>({
   );
 }
 
-export function BunproReviewSettingsSheet({
+export function ReviewSettingsSheet({
   visible,
   onClose,
-  mixed = false,
+  provider,
 }: {
   visible: boolean;
   onClose: () => void;
-  mixed?: boolean;
+  provider: "wanikani" | "bunpro" | "mixed";
 }) {
-  const hasBunproApiKey = useBunproApiKeyAdded(visible);
+  const includesWaniKani = provider !== "bunpro";
+  const includesBunpro = provider !== "wanikani";
+  const hasBunproApiKey = useBunproApiKeyAdded(visible && includesBunpro);
+  const title = {
+    wanikani: "Review settings",
+    bunpro: "Bunpro review settings",
+    mixed: "Mixed review settings",
+  }[provider];
   const { theme, themeMode, setThemeMode } = useTheme();
   const insets = useOptionalSafeAreaInsets();
+  const sheetWidth = useWindowDimensions().width - insets.left - insets.right;
   const settings = useSettingsStore((state) => state);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const sections = useRef<Record<string, number>>({});
   const links = ["Appearance", "Anki", "Ordering", "Answers", "Audio"];
-  const accent = theme.isDark ? "#ff969e" : "#a73742";
+  const accent = includesBunpro
+    ? theme.isDark ? "#ff969e" : "#a73742"
+    : theme.isDark ? "#91baff" : "#235fbd";
   if (!visible) return null;
   const toggle = (
     icon: SettingRowId,
@@ -176,15 +187,15 @@ export function BunproReviewSettingsSheet({
         <View style={styles.header}>
           <View style={{ flex: 1 }}>
             <Text accessibilityRole="header" style={[styles.title, { color: theme.textColor }]}>
-              {mixed ? "Mixed review settings" : "Bunpro review settings"}
+              {title}
             </Text>
             <Text style={[styles.subtitle, { color: theme.textSecondary }]}>Changes save automatically</Text>
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Done with Bunpro review settings"
+            accessibilityLabel={provider === "wanikani" ? "Done with review settings" : `Done with ${title}`}
             onPress={onClose}
-            style={styles.done}
+            style={[styles.done, provider === "wanikani" && { backgroundColor: "#235fbd" }]}
           >
             <Text style={{ color: "white", fontWeight: "600", fontSize: 16 }}>Done</Text>
           </Pressable>
@@ -194,7 +205,7 @@ export function BunproReviewSettingsSheet({
             horizontal
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.links}
+            contentContainerStyle={sheetWidth < 400 ? styles.compactLinks : styles.links}
           >
             {links.map((title) => (
               <Pressable
@@ -206,7 +217,9 @@ export function BunproReviewSettingsSheet({
                   scroll.current?.scrollTo({ y: Math.max(0, (sections.current[title] ?? 0) - 12) })
                 }
               >
-                <Text style={{ color: accent, fontSize: 15, fontWeight: "600" }}>{title}</Text>
+                <Text style={{ color: accent, fontSize: sheetWidth < 350 ? 14 : 15, fontWeight: "600" }}>
+                  {title}
+                </Text>
               </Pressable>
             ))}
           </ScrollView>
@@ -221,6 +234,7 @@ export function BunproReviewSettingsSheet({
           {heading("Appearance")}
           <View style={group}>
             <Choice
+              accent={accent}
               icon="theme"
               label="Theme"
               value={themeMode ?? "system"}
@@ -234,30 +248,32 @@ export function BunproReviewSettingsSheet({
               onChange={setThemeMode}
             />
             <Choice
+              accent={accent}
               icon="character-size"
               label="Question text size"
               value={settings.reviewCharacterFontScale ?? 1}
-              options={[0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.4].map((value) => [
+              options={[0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4].map((value) => [
                 value,
                 `${Math.round(value * 100)}%`,
               ])}
               onChange={settings.setReviewCharacterFontScale}
             />
-            {mixed && toggle(
+            {includesWaniKani && toggle(
               "character-size",
               "reviewAutoShrinkPrompt",
               "setReviewAutoShrinkPrompt",
-              "Auto-shrink WaniKani prompts",
+              provider === "mixed" ? "Auto-shrink WaniKani prompts" : "Auto-shrink review prompt",
             )}
             <Choice
+              accent={accent}
               icon="input-size"
               label="Answer text size"
               value={settings.reviewInputFontScale ?? 1}
               options={[0.7, 0.8, 0.9, 1, 1.1, 1.2].map((value) => [value, `${Math.round(value * 100)}%`])}
               onChange={settings.setReviewInputFontScale}
             />
-            <ReviewPromptColorSetting provider="bunpro" />
-            {mixed && <ReviewPromptColorSetting provider="wanikani" />}
+            {includesBunpro && <ReviewPromptColorSetting provider="bunpro" />}
+            {includesWaniKani && <ReviewPromptColorSetting provider="wanikani" />}
           </View>
           {heading("Review information")}
           <View style={group}>
@@ -284,6 +300,7 @@ export function BunproReviewSettingsSheet({
               ? toggle("font-shuffle", "jitaiCycleAllFonts", "setJitaiCycleAllFonts", "Cycle through all Jitai fonts")
               : null}
             <Choice
+              accent={accent}
               icon="srs-progress"
               label="SRS progression display"
               value={settings.srsProgressionCardDisplayMode ?? "normal"}
@@ -310,7 +327,14 @@ export function BunproReviewSettingsSheet({
             {toggle("anki-tab", "ankiCardMode", "setAnkiCardMode", "Anki mode")}
             {settings.ankiCardMode ? (
               <>
+                {provider === "wanikani" && toggle(
+                  "shortcuts",
+                  "ankiKeyboardShortcuts",
+                  "setAnkiKeyboardShortcuts",
+                  "Anki keyboard shortcuts",
+                )}
                 <Choice
+                  accent={accent}
                   icon="anki-advanced"
                   label="Anki questions"
                   value={settings.ankiCardModeScope ?? "both"}
@@ -388,6 +412,7 @@ export function BunproReviewSettingsSheet({
           {heading("Ordering")}
           <View style={group}>
             <Choice
+              accent={accent}
               icon="subject-order"
               label="Review subject order"
               value={settings.reviewOrder ?? "random"}
@@ -402,6 +427,7 @@ export function BunproReviewSettingsSheet({
             )}
             {settings.reviewBatchSizeEnabled ? (
               <Choice
+                accent={accent}
                 icon="review-count"
                 label="Review batch size"
                 value={settings.reviewBatchSize ?? 50}
@@ -411,6 +437,7 @@ export function BunproReviewSettingsSheet({
             ) : null}
             {toggle("wrap-up", "hideReviewWrapUpButton", "setHideReviewWrapUpButton", "Hide Wrap Up button")}
             <Choice
+              accent={accent}
               icon="wrap-up"
               label="Wrap-up size"
               value={settings.reviewWrapUpTargetSubjects ?? 10}
@@ -432,7 +459,7 @@ export function BunproReviewSettingsSheet({
                 )
               : null}
           </View>
-          {mixed ? (
+          {includesWaniKani ? (
             <>
               {heading("WaniKani ordering")}
               <View style={group}>
@@ -445,6 +472,7 @@ export function BunproReviewSettingsSheet({
                 {settings.reviewTypeOrderEnabled
                   ? (settings.reviewTypeOrder ?? []).map((type, index) => (
                       <Choice
+                        accent={accent}
                         icon="group-types"
                         key={index}
                         label={`${["First", "Second", "Third"][index]} item type`}
@@ -477,6 +505,7 @@ export function BunproReviewSettingsSheet({
                 )}
                 {settings.reviewQuestionOrderEnabled ? (
                   <Choice
+                    accent={accent}
                     icon="question-order"
                     label="Question order"
                     value={settings.meaningFirst ? "meaning" : "reading"}
@@ -492,7 +521,7 @@ export function BunproReviewSettingsSheet({
           ) : null}
           {heading("Answers")}
           <View style={group}>
-            {mixed ? (
+            {includesWaniKani ? (
               <>
                 {toggle("pause-wrong", "disableAutoProgressOnWrong", "setDisableAutoProgressOnWrong", "Pause on wrong WaniKani answer")}
                 {toggle(
@@ -517,17 +546,18 @@ export function BunproReviewSettingsSheet({
               "setShowAnswerStopSubjectDetails",
               "Show details on answer pause",
             )}
-            {toggle(
+            {includesBunpro && toggle(
               "shortcuts",
               "reviewKeyboardShortcutsEnabled",
               "setReviewKeyboardShortcutsEnabled",
               "Keyboard shortcuts",
             )}
-            {settings.reviewKeyboardShortcutsEnabled
+            {includesBunpro && settings.reviewKeyboardShortcutsEnabled
               ? (Object.keys(DEFAULT_STUDY_SHORTCUTS) as StudyShortcutAction[])
                   .filter((key) => key !== "addSynonym")
                   .map((key) => (
                     <Choice
+                      accent={accent}
                       icon="shortcuts"
                       key={key}
                       label={STUDY_SHORTCUT_LABELS[key]}
@@ -552,7 +582,7 @@ export function BunproReviewSettingsSheet({
               : null}
             {toggle("left-handed", "reviewLeftHandedMode", "setReviewLeftHandedMode", "Left-handed controls")}
             {toggle("skip", "allowSkippingReviews", "setAllowSkippingReviews", "Allow skipping reviews")}
-            {mixed
+            {includesWaniKani
               ? toggle(
                   "synonyms",
                   "acceptUserSynonymsAsAnswers",
@@ -560,7 +590,7 @@ export function BunproReviewSettingsSheet({
                   "Accept user synonyms",
                 )
               : null}
-            {mixed
+            {includesWaniKani
               ? toggle(
                   "onyomi",
                   "acceptAnyKanjiOnyomiReading",
@@ -602,6 +632,7 @@ export function BunproReviewSettingsSheet({
               "Voice answers",
             )}
             <Choice
+              accent={accent}
               icon="voice-actor"
               label="Voice actor"
               value={settings.vocabularyAudioVoice ?? "female"}
@@ -642,6 +673,7 @@ const styles = StyleSheet.create({
   },
   content: { paddingHorizontal: 16, alignSelf: "center", maxWidth: 680, width: "100%" },
   links: { paddingHorizontal: 18, gap: 22 },
+  compactLinks: { flexGrow: 1, justifyContent: "space-between", paddingHorizontal: 12, gap: 8 },
   link: { minHeight: 44, justifyContent: "center" },
   group: {
     borderWidth: StyleSheet.hairlineWidth,
