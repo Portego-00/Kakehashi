@@ -952,10 +952,29 @@ it("changes the furigana setting during a review, pins individual words and rese
   expect(StyleSheet.flatten(view.getByText("わたし", { includeHiddenElements: true }).props.style).opacity).toBe(0);
 });
 
-it.each(["learn", "beginner-zero"])("keeps %s misses local until the first correct submission", async context => {
+it("records a Beginner 0 vocabulary miss once and keeps it in mixed accuracy after wrap-up", async () => {
+  const question = item("1");
+  question.data.attributes.streak = 0;
+  const mixed = bridge();
+  const view = render(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} mixed={mixed} />);
+  for (const answer of ["いぬ", "いぬ", "ねこ"]) {
+    fireEvent.changeText(view.getByLabelText("Bunpro answer"), answer);
+    fireEvent.press(view.getByLabelText("Check answer"));
+    expect(mixed.reportAccuracy).toHaveBeenLastCalledWith({ correct: 0, answered: 1 });
+    fireEvent.press(view.getByLabelText("Next question"));
+    if (answer !== "ねこ") {
+      await waitFor(() => expect(view.getByLabelText("Check answer")).toBeTruthy());
+      expect(updateBunproReview).toHaveBeenCalledTimes(1);
+    }
+  }
+  await waitFor(() => expect(mixed.report).toHaveBeenLastCalledWith(null));
+  expect(jest.mocked(updateBunproReview).mock.calls.map(([request]) => request.payload.correct)).toEqual([false, true]);
+  expect(mixed.reportAccuracy).toHaveBeenLastCalledWith({ correct: 0, answered: 1 });
+});
+
+it("keeps lesson misses local until the first correct submission", async () => {
   const question = item("1", "ねこ", "GrammarPoint");
-  if (context === "beginner-zero") question.data.attributes.streak = 0;
-  const view = render(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} submissionContext={context === "learn" ? "learn" : "review"} />);
+  const view = render(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} submissionContext="learn" />);
   for (const answer of ["いぬ", "いぬ", "ねこ"]) {
     fireEvent.changeText(view.getByLabelText("Bunpro answer"), answer);
     fireEvent.press(view.getByLabelText("Check answer"));

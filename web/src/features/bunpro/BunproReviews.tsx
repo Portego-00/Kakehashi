@@ -314,10 +314,8 @@ export function BunproReviews({ initialMode, lessonSession, onContinueLessons, m
       const isRepeat = handledIds.has(currentKey);
       let handled = handledIds;
       let expectedTotal = reviewTotal;
-      // Lessons and regular Beginner 0 items need a correct submission to start their SRS interval.
-      const needsFirstCorrect = Boolean(lessonSession) || (currentReviewType === "review" && current.data.attributes.streak === 0);
       const completingWrapup = isRepeat && result.correct && pendingWrapupIds.current.has(currentKey);
-      if ((!isRepeat && (!needsFirstCorrect || result.correct)) || completingWrapup) {
+      if ((!isRepeat && (!lessonSession || result.correct)) || completingWrapup) {
         let response: (Partial<BunproReviewQuizIndexResponse> & Record<string, unknown>) | null = null;
         const saveFailed = continueWithoutSaving;
         if (!continueWithoutSaving) try {
