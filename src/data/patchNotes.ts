@@ -69,6 +69,12 @@ export const PATCH_NOTES: PatchNote[] = [
           "Tap the gear to change settings during a WaniKani review or Extra Study quiz.",
       },
       {
+        type: "improvement",
+        title: "Lesson Picker",
+        description:
+          "Search and filters now share one row in Choose Lessons. Tap ••• to sort by level, highest or lowest first.",
+      },
+      {
         type: "fix",
         title: "Bunpro Beginner 0 Reviews",
         description:
