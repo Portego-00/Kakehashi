@@ -80,6 +80,12 @@ export const PATCH_NOTES: PatchNote[] = [
         description:
           "On mobile and web, a wrong first answer now counts as a mistake even if you get it right on a later try.",
       },
+      {
+        type: "fix",
+        title: "Furigana in Anime Examples",
+        description:
+          "Anime examples no longer repeat a reading in parentheses when it already appears above the kanji.",
+      },
     ],
   },
   {
