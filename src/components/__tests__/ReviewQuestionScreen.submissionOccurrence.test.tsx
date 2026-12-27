@@ -4158,6 +4158,41 @@ describe("review layout with context and long buttonless answers", () => {
   const proMax = { ...iphone, width: 440, height: 956 };
   const cover = { width: 466, height: 678, insets: DUO_COVER_INSETS };
 
+  it("keeps the input above a taller Kana keyboard when the open controller height is stale", async () => {
+    await withDuoReviewHarness(iphone, ({ emitKeyboard }) => {
+      mockNativeKeyboardState.value = 2;
+      mockNativeKeyboardHeight.value = 265;
+      const view = render(<ReviewQuestionScreen item={item} questionType="reading" onAnswer={jest.fn()} />);
+      const input = view.getByTestId("answer-input");
+      const inset = () => {
+        const pane = view.UNSAFE_getAllByType(View).find((node) => {
+          const style = StyleSheet.flatten(node.props.style);
+          return style?.padding === 16 && style.flex === 1;
+        })!;
+        return StyleSheet.flatten(pane.props.style).paddingBottom;
+      };
+      try {
+        emitKeyboard("keyboardDidShow", { height: 265, width: 402, screenX: 0, screenY: 609 });
+        expect(inset()).toBe(265 - iphone.insets.bottom + 10);
+        emitKeyboard("keyboardDidChangeFrame", { height: 345, width: 402, screenX: 0, screenY: 529 });
+        expect(inset()).toBe(345 - iphone.insets.bottom + 10);
+        expect(view.getByTestId("answer-input")).toBe(input);
+
+        // A smaller settled frame must release the extra space.
+        emitKeyboard("keyboardDidChangeFrame", { height: 301, width: 402, screenX: 0, screenY: 573 });
+        expect(inset()).toBe(301 - iphone.insets.bottom + 10);
+        mockNativeKeyboardState.value = 3;
+        mockNativeKeyboardHeight.value = 130;
+        expect(inset()).toBe(130 - iphone.insets.bottom + 10);
+        mockNativeKeyboardState.value = 4;
+        mockNativeKeyboardHeight.value = 0;
+        expect(inset()).toBe(0);
+      } finally {
+        view.unmount();
+      }
+    });
+  });
+
   it.each([
     { hints: true, height: 812, top: 44, bottom: 34, keyboard: 310 },
     { hints: false, height: 667, top: 20, bottom: 0, keyboard: 258 },
