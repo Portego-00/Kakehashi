@@ -1,3 +1,4 @@
+import type { MenuComponentProps } from "@expo/ui/community/menu";
 import { fireEvent, render, waitFor, within } from "@testing-library/react-native";
 import { router } from "expo-router";
 import React from "react";
@@ -11,6 +12,32 @@ jest.mock("expo-router", () => ({
 }));
 
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+
+jest.mock("expo-glass-effect", () => ({ isLiquidGlassAvailable: () => false }));
+
+// Expose the native menu's actions and checked states to the React Native renderer.
+jest.mock("@expo/ui/community/menu", () => {
+  const { Pressable, View } = jest.requireActual("react-native");
+  return {
+    MenuView: ({ actions, children, onPressAction }: MenuComponentProps) => (
+      <View>
+        {children}
+        {actions.flatMap((action) => action.subactions ?? [action]).map((action) =>
+          action.attributes?.hidden ? null : (
+            <Pressable
+              key={action.id}
+              accessibilityRole="menuitem"
+              accessibilityLabel={action.title}
+              accessibilityState={{ selected: action.state === "on" }}
+              disabled={action.attributes?.disabled}
+              onPress={() => onPressAction?.({ nativeEvent: { event: action.id! } })}
+            />
+          ),
+        )}
+      </View>
+    ),
+  };
+});
 
 jest.mock("@shopify/flash-list", () => {
   const React = jest.requireActual("react");
@@ -75,6 +102,8 @@ jest.mock("../../src/utils/theme", () => ({
   useTheme: () => ({
     theme: {
       primary: "#7c3aed",
+      headerBackground: "#3A86FF",
+      headerText: "#ffffff",
       backgroundColor: "#ffffff",
       textColor: "#111111",
       textSecondary: "#666666",
@@ -156,10 +185,39 @@ it.each(["cards", "list"])("reverses levels in %s without losing selected lesson
   const firstLevel = () => screen.getAllByText(/^Level \d+$/)[0];
   fireEvent.press(await screen.findByText("川"));
   expect(firstLevel()).toHaveTextContent("Level 2");
-  fireEvent.press(screen.getByRole("button", { name: "Lowest level first" }));
+  expect(screen.getByRole("button", { name: "Lesson options" })).toBeTruthy();
+  expect(screen.getByRole("menuitem", { name: "Lowest level first", selected: true })).toBeTruthy();
+  fireEvent.press(screen.getByRole("menuitem", { name: "Highest level first" }));
   expect(firstLevel()).toHaveTextContent("Level 10");
-  fireEvent.press(screen.getByRole("button", { name: "Highest level first" }));
+  expect(screen.getByRole("menuitem", { name: "Highest level first", selected: true })).toBeTruthy();
+  fireEvent.press(screen.getByRole("menuitem", { name: "Lowest level first" }));
   expect(firstLevel()).toHaveTextContent("Level 2");
+  fireEvent.press(screen.getByText("Start 1 Lesson"));
+  expect(router.replace).toHaveBeenCalledWith({ pathname: "/lessons", params: { selectedLessonIds: "[5101]" } });
+});
+
+it("limits menu selection to search results and keeps other selected lessons", async () => {
+  const subjects = [
+    { id: 101, object: "vocabulary", data: { characters: "川辺", meanings: [{ meaning: "Riverbank" }], level: 4 } },
+    { id: 102, object: "vocabulary", data: { characters: "火山", meanings: [{ meaning: "Volcano" }], level: 4 } },
+  ];
+  jest.mocked(getAvailableLessons).mockResolvedValue({
+    data: subjects.map(({ id }) => ({ id: id + 5000, data: { subject_id: id } })),
+  } as Awaited<ReturnType<typeof getAvailableLessons>>);
+  jest.mocked(getSubjects).mockResolvedValue({ data: subjects } as Awaited<ReturnType<typeof getSubjects>>);
+
+  const screen = render(<LessonPickerScreen />);
+  fireEvent.press(await screen.findByText("川辺"));
+  expect(screen.queryByRole("menuitem", { name: "Unlock counts" })).toBeNull();
+  const search = screen.getByLabelText("Search lessons");
+  fireEvent.changeText(search, "volcano");
+  fireEvent.press(screen.getByRole("menuitem", { name: "Select all" }));
+  expect(screen.getByText("Start 2 Lessons")).toBeTruthy();
+  fireEvent.press(screen.getByRole("menuitem", { name: "Deselect all" }));
+  fireEvent.changeText(search, "zzzzzz");
+  expect(screen.getByRole("menuitem", { name: "Select all" })).toBeDisabled();
+  fireEvent.press(screen.getByLabelText("Clear search"));
+  expect(screen.getByText("川辺")).toBeTruthy();
   fireEvent.press(screen.getByText("Start 1 Lesson"));
   expect(router.replace).toHaveBeenCalledWith({ pathname: "/lessons", params: { selectedLessonIds: "[5101]" } });
 });
@@ -268,12 +326,12 @@ it("toggles counts from the picker without losing the selected lessons", async (
   expect(screen.queryByLabelText("Show 2 same-level vocabulary unlocks for 川")).toBeNull();
   expect(getSubjects).toHaveBeenCalledTimes(1);
 
-  fireEvent.press(screen.getByRole("switch", { name: "Lesson unlock counts" }));
+  fireEvent.press(screen.getByRole("menuitem", { name: "Unlock counts" }));
   expect(await screen.findByLabelText("Show 2 same-level vocabulary unlocks for 川")).toBeTruthy();
   expect(useSettingsStore.getState().showLessonVocabularyUnlockCounts).toBe(true);
   expect(screen.getByText("Start 1 Lesson")).toBeTruthy();
 
-  fireEvent.press(screen.getByRole("switch", { name: "Lesson unlock counts" }));
+  fireEvent.press(screen.getByRole("menuitem", { name: "Unlock counts" }));
   expect(screen.queryByLabelText("Show 2 same-level vocabulary unlocks for 川")).toBeNull();
   expect(screen.queryByText(/Tap a number to see same-level/)).toBeNull();
   expect(useSettingsStore.getState().showLessonVocabularyUnlockCounts).toBe(false);
@@ -293,7 +351,7 @@ it("finds kanji by a radical outside the current lessons and keeps the assignmen
       { id: 12, object: "radical", data: { characters: "木", meanings: [{ meaning: "Tree" }], level: 1 } },
     ] } as Awaited<ReturnType<typeof getSubjects>>);
   const screen = render(<LessonPickerScreen />);
-  fireEvent.changeText(await screen.findByPlaceholderText("Meaning, character, or radical"), "tree");
+  fireEvent.changeText(await screen.findByLabelText("Search lessons"), "tree");
   expect(await screen.findByLabelText("木 Tree radical")).toBeTruthy();
   fireEvent.press(screen.getByText("休"));
   fireEvent.press(screen.getByText("Start 1 Lesson"));
