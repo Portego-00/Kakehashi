@@ -59,6 +59,24 @@ export const getCurrentPatchNotesVersion = (): string => {
 // Patch notes data - add new entries at the TOP of this array
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "1.6.9",
+    date: "2026-12-27",
+    changes: [
+      {
+        type: "feature",
+        title: "In-Review Settings",
+        description:
+          "Tap the gear during a WaniKani review or Extra Study quiz to change settings without losing what you’ve typed. Review counts are easier to read on narrow screens.",
+      },
+      {
+        type: "fix",
+        title: "Bunpro Beginner 0 Reviews",
+        description:
+          "On mobile and web, a wrong first answer now counts as a mistake even if you get it right on a later try.",
+      },
+    ],
+  },
+  {
     version: "1.6.8",
     date: "2026-12-23",
     changes: [
