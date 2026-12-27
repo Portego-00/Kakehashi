@@ -1,5 +1,6 @@
 "use client";
 
+import { parseImmersionKitFurigana } from "../../../../../shared/immersion-kit-furigana";
 import Link from "next/link";
 import Image from "next/image";
 import { ImmersionKitSceneImage } from "@/features/study/components/ImmersionKitSceneImage";
@@ -473,7 +474,7 @@ function HighlightedJapanese({ value, query }: { value: string; query: string })
 // ImmersionKit uses space-delimited annotations such as 食[た]べる.
 // Render text nodes, never source HTML, and fall back if annotations do not match.
 export function AnimeSentence({ example, query }: { example: ImmersionExample; query: string }) {
-  const parts = Array.from((example.sentenceWithFurigana ?? "").matchAll(/([^\s\[\]]+)\[([^\]\r\n]+)\]|([^\s\[\]]+)/g), (match) => ({ text: match[1] ?? match[3], reading: match[2] }));
+  const parts = parseImmersionKitFurigana(example.sentenceWithFurigana ?? "");
   if (!parts.some((part) => part.reading) || parts.map((part) => part.text).join("") !== example.sentence.replace(/\s/g, "")) {
     return <HighlightedJapanese value={example.sentence} query={query} />;
   }
@@ -486,26 +487,28 @@ export function AnimeSentence({ example, query }: { example: ImmersionExample; q
     }
   }
   let cursor = 0;
-  return <>{parts.map((part, index) => {
+  const nodes: React.ReactNode[] = [];
+  for (const [index, part] of parts.entries()) {
     const start = example.sentence.indexOf(part.text, cursor);
+    if (start < 0) return <HighlightedJapanese value={example.sentence} query={query} />;
     const whitespace = example.sentence.slice(cursor, start);
     const end = start + part.text.length;
     cursor = end;
     const content: React.ReactNode[] = [];
-    let textCursor = start;
+    let textCursor = end - part.base.length;
     for (const range of highlights) {
-      const from = Math.max(start, range.start);
+      const from = Math.max(textCursor, range.start);
       const to = Math.min(end, range.end);
       if (from >= to) continue;
       content.push(example.sentence.slice(textCursor, from), <mark key={from}>{example.sentence.slice(from, to)}</mark>);
       textCursor = to;
     }
     content.push(example.sentence.slice(textCursor, end));
-    return <Fragment key={index}>{whitespace}{part.reading
+    nodes.push(<Fragment key={index}>{whitespace}{part.reading
       ? <ruby>{content}<rp>(</rp><rt>{part.reading}</rt><rp>)</rp></ruby>
-      : content}</Fragment>;
-  })}{example.sentence.slice(cursor)}</>;
-
+      : content}</Fragment>);
+  }
+  return <>{nodes}{example.sentence.slice(cursor)}</>;
 }
 
 export function AnimeContext({ examples, query, loading, failed }: { examples: ImmersionExample[]; query: string; loading: boolean; failed: boolean }) {
