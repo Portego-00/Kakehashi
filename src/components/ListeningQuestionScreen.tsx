@@ -1,5 +1,5 @@
 import { ReviewPreviousAnswerCard } from "./ReviewPreviousAnswerCard";
-import { ExtraStudyQuestionBody } from "./ExtraStudyQuestionBody";
+import { ExtraStudyKeyboardBody } from "./ExtraStudyQuestionBody";
 import { Ionicons } from "@expo/vector-icons";
 import Slider from "@react-native-community/slider";
 import { Audio, type AudioSound, type AVPlaybackStatus } from "@/src/utils/expoAvCompat";
@@ -11,7 +11,6 @@ import {
   ActivityIndicator,
   Animated,
   Keyboard,
-  KeyboardAvoidingView,
   type KeyboardEvent,
   type LayoutChangeEvent,
   Platform,
@@ -795,11 +794,7 @@ export default function ListeningQuestionScreen({
       {finalAnswer && <ReviewPreviousAnswerCard answer={finalAnswer} />}
 
       {/* Content - scrollable for long media/sentences */}
-      <ExtraStudyQuestionBody complete={extraStudyComplete}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <ExtraStudyKeyboardBody complete={extraStudyComplete}>
       <ScrollView
         style={styles.scrollContent}
         contentContainerStyle={[
@@ -1130,8 +1125,7 @@ export default function ListeningQuestionScreen({
           )}
         </View>
       )}
-      </KeyboardAvoidingView>
-      </ExtraStudyQuestionBody>
+      </ExtraStudyKeyboardBody>
     </SafeAreaView>
   );
 }

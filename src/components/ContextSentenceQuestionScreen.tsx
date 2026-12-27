@@ -1,4 +1,4 @@
-import { ExtraStudyQuestionBody } from "./ExtraStudyQuestionBody";
+import { ExtraStudyKeyboardBody } from "./ExtraStudyQuestionBody";
 import { useLearningDisplay } from "../features/translation-packages/display";
 import { practiceSentence } from "../features/translation-packages/practice-display";
 import { Ionicons } from "@expo/vector-icons";
@@ -12,7 +12,6 @@ import {
   ActivityIndicator,
   Animated,
   Keyboard,
-  KeyboardAvoidingView,
   type KeyboardEvent,
   type LayoutChangeEvent,
   Platform,
@@ -1772,11 +1771,7 @@ export default function ContextSentenceQuestionScreen({
         </Animated.View>
       )}
 
-      <ExtraStudyQuestionBody complete={extraStudyComplete}>
-      <KeyboardAvoidingView
-        style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-      >
+      <ExtraStudyKeyboardBody complete={extraStudyComplete}>
       <ScrollView
         style={styles.contentScroll}
         contentContainerStyle={[
@@ -2021,8 +2016,7 @@ export default function ContextSentenceQuestionScreen({
           </View>
         </View>
       )}
-      </KeyboardAvoidingView>
-      </ExtraStudyQuestionBody>
+      </ExtraStudyKeyboardBody>
 
       <VocabularyTooltip
         selectedItem={selectedItem}

@@ -1,4 +1,5 @@
 import React from "react";
+import { KeyboardAvoidingView, Platform } from "react-native";
 import Animated, { FadeOut } from "react-native-reanimated";
 
 // Keep the score and previous-answer card outside this boundary. Removing the
@@ -16,5 +17,18 @@ export function ExtraStudyQuestionBody({
     <Animated.View style={{ flex: 1 }} exiting={FadeOut.duration(180)}>
       {children}
     </Animated.View>
+  );
+}
+
+// KeyboardAvoidingView compares its parent-relative bottom with the keyboard's
+// screen position. Nest the fade inside it so the header counts toward that bottom.
+export function ExtraStudyKeyboardBody(props: React.ComponentProps<typeof ExtraStudyQuestionBody>) {
+  return (
+    <KeyboardAvoidingView
+      style={{ flex: 1 }}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <ExtraStudyQuestionBody {...props} />
+    </KeyboardAvoidingView>
   );
 }
