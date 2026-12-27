@@ -7,7 +7,7 @@
 .toolbar { display: flex; align-items: end; flex-wrap: wrap; gap: var(--space-md); }
 .toolbar label { display: grid; gap: var(--space-xs); font-size: var(--text-sm); }
 .search { flex: 1; min-width: min(100%, 15rem); }
-.toolbar input, .toolbar select { min-height: var(--control-height); width: 100%; padding: var(--space-xs) var(--space-sm); border: var(--rule-thin) solid var(--color-rule); border-radius: var(--radius-sm); color: var(--color-ink); background: var(--color-surface); font: inherit; }
+.toolbar input, .toolbar select { height: var(--control-height); width: 100%; padding: var(--space-xs) var(--space-sm); border: var(--rule-thin) solid var(--color-rule); border-radius: var(--radius-sm); color: var(--color-ink); background: var(--color-surface); font: inherit; }
 .views { display: flex; gap: var(--space-2xs); }
 .views [aria-pressed="true"] { background: var(--color-paper-2); }
 .level { padding-block: var(--space-lg); border-bottom: var(--rule-thin) solid var(--color-rule); }
@@ -30,7 +30,13 @@
 .items[data-view="list"] .copy { display: flex; flex-wrap: wrap; gap: var(--space-md); }
 .footer { position: sticky; bottom: 0; z-index: var(--z-sticky); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-sm); padding-block: var(--space-md) max(var(--space-md), env(safe-area-inset-bottom)); border-top: var(--rule-thin) solid var(--color-rule); background: var(--color-paper); }
 .footer > span { color: var(--color-ink-2); font-size: var(--text-sm); }
-@media (max-width: 42rem) { .items { grid-template-columns: 1fr; } }
+@media (max-width: 42rem) {
+  .toolbar { gap: var(--space-sm); }
+  .toolbar label { flex: 1 0 auto; }
+  .toolbar .search { flex-basis: 100%; }
+  .views button { width: var(--control-height); padding-inline: 0; }
+  .items { grid-template-columns: 1fr; }
+}
 
 .items[data-view="grid"] .item { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; }
 .items[data-view="grid"] .character { grid-column: 1 / -1; justify-self: start; font-size: var(--text-lg); }

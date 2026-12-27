@@ -114,6 +114,15 @@ npm run lint
 npm test
 ```
 
+## Sort levels when picking lessons
+
+In **Choose Lessons** on mobile, tap **Lowest level first** beside **Filters**
+to put the highest level at the top. Tap again to switch back. On the web,
+use **Level order** in **Pick lessons**.
+
+The picker remembers your choice on that device. Switching the order keeps
+your selections and leaves your automatic **Lesson Order** settings unchanged.
+
 ## Match WaniKani's Lessons
 
 In **Settings → Lessons → Lesson Order**, choose **Match WaniKani's Lessons**
