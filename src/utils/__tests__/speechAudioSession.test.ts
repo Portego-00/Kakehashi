@@ -94,6 +94,7 @@ describe("native speech audio-session integration", () => {
   it("prepares a kanji reading without needing earlier audio playback", async () => {
     await speakKanjiReading("きゅう");
 
+    expect(Speech.speak).toHaveBeenCalledWith("きゅう", expect.objectContaining({ language: "ja-JP" }));
     expect(sessionsAtSpeechStart).toEqual([{ playsInSilentMode: true, active: true }]);
   });
 
@@ -223,6 +224,9 @@ describe("native speech audio-session integration", () => {
     await speakKanjiReading("きゅう");
 
     expect(Speech.speak).toHaveBeenCalledTimes(2);
+    // expo-speech on Android passes this option to Locale.Builder.setLanguage.
+    expect(Speech.speak).toHaveBeenCalledWith("猫がいます。", expect.objectContaining({ language: "ja" }));
+    expect(Speech.speak).toHaveBeenCalledWith("きゅう", expect.objectContaining({ language: "ja" }));
     expect(setAudioModeAsync).not.toHaveBeenCalled();
     expect(setIsAudioActiveAsync).not.toHaveBeenCalled();
   });

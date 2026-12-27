@@ -1,11 +1,5 @@
 import * as Speech from "expo-speech";
-import { prepareNativeSpeech } from "./prepareNativeSpeech";
-
-const KANJI_READING_SPEECH_OPTIONS = {
-  language: "ja-JP",
-  pitch: 1,
-  rate: 0.8,
-};
+import { nativeJapaneseSpeechLanguage, prepareNativeSpeech } from "./prepareNativeSpeech";
 
 let mostRecentSpeechRequest = 0;
 
@@ -27,7 +21,11 @@ export async function speakKanjiReading(reading: string): Promise<void> {
       return;
     }
 
-    Speech.speak(reading, KANJI_READING_SPEECH_OPTIONS);
+    Speech.speak(reading, {
+      language: nativeJapaneseSpeechLanguage(),
+      pitch: 1,
+      rate: 0.8,
+    });
   } catch (error) {
     if (requestId === mostRecentSpeechRequest) {
       console.warn("Failed to play kanji pronunciation:", error);

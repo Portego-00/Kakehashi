@@ -25,6 +25,7 @@ jest.mock("expo-speech", () => ({
 }));
 
 jest.mock("../../utils/prepareNativeSpeech", () => ({
+  nativeJapaneseSpeechLanguage: () => "ja-JP",
   prepareNativeSpeech: jest.fn(() => Promise.resolve()),
 }));
 
