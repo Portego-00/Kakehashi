@@ -66,7 +66,7 @@ export const PATCH_NOTES: PatchNote[] = [
         type: "feature",
         title: "In-Review Settings",
         description:
-          "Tap the gear during a WaniKani review or Extra Study quiz to change settings without losing what you’ve typed. Review counts are easier to read on narrow screens.",
+          "Tap the gear to change settings during a WaniKani review or Extra Study quiz.",
       },
       {
         type: "fix",

@@ -1,4 +1,5 @@
 import { useLearningDisplay } from "../features/translation-packages/display";
+import { MenuView, type MenuAction } from "@expo/ui/community/menu";
 import { Ionicons } from "@expo/vector-icons";
 import { FlashList } from "@shopify/flash-list";
 import { StatusBar } from "expo-status-bar";
@@ -6,10 +7,10 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  Keyboard,
   Modal,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -17,9 +18,10 @@ import {
   View,
 } from "react-native";
 import { SvgXml } from "react-native-svg";
-import { resolveFixedHeaderTopPadding, useOptionalSafeAreaInsets } from "../utils/safe-area";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
 import AddToSubjectListsModal from "./AddToSubjectListsModal";
 import { CommonFilterModal } from "./CommonFilterModal";
+import { GlassButton, getHeaderGlassIconColor } from "./GlassButton";
 import LessonUnlocksModal from "./LessonUnlocksModal";
 import type { LessonUnlocks } from "../utils/lessonUnlocks";
 import { pickBestImage, useRemoteSvg } from "../utils/radicalSvg";
@@ -36,7 +38,7 @@ import {
   SubjectList,
   syncSubjectListsNow,
 } from "../utils/subjectLists";
-import { getSubjectTypeColor } from "../utils/subjectColors";
+import { getSubjectTypeColor, withAlpha } from "../utils/subjectColors";
 import { RadicalMatch } from "./RadicalMatch";
 import { type RadicalMatchInfo, findRadicalMatches } from "../../shared/radicalSearch";
 import { rankSubjectsByQuery, type SearchableSubjectLike } from "../utils/subjectSearch";
@@ -570,7 +572,6 @@ export default function LessonPicker({
   );
   const highestLevelFirst = useSettingsStore((state) => state.lessonPickerHighestLevelFirst);
   const setHighestLevelFirst = useSettingsStore((state) => state.setLessonPickerHighestLevelFirst);
-  const levelOrderLabel = highestLevelFirst ? "Highest level first" : "Lowest level first";
   const showVocabularyFrequency = useSettingsStore(
     (state) => state.showVocabularyFrequency
   );
@@ -965,24 +966,8 @@ export default function LessonPicker({
     });
   }, []);
 
-  const toggleAllLessons = useCallback(() => {
-    // Check if ALL filtered lessons are selected
-    const allFilteredSelected = filteredLessons.every((lesson) =>
-      selectedItems.has(lesson.id)
-    );
-
-    if (allFilteredSelected) {
-      // Deselect all filtered
-      const newSelected = new Set(selectedItems);
-      filteredLessons.forEach((lesson) => newSelected.delete(lesson.id));
-      setSelectedItems(newSelected);
-    } else {
-      // Select all filtered
-      const newSelected = new Set(selectedItems);
-      filteredLessons.forEach((lesson) => newSelected.add(lesson.id));
-      setSelectedItems(newSelected);
-    }
-  }, [filteredLessons, selectedItems]);
+  const allVisibleSelected = filteredLessons.length > 0 &&
+    filteredLessons.every((lesson) => selectedItems.has(lesson.id));
 
   const getSelectedLessons = () => {
     return lessons.filter((lesson) => selectedItems.has(lesson.id));
@@ -1015,17 +1000,15 @@ export default function LessonPicker({
 
   const renderLevelSection = useCallback(
     ({ item }: { item: LevelSectionData }) => (
-      <View style={styles.levelSectionContainer}>
-        <LevelSection
-          section={item}
-          selectedItems={selectedItems}
-          onToggleItem={toggleItem}
-          onToggleSection={toggleSection}
-          sizing={iconSizing}
-          lessonUnlocks={lessonUnlocks}
-          onShowUnlocks={setUnlockLesson}
-        />
-      </View>
+      <LevelSection
+        section={item}
+        selectedItems={selectedItems}
+        onToggleItem={toggleItem}
+        onToggleSection={toggleSection}
+        sizing={iconSizing}
+        lessonUnlocks={lessonUnlocks}
+        onShowUnlocks={setUnlockLesson}
+      />
     ),
     [iconSizing, selectedItems, toggleItem, toggleSection, lessonUnlocks]
   );
@@ -1210,6 +1193,37 @@ export default function LessonPicker({
     ]
   );
 
+  const iconColor = getHeaderGlassIconColor(theme);
+  const filterCount = vocabularyTypes.length + Number(hasActiveFrequencyFilter);
+  const menuActions: MenuAction[] = [
+    {
+      id: "select",
+      title: allVisibleSelected ? "Deselect all" : "Select all",
+      image: allVisibleSelected ? "minus.circle" : "checkmark.circle",
+      attributes: { disabled: filteredLessons.length === 0 },
+    },
+    {
+      id: "lists",
+      title: selectedListIds.length ? `Load subject list (${selectedListIds.length})` : "Load subject list",
+      image: "list.bullet",
+    },
+    {
+      title: "Level order",
+      displayInline: true,
+      subactions: [
+        { id: "lowest", title: "Lowest level first", state: highestLevelFirst ? "off" : "on" },
+        { id: "highest", title: "Highest level first", state: highestLevelFirst ? "on" : "off" },
+      ],
+    },
+    {
+      id: "unlocks",
+      title: "Unlock counts",
+      image: "lock.open",
+      state: showUnlockCounts ? "on" : "off",
+      attributes: { hidden: !hasUnlockLessons },
+    },
+  ];
+
   return (
     <View
       style={[styles.container, { backgroundColor: theme.backgroundColor }]}
@@ -1221,205 +1235,114 @@ export default function LessonPicker({
           styles.header,
           {
             backgroundColor: theme.headerBackground,
-            paddingTop: resolveFixedHeaderTopPadding(insets.top),
-            paddingLeft: 16 + insets.left,
-            paddingRight: 16 + insets.right,
+            paddingTop: insets.top + 6,
+            paddingLeft: 12 + insets.left,
+            paddingRight: 12 + insets.right,
           },
         ]}
       >
-        <View style={styles.headerOverlay} />
-        <View style={styles.headerTop}>
-          <TouchableOpacity onPress={onCancel} style={styles.backButton}>
-            <Ionicons name="chevron-back" size={24} color={theme.headerText} />
-          </TouchableOpacity>
-          <Text style={[styles.headerTitle, { color: theme.headerText }]}>
-            Choose Lessons
-          </Text>
-          <View style={styles.headerActions}>
-            <TouchableOpacity
-              style={[
-                styles.headerIconButton,
-                {
-                  backgroundColor: "rgba(255, 255, 255, 0.1)",
-                  borderColor: "rgba(255, 255, 255, 0.2)",
-                },
-              ]}
-              onPress={() => setShowListPickerModal(true)}
-              activeOpacity={0.75}
-            >
-              <Ionicons name="list" size={18} color={theme.headerText} />
-              {selectedListIds.length > 0 ? (
-                <View style={styles.headerBadge}>
-                  <Text style={styles.headerBadgeText}>
-                    {selectedListIds.length}
-                  </Text>
-                </View>
-              ) : null}
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.globalSelectAllButton,
-                {
-                  backgroundColor: "rgba(255, 255, 255, 0.1)",
-                  borderColor: "rgba(255, 255, 255, 0.2)",
-                },
-              ]}
-              onPress={toggleAllLessons}
-              activeOpacity={0.75}
-            >
-              <Text
-                style={[styles.globalSelectAllText, { color: theme.headerText }]}
+        <GlassButton
+          iconName="chevron-back"
+          iconColor={iconColor}
+          onPress={onCancel}
+          accessibilityLabel="Back"
+        />
+        <GlassButton style={styles.searchBar}>
+          <View style={styles.searchContainer}>
+            <Ionicons name="search" size={19} color={iconColor} />
+            <TextInput
+              style={[styles.searchInput, { color: iconColor }]}
+              placeholder={screenWidth - insets.left - insets.right < 360 ? "Search" : "Search lessons"}
+              placeholderTextColor={withAlpha(iconColor, 0.75)}
+              accessibilityLabel="Search lessons"
+              accessibilityHint="Search by meaning, character, or radical"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              autoCapitalize="none"
+              autoCorrect={false}
+              returnKeyType="search"
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity
+                onPress={() => setSearchQuery("")}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+                hitSlop={10}
               >
-                {filteredLessons.length > 0 &&
-                filteredLessons.every((lesson) => selectedItems.has(lesson.id))
-                  ? "Deselect"
-                  : "Select All"}
-              </Text>
-            </TouchableOpacity>
+                <Ionicons name="close-circle" size={20} color={iconColor} />
+              </TouchableOpacity>
+            )}
           </View>
+        </GlassButton>
+        <View>
+          <GlassButton
+            iconName="options-outline"
+            iconColor={iconColor}
+            iconSize={22}
+            accessibilityLabel="Lesson filters"
+            accessibilityState={{ selected: filterCount > 0 }}
+            accessibilityHint={[
+              `${vocabularyTypes.length} vocabulary types selected`,
+              hasActiveFrequencyFilter && getLessonFrequencyFilterLabel(frequencyFilter),
+            ].filter(Boolean).join(", ")}
+            onPress={() => {
+              Keyboard.dismiss();
+              setShowLessonFilters(true);
+            }}
+          />
+          {filterCount > 0 && (
+            <View pointerEvents="none" style={styles.headerBadge}>
+              <Text style={styles.headerBadgeText}>{filterCount}</Text>
+            </View>
+          )}
         </View>
-
-        <View
-          style={[
-            styles.searchContainer,
-            { backgroundColor: "rgba(255, 255, 255, 0.1)" },
-          ]}
+        <MenuView
+          colorScheme={theme.isDark ? "dark" : "light"}
+          actions={menuActions}
+          onPressAction={({ nativeEvent: { event } }) => {
+            Keyboard.dismiss();
+            switch (event) {
+              case "lowest":
+              case "highest":
+                setHighestLevelFirst(event === "highest");
+                break;
+              case "unlocks":
+                setShowUnlockCounts(!showUnlockCounts);
+                break;
+              case "lists":
+                setShowListPickerModal(true);
+                break;
+              case "select":
+                toggleSection(filteredLessons);
+                break;
+            }
+          }}
         >
-          <Ionicons
-            name="search"
-            size={20}
-            color={theme.headerText}
-            style={styles.searchIcon}
-          />
-          <TextInput
-            style={[styles.searchInput, { color: theme.headerText }]}
-            placeholder="Meaning, character, or radical"
-            placeholderTextColor="rgba(255, 255, 255, 0.7)"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity
-              onPress={() => setSearchQuery("")}
-              style={styles.clearButton}
-            >
-              <Ionicons
-                name="close-circle"
-                size={20}
-                color={theme.headerText}
-              />
+          <View accessible accessibilityRole="button" accessibilityLabel="Lesson options">
+            <GlassButton iconName="ellipsis-horizontal" iconSize={22} iconColor={iconColor} />
+          </View>
+        </MenuView>
+      </View>
+      {isLoadingFrequencyRanks && hasActiveFrequencyFilter && (
+        <Text
+          style={[styles.status, { color: theme.textSecondary, marginLeft: insets.left, marginRight: insets.right }]}
+          accessibilityLiveRegion="polite"
+        >
+          Loading frequency ranks… {frequencyLoadProgress.completed}/{frequencyLoadProgress.total}
+        </Text>
+      )}
+      {showUnlockCounts && unlockStatus && (
+        <View style={[styles.status, { marginLeft: insets.left, marginRight: insets.right }]}>
+          <Text style={{ color: theme.textSecondary }} accessibilityLiveRegion="polite">
+            {unlockStatus === "loading" ? "Loading lesson unlock counts…" : "Lesson unlock counts could not load."}
+          </Text>
+          {unlockStatus === "error" && (
+            <TouchableOpacity accessibilityRole="button" onPress={onRetryUnlocks}>
+              <Text style={{ color: theme.primary, fontWeight: "700" }}>Retry counts</Text>
             </TouchableOpacity>
           )}
         </View>
-
-        <View style={styles.toolbar}>
-          <TouchableOpacity
-            style={styles.toolbarButton}
-            onPress={() => setShowLessonFilters(true)}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-            accessibilityLabel={`Lesson filters, ${vocabularyTypes.length} vocabulary types selected`}
-          >
-            <Ionicons
-              name={hasActiveFrequencyFilter || vocabularyTypes.length > 0 ? "funnel" : "funnel-outline"}
-              size={16}
-              color={theme.headerText}
-            />
-            <Text
-              style={[styles.toolbarLabel, { color: theme.headerText }]}
-            >
-              Filters{vocabularyTypes.length > 0 ? ` · ${vocabularyTypes.length} vocab type${vocabularyTypes.length === 1 ? "" : "s"}` : ""}
-              {hasActiveFrequencyFilter ? ` · ${getLessonFrequencyFilterLabel(frequencyFilter)}` : ""}
-            </Text>
-            {isLoadingFrequencyRanks && hasActiveFrequencyFilter ? (
-              <Text
-                style={[
-                  styles.frequencyFilterProgress,
-                  { color: theme.headerText },
-                ]}
-              >
-                {frequencyLoadProgress.completed}/{frequencyLoadProgress.total}
-              </Text>
-            ) : (
-              <Ionicons
-                name="chevron-down"
-                size={16}
-                color={theme.headerText}
-              />
-            )}
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.toolbarButton}
-            onPress={() => setHighestLevelFirst(!highestLevelFirst)}
-            activeOpacity={0.75}
-            accessibilityRole="button"
-            accessibilityLabel={levelOrderLabel}
-            accessibilityHint="Reverses the order of the lesson levels"
-          >
-            <Ionicons
-              name={highestLevelFirst ? "arrow-down" : "arrow-up"}
-              size={16}
-              color={theme.headerText}
-            />
-            <Text style={[styles.toolbarLabel, { color: theme.headerText }]}>
-              {levelOrderLabel}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {hasUnlockLessons ? (
-        <TouchableOpacity
-          style={[
-            styles.unlockSetting,
-            {
-              borderBottomColor: theme.border,
-              paddingLeft: 16 + insets.left,
-              paddingRight: 16 + insets.right,
-            },
-          ]}
-          onPress={() => setShowUnlockCounts(!showUnlockCounts)}
-          activeOpacity={0.75}
-          accessibilityRole="switch"
-          accessibilityLabel="Lesson unlock counts"
-          accessibilityHint="Shows kanji counts on radicals and vocabulary counts on kanji. Saves your choice in lesson settings."
-          accessibilityState={{ checked: showUnlockCounts }}
-        >
-          <Text style={[styles.unlockLabel, { color: theme.textColor }]}>
-            Lesson unlock counts
-          </Text>
-          <Switch
-            accessible={false}
-            value={showUnlockCounts}
-            onValueChange={setShowUnlockCounts}
-            trackColor={{ false: "#767577", true: theme.primary }}
-            thumbColor="#f4f3f4"
-          />
-        </TouchableOpacity>
-      ) : null}
-      {showUnlockCounts && (lessonUnlocks || unlockStatus) ? (
-        <View
-          style={[
-            styles.unlockNote,
-            { paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right },
-          ]}
-        >
-          <Text style={{ color: theme.textSecondary }} accessibilityLiveRegion="polite">
-            {unlockStatus === "loading"
-              ? "Loading lesson unlock counts…"
-              : unlockStatus === "error"
-                ? "Lesson unlock counts could not load."
-                : "Tap a number to see same-level kanji or vocabulary unlocks. Other components must also reach Guru."}
-          </Text>
-          {unlockStatus === "error" ? (
-            <TouchableOpacity accessibilityRole="button" onPress={onRetryUnlocks}>
-              <Text style={{ color: theme.primary }}>Retry counts</Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
-      ) : null}
+      )}
       {/* Start at the new first level even if the previous list was scrolled. */}
       <View key={highestLevelFirst ? "descending" : "ascending"} style={styles.listContainer}>
         {lessonPickerViewMode === "cards" ? (
@@ -1713,20 +1636,6 @@ export default function LessonPicker({
 }
 
 const styles = StyleSheet.create({
-  unlockSetting: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    minHeight: 52,
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  unlockLabel: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: "500",
-  },
   badgedLesson: {
     paddingTop: 6,
     paddingRight: 6,
@@ -1749,7 +1658,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
-  unlockNote: {
+  status: {
     paddingHorizontal: 20,
     paddingVertical: 10,
     gap: 6,
@@ -1758,50 +1667,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    paddingHorizontal: 16,
-    paddingTop: 60,
-    paddingBottom: 16,
-    position: "relative",
-    zIndex: 10,
-  },
-  headerTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  headerOverlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(255, 255, 255, 0.03)",
-  },
-  backButton: {
-    padding: 8,
-    width: 44,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "bold",
-    textShadowColor: "rgba(0, 0, 0, 0.1)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-    flex: 1,
-    textAlign: "center",
-  },
-  headerActions: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-  },
-  headerIconButton: {
-    width: 36,
-    height: 32,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 6,
-    borderWidth: 1,
+    paddingBottom: 10,
   },
   headerBadge: {
     position: "absolute",
@@ -1821,24 +1690,6 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "800",
   },
-  globalSelectAllButton: {
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-    minWidth: 74,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 6,
-    borderWidth: 1,
-  },
-  globalSelectAllText: {
-    fontSize: 12,
-    fontWeight: "bold",
-    textShadowColor: "rgba(0, 0, 0, 0.1)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 1,
-    textAlign: "center",
-    flexShrink: 1,
-  },
   listContainer: {
     flex: 1,
   },
@@ -1848,15 +1699,12 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   levelSection: {
-    marginBottom: 24,
-  },
-  levelSectionContainer: {
-    marginBottom: 24,
+    marginBottom: 16,
   },
   levelTitle: {
     fontSize: 24,
     fontWeight: "bold",
-    marginBottom: 12,
+    marginBottom: 8,
     paddingHorizontal: 4,
   },
   levelCard: {
@@ -1951,53 +1799,21 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "bold",
   },
+  searchBar: {
+    flex: 1,
+  },
   searchContainer: {
+    width: "100%",
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 8,
+    gap: 8,
     paddingHorizontal: 12,
-    height: 44,
-  },
-  searchIcon: {
-    marginRight: 8,
   },
   searchInput: {
     flex: 1,
     fontSize: 16,
-    height: "100%",
-  },
-  clearButton: {
-    padding: 4,
-  },
-  toolbar: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginTop: 10,
-  },
-  toolbarButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    maxWidth: "100%",
-    minHeight: 44,
-    paddingHorizontal: 10,
-    borderRadius: 7,
-    borderWidth: 1,
-    backgroundColor: "rgba(255, 255, 255, 0.1)",
-    borderColor: "rgba(255, 255, 255, 0.2)",
-  },
-  toolbarLabel: {
-    flexShrink: 1,
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  frequencyFilterProgress: {
-    minWidth: 42,
-    fontSize: 11,
-    fontWeight: "600",
-    textAlign: "right",
-    fontVariant: ["tabular-nums"],
+    height: 44,
+    paddingVertical: 0,
   },
   emptyLessonsContainer: {
     paddingVertical: 48,
