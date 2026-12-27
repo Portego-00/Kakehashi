@@ -115,7 +115,10 @@ const KanaInput = forwardRef<
     const convertReading = enableKanaConversion && !shouldUseNativeJapaneseKeyboard;
     const shouldConvertWithWanakana = convertReading && !convertOnSubmitOnly;
     const requestEnglish = preferEnglishKeyboard && !isIpadOrMacFormFactor && Platform.OS === "ios";
-    const keyboardType = keyboardTypeProp ?? "default";
+    const keyboardType = keyboardTypeProp ??
+      (Platform.OS === "android" && shouldConvertWithWanakana
+        ? "visible-password"
+        : "default");
     const [inputMode, setInputMode] = useState({
       converts: shouldConvertWithWanakana,
       defaultValue: initialValue,
