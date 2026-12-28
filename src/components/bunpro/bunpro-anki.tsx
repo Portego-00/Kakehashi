@@ -81,6 +81,7 @@ export function BunproAnkiPane({ children, reveal, grade, onDetails, onSkip, scr
 }
 
 type AnswerProps = {
+  answerScale: number;
   onLayout: (event: LayoutChangeEvent) => void;
   answer: string;
   questionKind: "reading" | "meaning";
@@ -98,6 +99,7 @@ type AnswerProps = {
 };
 
 export function BunproAnkiAnswer({
+  answerScale,
   onLayout,
   questionKind,
   kind,
@@ -123,7 +125,6 @@ export function BunproAnkiAnswer({
   const showNumber = useSettingsStore((s) => s.ankiShowPitchAccentNumbers);
   const showGraph = useSettingsStore((s) => s.ankiShowPitchAccentGraph);
   const showReplay = useSettingsStore((s) => s.ankiShowReplayAudioButton);
-  const scale = useSettingsStore((s) => s.reviewInputFontScale) ?? 1;
   // A high final mora alone cannot distinguish heiban from odaka.
   const drop = kana ? stress.toUpperCase().indexOf("HL") + 1 : 0;
   const tags = [...(showParts ? new Set(parts) : []), ...(showNumber && drop ? [`Pitch [${drop}]`] : [])];
@@ -177,7 +178,7 @@ export function BunproAnkiAnswer({
         </Pressable>
       ) : (
         <Animated.View entering={reduced ? undefined : revealTransition} style={styles.face}>
-          <Text style={[styles.main, { color: theme.textColor, fontSize: 24 * scale }]}>{answer}</Text>
+          <Text style={[styles.main, { color: theme.textColor, fontSize: 24 * answerScale }]}>{answer}</Text>
           {group && otherSide && otherSide !== answer ? (
             <Text style={[styles.other, secondary]}>{otherSide}</Text>
           ) : null}

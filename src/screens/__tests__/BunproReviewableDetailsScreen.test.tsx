@@ -1,5 +1,6 @@
 import React from "react";
-import { fireEvent, render, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
+import { Dimensions, StyleSheet } from "react-native";
 import BunproReviewableDetailsScreen from "../BunproReviewableDetailsScreen";
 import { getBunproReviewableDetails } from "../../utils/bunproApi";
 
@@ -55,6 +56,29 @@ it.each(["grammar", "vocab"])("restores the native %s information layout and tab
   expect(view.queryByText("Resources")).toBeNull();
   expect(view.queryByText("Standard structure")).toBeNull();
   expect(getBunproReviewableDetails).toHaveBeenCalledWith(expect.objectContaining({ kind, slug: "test" }));
+});
+
+it("resizes lesson text and examples in place when the window opens up", async () => {
+  const original = Dimensions.get("window");
+  mockKind = "grammar";
+  const resize = (width: number, height: number) => {
+    act(() => Dimensions.set({ window: { ...original, width, height } }));
+  };
+  try {
+    resize(402, 874);
+    const view = render(<BunproReviewableDetailsScreen />);
+    const title = await view.findByText("Test subject");
+    fireEvent.press(view.getByText("Examples"));
+    const example = view.getByText("です");
+    const titleSize = StyleSheet.flatten(title.props.style).fontSize;
+    const exampleSize = StyleSheet.flatten(example.props.style).fontSize;
+    resize(669, 951);
+    expect(StyleSheet.flatten(title.props.style).fontSize).toBeGreaterThan(titleSize);
+    expect(StyleSheet.flatten(example.props.style).fontSize).toBeGreaterThan(exampleSize);
+    expect(getBunproReviewableDetails).toHaveBeenCalledTimes(1);
+  } finally {
+    act(() => Dimensions.set({ window: original }));
+  }
 });
 
 it("opens requested vocabulary context and stops audio when leaving the details page", async () => {

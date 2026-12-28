@@ -24,6 +24,8 @@ import { BunproKeyboardPane } from "../components/bunpro/bunpro-keyboard-pane";
 import { useReviewKeyboardLayout } from "../hooks/useReviewKeyboardLayout";
 import { FOLDABLE_LAYOUT_METRICS, getIosDuoPosture } from "../utils/foldable-posture";
 import { duoPromptHorizontalPadding } from "../utils/review-layout";
+import { resolveReviewOverlayTopAnchor } from "../utils/safe-area";
+import { bunproStudyScales, scaleBunproText } from "../utils/bunpro-typography";
 import { useSystemOcclusion } from "../utils/system-occlusion";
 import type {
   BunproJsonApiResource,
@@ -959,24 +961,21 @@ export default function BunproReviewScreen({
     0,
     windowHeight - insets.top - insets.bottom - effectiveKeyboardInset,
   );
-  // Step down Bunpro prompt spacing and sentence size (34pt -> 24pt -> 20pt) on Duo Cover
-  // Portrait (678pt <= 690pt) or tight precomputed vertical room above the keyboard.
+  const headerWidth = windowWidth - insets.left - insets.right;
+  const { promptScale, bodyScale } = bunproStudyScales(headerWidth, windowHeight);
+  // Unfolded landscape needs tighter spacing but has room for full-size text.
+  const tightKeyboard = sizingKeyboardHeight > 0 && estimatedAvailableVertical <= 380;
   const isCompactVerticalLayout =
     adaptiveDuoReviewLayout &&
-    (isShortLandscape ||
-      windowHeight <= 690 ||
-      (sizingKeyboardHeight > 0 && estimatedAvailableVertical <= 380));
+    (isShortLandscape || windowHeight <= 690 || tightKeyboard);
+  const compactText = isCompactVerticalLayout && (promptScale === 1 || tightKeyboard);
   const isVeryTightVerticalLayout =
     adaptiveDuoReviewLayout &&
     sizingKeyboardHeight > 0 &&
     estimatedAvailableVertical <= 280;
-  const compactSentenceBaseSize = isShortLandscape
-    ? 20
-    : isVeryTightVerticalLayout
-      ? 20
-      : isCompactVerticalLayout
-        ? 24
-        : 34;
+  const sentenceSize = isShortLandscape || isVeryTightVerticalLayout ? 20 : compactText ? 24 : 34;
+  const studyScale = compactText ? 1 : bodyScale;
+  const answerScale = inputScale * studyScale;
   // Fit long clozes to the space above the controls. Keep the requested scale for
   // short prompts, and let very long sentences scroll instead of shrinking indefinitely.
   // Center the prompt on the display and keep the text clear of the clock.
@@ -985,17 +984,18 @@ export default function BunproReviewScreen({
   const promptWidth = Math.min(772, reclaimRightRail
     ? windowWidth - 2 * railPadding
     : windowWidth - insets.left - insets.right - 48);
-  const columns = Math.max(1, Math.floor((isShortLandscape && !selfAssessment ? promptWidth * 0.42 : promptWidth) / 22));
+  const availableLine = isShortLandscape && !selfAssessment ? promptWidth * 0.42 : promptWidth;
+  const columns = Math.max(1, Math.floor(availableLine / (22 * studyScale)));
   const isLong = plainQuestionText.length > columns * 1.5;
   const largeText = fontScale > 1.35 && promptWidth < 540;
-  const compactPrompt = isCompactVerticalLayout || largeText || (isLong && promptWidth < 540);
-  const baseSize = isShortStandaloneVocabPrompt && selfAssessment ? 46 : compactSentenceBaseSize;
+  const compactPrompt = compactText || largeText || (isLong && promptWidth < 540);
+  const baseSize = isShortStandaloneVocabPrompt && selfAssessment ? 46 : sentenceSize;
   // At the minimum preference (30%) a compact sentence would be 6pt,
   // smaller than its reading. Keep both lines legible at that extreme.
-  const scale = isCompactVerticalLayout ? Math.min(characterScale, 1.15) : characterScale;
+  const scale = compactText ? Math.min(characterScale, 1.15) : characterScale * promptScale;
   const requestedSize = Math.max(14, Math.round(baseSize * scale));
   const fittedPromptSize = isLong
-    ? Math.min(requestedSize, compactPrompt ? (isShortLandscape || isVeryTightVerticalLayout ? 18 : 22) : 32)
+    ? Math.min(requestedSize, compactPrompt ? (isShortLandscape || isVeryTightVerticalLayout ? 18 : 22) : Math.round(32 * studyScale))
     : requestedSize;
 
   const answerRevealed = Boolean(pendingOutcome || (selfAssessment && ankiRevealed));
@@ -1538,7 +1538,6 @@ export default function BunproReviewScreen({
   // a readable floor and allow very long answers to wrap and scroll.
   const longestSuffix = Math.max(...questionParts.map(part => part.punctuation.length));
   const answerColumns = Array.from(translatedPrompt).length + longestSuffix;
-  const availableLine = isShortLandscape && !selfAssessment ? promptWidth * 0.42 : promptWidth;
   // React Native applies the system scale after our app's size preference.
   // Reserve a short line of Japanese at accessibility sizes so the keyboard
   // doesn't push the whole answer off screen. Keep the draft size stable.
@@ -1548,7 +1547,7 @@ export default function BunproReviewScreen({
     ? Math.min(fittedPromptSize, Math.max(14, Math.ceil(20 / fontScale), fitSize))
     : fittedPromptSize;
   const promptLineHeight = Math.round(promptFontSize * 1.35);
-  const readingSize = Math.min(11, Math.max(8, Math.round(promptFontSize * 0.55)));
+  const readingSize = Math.min(Math.round(11 * promptScale), Math.max(8, Math.round(promptFontSize * 0.55)));
   const correctColor = isDark ? "#75dca3" : BUNPRO_SUCCESS_COLOR;
   const statusColor = pendingOutcome ? (pendingOutcome.correct ? correctColor : theme.error) : accent;
   const showingSolution = Boolean(!selfAssessment && pendingOutcome &&
@@ -1561,7 +1560,10 @@ export default function BunproReviewScreen({
   const protectFooter = reclaimRightRail && footerTop < systemOcclusion.topRightRailOcclusionBottom + 4;
   const toolWidth = windowWidth - insets.left - (reclaimRightRail && !protectFooter ? 0 : insets.right);
   const wideReview = toolWidth >= 620 && windowHeight > FOLDABLE_LAYOUT_METRICS.shortLandscapeMaxHeight;
-  const headerWidth = windowWidth - insets.left - insets.right;
+  // Match WaniKani's header beside the clock so the chip clears the divider.
+  const { inlineHeaderPadding, headerBottom } = resolveReviewOverlayTopAnchor(
+    insets, windowWidth, windowHeight, systemOcclusion.topRightHeaderOcclusionWidth,
+  );
   const compactHeader = headerWidth < 370 || (largeText && headerWidth < 420);
   const wrapUpColor = wrappingUp ? accent : theme.textColor;
   const wrapUpLabel = wrappingUp ? `${remainingCount} left` : "Wrap Up";
@@ -1609,11 +1611,11 @@ export default function BunproReviewScreen({
   const verdict = pendingOutcome ? (
     <Animated.View entering={reducedMotion ? undefined : revealTransition} style={styles.verdict}>
       <Ionicons name={pendingOutcome.correct ? "checkmark-circle" : "close-circle"} size={19} color={statusColor} />
-      <Text accessibilityLiveRegion="polite" style={[styles.feedbackText, { color: statusColor }]}>{pendingOutcome.correct ? "Correct" : "Incorrect"}</Text>
+      <Text accessibilityLiveRegion="polite" style={[scaleBunproText(styles.feedbackText, studyScale), { color: statusColor }]}>{pendingOutcome.correct ? "Correct" : "Incorrect"}</Text>
       {showingSolution && questionParts.length > 1 ? (
         <>
           <Text accessible={false} style={{ color: mutedColor }}>·</Text>
-          <Text accessibilityLiveRegion="polite" style={[styles.feedbackText, { color: mutedColor }]}>
+          <Text accessibilityLiveRegion="polite" style={[scaleBunproText(styles.feedbackText, studyScale), { color: mutedColor }]}>
             {acceptedDisplayAnswers.length > 1 ? `Answer ${(revealedAnswerIndex ?? 0) + 1} of ${acceptedDisplayAnswers.length}` : "Expected answer"}
           </Text>
         </>
@@ -1757,7 +1759,7 @@ export default function BunproReviewScreen({
 
   return (
     <SafeAreaView
-      edges={["top", "bottom"]}
+      edges={inlineHeaderPadding ? ["bottom"] : ["top", "bottom"]}
       pointerEvents={mixed && !isActive ? "none" : "auto"}
       accessibilityElementsHidden={Boolean(mixed && !isActive)}
       importantForAccessibility={mixed && !isActive ? "no-hide-descendants" : "auto"}
@@ -1766,6 +1768,7 @@ export default function BunproReviewScreen({
       {isActive ? <StatusBar style={isDark ? "light" : "dark"} /> : null}
 
       <View
+        testID="bunpro-review-header"
         style={[
           styles.header,
           isCompactVerticalLayout && styles.headerCompact,
@@ -1774,6 +1777,7 @@ export default function BunproReviewScreen({
             paddingLeft: (compactHeader ? 4 : 12) + insets.left,
             paddingRight: (compactHeader ? 8 : 12) + insets.right,
           },
+          inlineHeaderPadding && { ...inlineHeaderPadding, minHeight: headerBottom },
         ]}
       >
         <View style={[styles.headerLeftGroup, compactHeader && { gap: 0 }]}>
@@ -1794,7 +1798,8 @@ export default function BunproReviewScreen({
             accessibilityLabel="Search Bunpro"
             style={styles.iconButton}
             onPress={() => {
-              router.push("/(app)/(bunpro-tabs)/bunpro-search");
+              Keyboard.dismiss();
+              router.push({ pathname: "/review-search", params: { provider: "bunpro" } });
             }}
           >
             <Ionicons name="search" size={23} color={theme.textColor} />
@@ -1894,7 +1899,7 @@ export default function BunproReviewScreen({
           ]}
           contentContainerStyle={[
             styles.promptArea,
-            compactPrompt && styles.promptAreaCompact,
+            (compactPrompt || isCompactVerticalLayout) && styles.promptAreaCompact,
             selfAssessment && { paddingHorizontal: 16, paddingBottom: 8 },
             reclaimRightRail && { paddingHorizontal: 16 },
           ]}
@@ -1916,7 +1921,7 @@ export default function BunproReviewScreen({
             reclaimRightRail && { paddingHorizontal: railPadding - 16 },
           ]}>
           {tenseHint && (!selfAssessment || hintLevel >= 2 || answerRevealed) ? (
-            <Text accessibilityElementsHidden={hintLevel < 2 && !answerRevealed} importantForAccessibility={hintLevel < 2 && !answerRevealed ? "no-hide-descendants" : "auto"} style={[styles.tenseLabel, compactPrompt && styles.tenseLabelCompact, { color: mutedColor, opacity: hintLevel >= 2 || answerRevealed ? 1 : 0 }]}>{tenseHint}</Text>
+            <Text accessibilityElementsHidden={hintLevel < 2 && !answerRevealed} importantForAccessibility={hintLevel < 2 && !answerRevealed ? "no-hide-descendants" : "auto"} style={[scaleBunproText(styles.tenseLabel, studyScale), compactPrompt && styles.tenseLabelCompact, { color: mutedColor, opacity: hintLevel >= 2 || answerRevealed ? 1 : 0 }]}>{tenseHint}</Text>
           ) : null}
 
           <View style={styles.rubyLine}>
@@ -1947,21 +1952,21 @@ export default function BunproReviewScreen({
           ) : null}
           {wordPrompt && (!selfAssessment || hintLevel >= 2 || answerRevealed) ? (
             <View accessibilityElementsHidden={hintLevel < 2 && !answerRevealed} importantForAccessibility={hintLevel < 2 && !answerRevealed ? "no-hide-descendants" : "auto"} style={[styles.rubyLine, styles.wordPromptLine, { opacity: hintLevel >= 2 || answerRevealed ? 1 : 0 }]}>
-              <Text style={[styles.wordPromptParen, { color: mutedColor }]}>(</Text>
+              <Text style={[scaleBunproText(styles.wordPromptParen, studyScale), { color: mutedColor }]}>(</Text>
               <RubyText
                 runs={wordPromptRuns}
                 hideFurigana={hideFurigana}
                 questionKey={occurrenceId}
-                baseTextStyle={[styles.wordPromptBase, { color: mutedColor }]}
-                readingTextStyle={[styles.wordPromptReading, { color: mutedColor }]}
+                baseTextStyle={[scaleBunproText(styles.wordPromptBase, studyScale), { color: mutedColor }]}
+                readingTextStyle={[scaleBunproText(styles.wordPromptReading, studyScale), { color: mutedColor }]}
               />
-              <Text style={[styles.wordPromptParen, { color: mutedColor }]}>)</Text>
+              <Text style={[scaleBunproText(styles.wordPromptParen, studyScale), { color: mutedColor }]}>)</Text>
             </View>
           ) : null}
 
           {prioritizeVerdict && verdict}
           {translationRuns.length > 0 && (!selfAssessment || answerRevealed || (questionKind !== "meaning" && hintLevel >= 1)) ? (
-            <Text accessibilityElementsHidden={!answerRevealed && (questionKind === "meaning" || hintLevel < 1)} importantForAccessibility={!answerRevealed && (questionKind === "meaning" || hintLevel < 1) ? "no-hide-descendants" : "auto"} style={[styles.translationText, compactPrompt && styles.compactTranslation, { color: theme.textColor, opacity: answerRevealed || (questionKind !== "meaning" && hintLevel >= 1) ? 1 : 0 }]}>
+            <Text accessibilityElementsHidden={!answerRevealed && (questionKind === "meaning" || hintLevel < 1)} importantForAccessibility={!answerRevealed && (questionKind === "meaning" || hintLevel < 1) ? "no-hide-descendants" : "auto"} style={[scaleBunproText(styles.translationText, studyScale), compactPrompt && styles.compactTranslation, { color: theme.textColor, opacity: answerRevealed || (questionKind !== "meaning" && hintLevel >= 1) ? 1 : 0 }]}>
               {translationRuns.map((run, index) => (
                 <Text
                   key={`${index}-${run.strong ? "strong" : "plain"}`}
@@ -1984,7 +1989,7 @@ export default function BunproReviewScreen({
                   promptScrollRef.current?.scrollTo({ y: Math.min(layout.y, layout.y + layout.height - promptHeight.current + 28), animated: !reducedMotion });
                 }
               }}
-              style={[styles.answerFeedback, compactPrompt && styles.compactTranslation,
+              style={[scaleBunproText(styles.answerFeedback, studyScale), compactPrompt && styles.compactTranslation,
                 { color: reviewFeedback.kind === "warning" ? warningColor : theme.error }]}>
               {reviewFeedback.message}
             </Text>
@@ -2016,6 +2021,7 @@ export default function BunproReviewScreen({
           ) : null}
           {selfAssessment ? (
             <BunproAnkiAnswer
+              answerScale={answerScale}
               onAlternatives={!showTools && acceptedDisplayAnswers.length > 1 ? revealNextAnswer : undefined}
               revealed={answerRevealed}
               onReveal={revealAnki}
@@ -2040,10 +2046,10 @@ export default function BunproReviewScreen({
           {!selfAssessment && answerRevealed && (showExpected || (questionParts.length === 1 && revealedAnswerIndex !== null)) ? (
             <View style={styles.pauseDetails}>
               {questionParts.length === 1 || (!pendingOutcome?.correct && !showingSolution) ? (
-                <Text selectable style={[styles.otherAnswer, { color: theme.textColor }]}>Expected answer · {displayAnswer}</Text>
+                <Text selectable style={[scaleBunproText(styles.otherAnswer, studyScale), { color: theme.textColor }]}>Expected answer · {displayAnswer}</Text>
               ) : null}
               {showExpected && reviewableMeaning && reviewableMeaning !== displayAnswer ? (
-                <Text style={[styles.feedbackText, { color: mutedColor }]}>{reviewableMeaning}</Text>
+                <Text style={[scaleBunproText(styles.feedbackText, studyScale), { color: mutedColor }]}>{reviewableMeaning}</Text>
               ) : null}
             </View>
           ) : null}
@@ -2185,7 +2191,7 @@ export default function BunproReviewScreen({
                   placeholder={voice.listening ? "Listening…" : questionKind === "meaning" ? "Meaning" : autoSwitchKeyboard ? "Reading" : "Kana or romaji"}
                   placeholderTextColor={mutedColor}
                   maxFontSizeMultiplier={1.5}
-                  style={[styles.answerInput, { fontSize: 22 * inputScale, lineHeight: 28 * inputScale, color: isFrozenOnResult ? statusColor : theme.textColor }]}
+                  style={[styles.answerInput, { fontSize: 22 * answerScale, lineHeight: 28 * answerScale, color: isFrozenOnResult ? statusColor : theme.textColor }]}
                   returnKeyType="send"
                   onKeyPress={event => {
                     if (!pendingOutcome) return;
