@@ -1,3 +1,4 @@
+import { ImmersionShortcut } from "../features/immersion/Shortcut";
 import { MatchingGlyphLink } from "./MatchingGlyphLink";
 import { TranslatedStudyText } from "../features/translation-packages/TranslatedStudyText";
 import type { ViewInstance } from "react-native";
@@ -1230,6 +1231,7 @@ export default function KanjiDetails({
               </View>
             </View>
 
+            <ImmersionShortcut panel="kanji" term={kanji.characters} />
             {/* Reading Mnemonic Section */}
             <View style={styles.section}>
               <Text style={[styles.sectionTitle, { color: theme.textColor }]}>

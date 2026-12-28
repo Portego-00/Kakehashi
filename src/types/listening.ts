@@ -20,6 +20,7 @@ export interface ListeningPracticeConfig {
   useCustomLevelRange: boolean;
   minLevel: number;
   maxLevel: number;
+  medium?: "anime" | "drama" | "games";
   sessionAnimes: string[] | null; // null = use global settings
   selectedListIds?: string[];
 }

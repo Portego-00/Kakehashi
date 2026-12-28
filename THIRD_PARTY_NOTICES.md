@@ -157,3 +157,87 @@ user asks for them, directly from pinned revision
 site data. Text and generated audio stay on the device. The model's Open
 RAIL-M license includes use-based restrictions; the pinned license is included
 in the browser download and remains available at the model link above.
+
+## Immersion study
+
+The data in `assets/immersion` has separate licenses from the application.
+Open **Extra Study → Immersion → Info** for the source directory in the app.
+The script `scripts/build-immersion.py` records source URLs and transformations.
+`sources.json` contains SHA-256 hashes for the input versions. To reproduce
+the pack, run `python3 scripts/build-immersion.py /path/to/empty-cache`.
+For rolling downloads, obtain the exact versions matching the hashes first.
+No endorsement by these providers is implied.
+
+### Attribution-ShareAlike
+
+The following data and our adaptations are available under
+[Creative Commons Attribution-ShareAlike 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+- The `words` table uses the [JMdict](https://www.edrdg.org/jmdict/j_jmdict.html)
+  and JMnedict dictionary files. These files are the property of the
+  [Electronic Dictionary Research and Development Group](https://www.edrdg.org/)
+  and are used in conformance with the [Group’s licence](https://www.edrdg.org/edrdg/licence.html).
+  We selected common and study headwords, place names, readings and shortened
+  English definitions from [Shirabe's pack](https://shirabe.org/credits)
+  revision 519273dd2d845fd2. Spanish adaptations, pitch and audio are excluded.
+- `ranks.json` contains selected ranks by spelling and reading from
+  [Jiten](https://jiten.moe/guides/yomitan-frequency-dictionaries), combining
+  anime and global lists with ambiguous ranks omitted. Live episode selection
+  uses [Jiten decks](https://jiten.moe/guides/deck-licensing). The underlying
+  works remain the property of their respective owners.
+- The `family` and `sounds` tables select and regroup phonetic series,
+  homophones and kun readings from [Kanji Database by uball](https://github.com/uball/kanji-db-data/tree/a0ca332b153a7538d1f8fd93d515dea4088e87f6/data).
+  See [all upstream credits](https://github.com/uball/kanji-db-data/blob/a0ca332b153a7538d1f8fd93d515dea4088e87f6/ATTRIBUTION.md).
+  They include KANJIDIC2 and JMdict © EDRDG, KRADFILE/RADKFILE by Michael
+  Raine, James Breen and EDRDG, and [IDS by Yi Bai](https://github.com/yi-bai/ids).
+  The notice below applies to IDS.
+
+    MIT License
+
+    Copyright (c) 2021 Yi Bai
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+### Attribution
+
+The following material and the selected, reformatted tables are available
+under [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+- `verbs` uses selected examples and readings from NINJAL's
+  [Basic Verbs database](https://doi.org/10.15084/0002000614),
+  Prashant Pardeshi and Yuriko Sunakawa (February 2026).
+- `cases` uses selected sentences, phrases and labels from NINJAL's
+  [Case Particles database](https://doi.org/10.15084/0002000644),
+  Prashant Pardeshi and Hideki Kishimoto (April 2026).
+  The practice questions and English explanations were written for Kakehashi.
+- `compounds` uses words, readings and definitions by the
+  [Kanji alive team](https://github.com/kanjialive/kanji-data-media/tree/e1e24d39fc43e839948a8c7e99743b0994dedad5).
+  Pronunciations stream from Kanji alive on demand. No fonts, mnemonic
+  hints or textbook mappings are bundled with this feature.
+
+### Online services and local files
+
+[Tatoeba](https://tatoeba.org/en/downloads) text credits, licenses and links
+are displayed alongside results, including
+[CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/).
+ImmersionKit provides online sentence lookup and playback. No third-party
+clips are included in this data pack. Nadeshiko, Tadoku (NPO多言語多読) and
+Irodori (The Japan Foundation) open on their publishers' sites.
+The local importer reads text from user-selected SRT and
+[Mokuro](https://github.com/kha-white/mokuro) files.

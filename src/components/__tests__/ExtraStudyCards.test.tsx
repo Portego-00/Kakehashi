@@ -56,6 +56,8 @@ it.each([
       layout === "carousel" ? audio : "Recall the reading",
     );
 
+    fireEvent.press(screen.getByLabelText("Immersion"));
+    expect(router.push).toHaveBeenLastCalledWith("/immersion");
     fireEvent.press(screen.getByLabelText(audio));
     expect(router.push).toHaveBeenLastCalledWith("/audio-vocab");
     fireEvent.press(screen.getByLabelText(recent));

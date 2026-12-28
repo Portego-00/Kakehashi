@@ -111,7 +111,9 @@ export default function EpubReaderScreen() {
   useActivityTracking("epub", { mode: "focus" });
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ bookId?: string }>();
+  const params = useLocalSearchParams<{ bookId?: string; section?: string }>();
+  const section = typeof params.section === "string" && /^[1-9]\d{0,5}$/.test(params.section)
+    ? Number(params.section) : null;
   const bookId = typeof params.bookId === "string" ? params.bookId : "";
 
   const [book, setBook] = useState<EpubStoredBook | null>(null);
@@ -527,6 +529,16 @@ export default function EpubReaderScreen() {
         applyThemeToReader();
         runReaderCommand(`window.__WK_EPUB__?.setAnnotations?.(${JSON.stringify(annotations)})`);
         const pages = Math.max(1, Math.floor(parsedMessage.payload?.totalPages || 1));
+        // Match a library result by spine section. Page numbers change with font size.
+        if (section) {
+          runReaderCommand(
+            `document.getElementById("wk-epub-section-${section}")?.scrollIntoView({block:"start", inline:"start", behavior:"instant"})`
+          );
+          setTotalPages(pages);
+          scheduleReaderReveal(220);
+          scheduleChromeAutoHide();
+          return;
+        }
         const targetPage = Math.min(pages, Math.max(1, book?.metadata.lastReadPage ?? 1));
         if (parsedMessage.payload?.page !== targetPage) {
           // Android may deliver the before-load injection too late. Restore over the
@@ -581,6 +593,7 @@ export default function EpubReaderScreen() {
     [
       annotations,
       book?.metadata.lastReadPage,
+      section,
       applyThemeToReader,
       handleBookmark,
       clearChromeHideTimer,
@@ -1039,6 +1052,20 @@ export default function EpubReaderScreen() {
           ]}
         >
           {annotationError ? <Text style={{ color: theme.error, flexShrink: 1 }}>{annotationError}</Text> : null}
+          {selection.text.trim() && selection.text.length <= 70 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Look up selected text offline"
+              onPress={() => router.push({
+                pathname: "/immersion",
+                params: { panel: "word", q: selection.text.trim() },
+              })}
+              style={styles.highlightAction}
+            >
+              <Ionicons name="book-outline" size={18} color={theme.primary} />
+              <Text style={{ color: theme.primary, fontSize: 15, fontWeight: "600" }}>Look up</Text>
+            </Pressable>
+          ) : null}
           <Pressable accessibilityRole="button" accessibilityLabel="Highlight selected passage" disabled={isSavingAnnotation || !annotationsLoadedRef.current} onPress={saveHighlight} style={styles.highlightAction}>
             <Ionicons name="pencil-outline" size={18} color={theme.primary} />
             <Text style={{ color: theme.primary, fontSize: 15, fontWeight: "600" }}>{isSavingAnnotation ? "Saving…" : "Highlight"}</Text>

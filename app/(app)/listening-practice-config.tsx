@@ -1,3 +1,4 @@
+import { medium } from "../../src/features/immersion/study";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Slider from "@react-native-community/slider";
@@ -47,6 +48,7 @@ import { useTheme } from "../../src/utils/theme";
 // Note: listeningAutoPlayAudio is persisted via the Zustand settings store
 
 interface Config {
+  medium: ReturnType<typeof medium>;
   includeVocabulary: boolean;
   includeKanaVocabulary: boolean;
   solutionMode: ListeningSolutionMode;
@@ -83,6 +85,7 @@ const createDefaultConfig = (
   useCustomLevelRange: false,
   minLevel: 1,
   maxLevel: userLevel,
+  medium: "anime",
   sessionAnimes: immersionKitAnimes ?? [],
   selectedListIds: [],
 });
@@ -152,6 +155,7 @@ const sanitizeConfig = (
     ),
     minLevel,
     maxLevel,
+    medium: medium(rawConfig.medium),
     sessionAnimes: sanitizeSessionAnimes(
       rawConfig.sessionAnimes,
       defaults.sessionAnimes,
@@ -318,10 +322,10 @@ export default function ListeningPracticeConfigScreen() {
     );
     // Check if there are selected animes (either session or global)
     const selectedAnimes = config.sessionAnimes || immersionKitAnimes || [];
-    const hasAnimes = selectedAnimes.length > 0;
+    const hasSources = config.medium !== "anime" || selectedAnimes.length > 0;
     const hasRequiredKeyboard =
       config.solutionMode !== "writing" || autoSwitchKeyboard;
-    return hasSubjectTypes && hasAnySrs && hasAnimes && hasRequiredKeyboard;
+    return hasSubjectTypes && hasAnySrs && hasSources && hasRequiredKeyboard;
   };
 
   const listCountTypes = useMemo(() => {
@@ -380,6 +384,7 @@ export default function ListeningPracticeConfigScreen() {
           minLevel: String(config.minLevel),
           maxLevel: String(config.maxLevel),
           selectedListIds: config.selectedListIds.join(","),
+          medium: config.medium,
           sessionAnimes: config.sessionAnimes
             ? JSON.stringify(config.sessionAnimes)
             : "",
@@ -482,6 +487,31 @@ export default function ListeningPracticeConfigScreen() {
           },
         ]}
       >
+        <View style={[styles.section, { backgroundColor: theme.cardBackground }]}>
+          <Text style={[styles.sectionTitle, { color: theme.textColor }]}>Listening source</Text>
+          <View style={styles.overviewChipsRow}>
+            {(["anime", "drama", "games"] as const).map((value) => {
+              const selected = config.medium === value;
+              return (
+                <TouchableOpacity
+                  key={value}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => setConfig((prev) => ({ ...prev, medium: value }))}
+                  style={{
+                    flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center",
+                    borderRadius: 14, backgroundColor: selected ? theme.primary : theme.backgroundColor,
+                  }}
+                >
+                  <Text style={{ fontWeight: "600", color: selected ? "#fff" : theme.textColor }}>
+                    {{ anime: "Anime", drama: "Drama", games: "Games" }[value]}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
         {/* Overview card */}
         <View
           style={[
@@ -935,51 +965,52 @@ export default function ListeningPracticeConfigScreen() {
           )}
         </View>
 
-        {/* Anime Sources */}
-        <View
-          style={[styles.section, { backgroundColor: theme.cardBackground }]}
-        >
-          <Text style={[styles.sectionTitle, { color: theme.textColor }]}>
-            Anime Sources
-          </Text>
-          <Text
-            style={[styles.sectionDescription, { color: theme.textSecondary }]}
+        {config.medium === "anime" && (
+          <View
+            style={[styles.section, { backgroundColor: theme.cardBackground }]}
           >
-            Examples will come from specific anime selected below.
-          </Text>
-          <View style={styles.animeActionRow}>
-            <View style={styles.animeCountContainer}>
-              <Ionicons name="film" size={16} color={theme.textSecondary} />
-              <Text style={[styles.animeCount, { color: theme.textColor }]}>
-                {selectedAnimes.length} anime selected
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={handleCustomizeAnimes}
-              style={[
-                styles.customizeButton,
-                {
-                  borderColor: theme.primary,
-                  backgroundColor: `${theme.primary}15`,
-                },
-              ]}
+            <Text style={[styles.sectionTitle, { color: theme.textColor }]}>
+              Anime Sources
+            </Text>
+            <Text
+              style={[styles.sectionDescription, { color: theme.textSecondary }]}
             >
-              <Text
-                style={[styles.customizeButtonText, { color: theme.primary }]}
+              Examples will come from specific anime selected below.
+            </Text>
+            <View style={styles.animeActionRow}>
+              <View style={styles.animeCountContainer}>
+                <Ionicons name="film" size={16} color={theme.textSecondary} />
+                <Text style={[styles.animeCount, { color: theme.textColor }]}>
+                  {selectedAnimes.length} anime selected
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={handleCustomizeAnimes}
+                style={[
+                  styles.customizeButton,
+                  {
+                    borderColor: theme.primary,
+                    backgroundColor: `${theme.primary}15`,
+                  },
+                ]}
               >
-                Edit Selection
-              </Text>
-            </TouchableOpacity>
-          </View>
-          {selectedAnimes.length === 0 && (
-            <View style={styles.warningContainer}>
-              <Ionicons name="warning" size={16} color="#ff9500" />
-              <Text style={styles.warningText}>
-                No anime selected. Please select at least one anime source.
-              </Text>
+                <Text
+                  style={[styles.customizeButtonText, { color: theme.primary }]}
+                >
+                  Edit Selection
+                </Text>
+              </TouchableOpacity>
             </View>
-          )}
-        </View>
+            {selectedAnimes.length === 0 && (
+              <View style={styles.warningContainer}>
+                <Ionicons name="warning" size={16} color="#ff9500" />
+                <Text style={styles.warningText}>
+                  No anime selected. Please select at least one anime source.
+                </Text>
+              </View>
+            )}
+          </View>
+        )}
 
         {/* Playback Settings */}
         <View

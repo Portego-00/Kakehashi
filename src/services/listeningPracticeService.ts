@@ -1,3 +1,4 @@
+import { medium } from "../features/immersion/study";
 import { Subject } from "../types/wanikani";
 import {
   searchImmersionKit,
@@ -346,8 +347,8 @@ export async function fetchExampleForVocab(
   // Allow inflections here. matchListeningSentence verifies the target before selection.
   const { results: examples } = await searchImmersionKit(characters, {
     exactMatch: false,
-    category: "anime",
-    selectedAnimes: config.sessionAnimes,
+    category: medium(config.medium),
+    selectedAnimes: medium(config.medium) === "anime" ? config.sessionAnimes : null,
     limit: 10,
     userLevel,
     acceptExample: (ex) =>

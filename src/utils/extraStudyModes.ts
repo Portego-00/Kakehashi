@@ -2,6 +2,7 @@ import { type Ionicons } from "@expo/vector-icons";
 import { EXTRA_STUDY_SESSION_STORAGE_KEYS } from "./extraStudySessionPersistence";
 
 export type ExtraStudyModeId =
+  | "immersion"
   | "recent-lessons"
   | "random-test"
   | "reading-test"
@@ -107,6 +108,19 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
     route: "/hiragana-vocab-meaning-config",
   },
   {
+    id: "immersion",
+    tab: {
+      section: "Vocabulary",
+      title: "Immersion",
+      subtitle: "Study shows, words and real dialogue",
+      icon: "film-outline",
+    },
+    title: "Immersion",
+    subtitle: "Explore episodes, examples and readings",
+    icon: "film",
+    route: "/immersion",
+  },
+  {
     id: "similar-kanji",
     tab: {
       section: "Kanji",
@@ -149,12 +163,12 @@ export const EXTRA_STUDY_MODE_DEFINITIONS: ExtraStudyModeDefinition[] = [
     id: "listening-practice",
     tab: {
       section: "Listening",
-      title: "Listen to anime",
-      subtitle: "Catch words in dialogue",
+      title: "Listening practice",
+      subtitle: "Catch words in anime, drama and games",
       icon: "film-outline",
     },
     title: "Listening Practice",
-    subtitle: "Learn from anime context with audio",
+    subtitle: "Listen to anime, drama and games",
     icon: "headset",
     route: "/listening-practice-config",
   },

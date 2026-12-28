@@ -1,3 +1,4 @@
+import { medium } from "../../src/features/immersion/study";
 import { Ionicons } from "@expo/vector-icons";
 import { useActivityTracking } from "../../src/hooks/useActivityTracking";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -314,6 +315,7 @@ export default function ListeningPracticeSession() {
           minLevel: parseInt(params.minLevel as string) || 1,
           maxLevel:
             parseInt(params.maxLevel as string) || userData?.level || 60,
+          medium: medium(params.medium),
           sessionAnimes: params.sessionAnimes
             ? JSON.parse(params.sessionAnimes as string)
             : null,
@@ -361,7 +363,7 @@ export default function ListeningPracticeSession() {
       if (firstResult.done || !firstResult.value) {
         Alert.alert(
           "No Questions Available",
-          "Could not find enough vocabulary with anime examples. Try adjusting your settings or selecting more anime sources.",
+          "Could not find enough vocabulary with recordings. Try more subjects or another source.",
           [{ text: "OK", onPress: () => router.back() }]
         );
         return;

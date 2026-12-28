@@ -1,3 +1,4 @@
+import { ImmersionShortcut } from "../../features/immersion/Shortcut";
 import { Ionicons } from "@expo/vector-icons";
 import { StatusBar } from "expo-status-bar";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1571,6 +1572,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
                 ) : null}
               </View>
 
+              {!isVocab && <ImmersionShortcut panel="grammar" term={title} />}
               {examples.length > 0 ? (
                 <View style={styles.examplesList}>
                   {examples.map((example) => renderExampleCard(example, showTranslations))}

@@ -1,3 +1,4 @@
+import { ImmersionShortcut } from "../features/immersion/Shortcut";
 import { parseImmersionKitFurigana } from "../../shared/immersion-kit-furigana";
 import { TranslatedStudyText } from "../features/translation-packages/TranslatedStudyText";
 import type { ViewInstance } from "react-native";
@@ -2507,6 +2508,7 @@ export default function VocabularyDetails({
             {renderUsagePatternSection()}
 
             {/* Regular Context Sentences */}
+            <ImmersionShortcut panel="word" term={vocabulary.characters} />
             {renderContextSections()}
 
             {/* Media Context Sentences Section */}
