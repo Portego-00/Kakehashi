@@ -1,6 +1,6 @@
-import { act, fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render, within } from "@testing-library/react-native";
 import React from "react";
-import { Animated, Dimensions, Image, StyleSheet, TouchableOpacity } from "react-native";
+import { Animated, Dimensions, Image, KeyboardAvoidingView, StyleSheet, TouchableOpacity } from "react-native";
 import type { ListeningQuestion } from "../../types/listening";
 import { Audio, type AudioSound, type AVPlaybackStatus } from "../../utils/expoAvCompat";
 import * as safeArea from "../../utils/safe-area";
@@ -44,6 +44,22 @@ beforeEach(() => {
 afterEach(() => {
   jest.restoreAllMocks();
   jest.useRealTimers();
+});
+
+it("measures iOS listening keyboard overlap from the screen, including the score header", () => {
+  const screen = render(<ListeningQuestionScreen
+    question={question} questionPhase="meaning" solutionMode="writing"
+    onKanjiAnswer={jest.fn()} onMeaningAnswer={jest.fn()} onExit={jest.fn()}
+    currentItem={1} totalItems={5} correctAnswersCount={0} accuracyPercent={0}
+    lastCompletedItem={null} extraStudyComplete={false} autoPlayAudio={false}
+  />);
+  const pane = screen.UNSAFE_getByType(KeyboardAvoidingView);
+  expect(pane.props.behavior).toBe("padding");
+  // RN uses the pane's parent-relative y. A fade wrapper here loses the header height.
+  let parent = pane.parent;
+  while (parent && typeof parent.type !== "string") parent = parent.parent;
+  expect(parent?.type).toBe("SafeAreaView");
+  expect(within(pane).UNSAFE_getByType(KanaInput).props.placeholder).toBe("Enter meaning...");
 });
 
 it("keeps the graded listening card visible without a media image or another input", () => {

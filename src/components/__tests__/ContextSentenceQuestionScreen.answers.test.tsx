@@ -1,4 +1,4 @@
-import { act, fireEvent, render } from "@testing-library/react-native";
+import { act, fireEvent, render, within } from "@testing-library/react-native";
 import React from "react";
 import {
   Animated,
@@ -397,6 +397,17 @@ it("keeps the previous-answer chip below the header after the window changes", (
     screen.unmount();
     act(() => Dimensions.set({ window: originalWindow }));
   }
+});
+
+it("measures iOS context writing keyboard overlap from the screen, including the score header", async () => {
+  const screen = renderQuestion({ solutionMode: "writing", extraStudyComplete: false });
+  await act(async () => {});
+  const pane = screen.UNSAFE_getByType(KeyboardAvoidingView);
+  expect(pane.props.behavior).toBe("padding");
+  let parent = pane.parent;
+  while (parent && typeof parent.type !== "string") parent = parent.parent;
+  expect(parent?.type).toBe("SafeAreaView");
+  expect(within(pane).UNSAFE_getByType(KanaInput)).toBeTruthy();
 });
 
 it("lifts writing input wrapper once on Android edge-to-edge without double-lifting on adjustResize", () => {
