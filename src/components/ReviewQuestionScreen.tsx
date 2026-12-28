@@ -1205,6 +1205,7 @@ export default function ReviewQuestionScreen({
   const {
     headerTopPadding: reviewHeaderTopPadding,
     headerBottom: reviewHeaderBottom,
+    previousAnswerTop: answeredItemTopMargin,
     isDuoCoverPortraitSideRail,
     inlineHeaderPadding: duoUnfoldedInlineHeaderPadding,
   } = resolveReviewOverlayTopAnchor(
@@ -6325,11 +6326,6 @@ export default function ReviewQuestionScreen({
   const floatingRow2BottomY = useCompactCoverFloatingTools
     ? coverEnvelopeSingleRowBottomY
     : floatingToolButtonsTop + floatingToolButtonSize;
-  const answeredItemTopMargin =
-    useCompactFloatingOffsets
-      ? reviewHeaderBottom +
-        (isDuoCoverPortraitSideRail ? 9 : noteModalInsets.top > 0 ? 12 : 7)
-      : Math.max(130, reviewHeaderBottom + 4); // Keep the scaled preview clear of header and question text
   const promptHalfWidth = estimatedPromptRenderedWidth / 2;
   const promptHorizontallyReachesRow2 =
     sessionHasFloatingToolButtonsRow &&

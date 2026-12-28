@@ -671,6 +671,7 @@ export function resolveReviewOverlayTopAnchor(
 ): {
   headerTopPadding: number;
   headerBottom: number;
+  previousAnswerTop: number;
   floatingTop: number;
   isDuoCoverPortraitSideRail: boolean;
   isDuoUnfoldedPortraitInlineHeader: boolean;
@@ -713,6 +714,9 @@ export function resolveReviewOverlayTopAnchor(
       54 +
       scaledHeaderExtraHeight +
       (isDuoCoverPortraitSideRail ? 8 : 0);
+  const previousAnswerTop = insets.top <= 24 || windowHeight <= 720
+    ? headerBottom + (isDuoCoverPortraitSideRail ? 9 : insets.top > 0 ? 12 : 7)
+    : Math.max(130, headerBottom + 4);
   const floatingTop = isDuoUnfoldedPortraitInlineHeader
     ? headerBottom + 10
     : insets.top <= 0 || windowHeight <= 520
@@ -721,6 +725,7 @@ export function resolveReviewOverlayTopAnchor(
   return {
     headerTopPadding,
     headerBottom,
+    previousAnswerTop,
     floatingTop,
     isDuoCoverPortraitSideRail,
     isDuoUnfoldedPortraitInlineHeader,

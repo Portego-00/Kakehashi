@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import Animated, { FadeInLeft, FadeInRight, useReducedMotion } from "react-native-reanimated";
 import PagerView from "react-native-pager-view";
+import { bunproStudyScales, scaleBunproText } from "../../utils/bunpro-typography";
 import { useDetailsHeroLayout } from "../../utils/safe-area";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BunproContext } from "./BunproContext";
@@ -731,6 +732,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
   const insets = useSafeAreaInsets();
   const focused = useOptionalScreenIsFocused();
   const { width, height } = useWindowDimensions();
+  const { promptScale, bodyScale } = bunproStudyScales(width - insets.left - insets.right, height);
   const { bodyHorizontalInsets, systemOcclusion } = useDetailsHeroLayout(insets, width, height);
   const [panelHeight, setPanelHeight] = useState(0);
   const pageInsets = panelHeight < systemOcclusion.topRightRailOcclusionBottom ? insets : bodyHorizontalInsets;
@@ -1078,8 +1080,8 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
         >
           <JapaneseFuriganaText
             value={example.japaneseHtml}
-            baseTextStyle={[styles.exampleJapanese, { color: theme.textColor }]}
-            readingTextStyle={[styles.exampleRubyReading, { color: mutedTextColor }]}
+            baseTextStyle={[scaleBunproText(styles.exampleJapanese, bodyScale), { color: theme.textColor }]}
+            readingTextStyle={[scaleBunproText(styles.exampleRubyReading, bodyScale), { color: mutedTextColor }]}
             strongBaseTextStyle={{ color: accent, fontWeight: "700" }}
             strongReadingTextStyle={{ color: accent, fontWeight: "600" }}
           />
@@ -1093,7 +1095,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
             >
               <RichText
                 value={example.translationHtml}
-                textStyle={[styles.exampleTranslation, { color: mutedTextColor }]}
+                textStyle={[scaleBunproText(styles.exampleTranslation, bodyScale), { color: mutedTextColor }]}
                 strongTextStyle={{ color: accent, fontWeight: "700" }}
                 accentTextStyle={{ color: accent }}
                 strikeTextStyle={styles.strikeText}
@@ -1104,7 +1106,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
           {example.noteHtml ? (
             <RichText
               value={example.noteHtml}
-              textStyle={[styles.paragraphSubtle, { color: mutedTextColor }]}
+              textStyle={[scaleBunproText(styles.paragraphSubtle, bodyScale), { color: mutedTextColor }]}
               strongTextStyle={{ fontWeight: "600" }}
             />
           ) : null}
@@ -1149,6 +1151,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
     },
     [
       accent,
+      bodyScale,
       exampleCardBackground,
       loadingAudioKey,
       mutedTextColor,
@@ -1342,7 +1345,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
                       ? politeStructure || casualStructure
                       : casualStructure || politeStructure
                   }
-                  textStyle={[styles.structureText, { color: theme.textColor }]}
+                  textStyle={[scaleBunproText(styles.structureText, bodyScale), { color: theme.textColor }]}
                   strongTextStyle={{ color: accent, fontWeight: "700" }}
                   accentTextStyle={{ color: accent }}
                   strikeTextStyle={styles.strikeText}
@@ -1404,7 +1407,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
                 {nuanceTranslation ? (
                   <RichText
                     value={nuanceTranslation}
-                    textStyle={[styles.paragraphText, { color: theme.textColor }]}
+                    textStyle={[scaleBunproText(styles.paragraphText, bodyScale), { color: theme.textColor }]}
                     strongTextStyle={{ color: accent, fontWeight: "700" }}
                     accentTextStyle={{ color: accent }}
                     strikeTextStyle={styles.strikeText}
@@ -1413,7 +1416,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
                 {nuanceJapanese ? (
                   <RichText
                     value={nuanceJapanese}
-                    textStyle={[styles.paragraphSubtle, { color: mutedTextColor }]}
+                    textStyle={[scaleBunproText(styles.paragraphSubtle, bodyScale), { color: mutedTextColor }]}
                     strongTextStyle={{ color: accent, fontWeight: "700" }}
                     accentTextStyle={{ color: accent }}
                     strikeTextStyle={styles.strikeText}
@@ -1446,7 +1449,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
                         <RichText
                           key={`about-html-${blockIndex}`}
                           value={block.html}
-                          textStyle={[styles.paragraphText, { color: theme.textColor }]}
+                          textStyle={[scaleBunproText(styles.paragraphText, bodyScale), { color: theme.textColor }]}
                           strongTextStyle={{ color: accent, fontWeight: "700" }}
                           accentTextStyle={{ color: accent }}
                           strikeTextStyle={styles.strikeText}
@@ -1623,10 +1626,10 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
           {!lessonSubtitle ? <Text style={[styles.kindOverline, { color: mutedTextColor }]}>{kindLabel} Info</Text> : null}
           <Text style={[styles.headerInfo, { color: mutedTextColor }]}>{lessonSubtitle ?? headerInfo}</Text>
 
-          <Text accessibilityRole="header" style={[styles.subjectTitle, { color: accent }]}>{title}</Text>
-          {reading ? <Text style={[styles.subjectReading, { color: mutedTextColor }]}>{reading}</Text> : null}
+          <Text accessibilityRole="header" style={[scaleBunproText(styles.subjectTitle, promptScale), { color: accent }]}>{title}</Text>
+          {reading ? <Text style={[scaleBunproText(styles.subjectReading, bodyScale), { color: mutedTextColor }]}>{reading}</Text> : null}
           {primaryGloss ? (
-            <Text style={[styles.subjectMeaning, { color: theme.textColor }]}>
+            <Text style={[scaleBunproText(styles.subjectMeaning, bodyScale), { color: theme.textColor }]}>
               {primaryGloss}
             </Text>
           ) : null}

@@ -174,14 +174,14 @@ function toVocabItem(attributes: BunproVocabAttributes, id: string): BunproSearc
   };
 }
 
-export default function BunproSearchScreen() {
+export default function BunproSearchScreen({ inReview = false }: { inReview?: boolean }) {
   const { theme } = useTheme();
   const router = useRouter();
   const insets = useOptionalSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const isCompactSearchWidth = windowWidth <= 380;
   const { userData } = useAuthStore();
-  const usesNativeTabSearch = supportsNativeTabs();
+  const usesNativeSearch = supportsNativeTabs();
   const isPortegoUser = isPortegoUsername(userData?.username);
   const params = useLocalSearchParams<{ query?: string }>();
 
@@ -198,11 +198,11 @@ export default function BunproSearchScreen() {
     vocab: true,
   });
 
-  const showInlineSearchBar = !usesNativeTabSearch;
+  const showInlineSearchBar = !usesNativeSearch;
   const headerSearchQuery = typeof params.query === "string" ? params.query : "";
 
   useEffect(() => {
-    if (!usesNativeTabSearch) {
+    if (!usesNativeSearch) {
       return;
     }
 
@@ -212,7 +212,7 @@ export default function BunproSearchScreen() {
       }
       return headerSearchQuery;
     });
-  }, [headerSearchQuery, usesNativeTabSearch]);
+  }, [headerSearchQuery, usesNativeSearch]);
 
   useEffect(() => {
     const timeout = setTimeout(() => {
@@ -318,7 +318,7 @@ export default function BunproSearchScreen() {
         styles.container,
         {
           backgroundColor: theme.backgroundColor,
-          paddingTop: resolveFixedHeaderTopPadding(insets.top),
+          paddingTop: inReview ? 12 : resolveFixedHeaderTopPadding(insets.top),
           paddingLeft: insets.left,
           paddingRight: insets.right,
         },
@@ -361,11 +361,11 @@ export default function BunproSearchScreen() {
             />
           </View>
         </View>
-      ) : (
+      ) : !inReview ? (
         <View style={styles.nativeHeaderRow}>
           <Text style={[styles.nativeHeaderTitle, { color: theme.textColor }]}>Bunpro Search</Text>
         </View>
-      )}
+      ) : null}
 
       {debouncedQuery.length === 0 ? (
         <KeyboardAvoidingView
@@ -375,7 +375,7 @@ export default function BunproSearchScreen() {
           <View
             style={[
               styles.centerContent,
-              usesNativeTabSearch && { paddingBottom: 88 },
+              usesNativeSearch && !inReview && { paddingBottom: 88 },
             ]}
           >
             <Ionicons name="search-outline" size={48} color={theme.textSecondary} />
@@ -411,7 +411,7 @@ export default function BunproSearchScreen() {
           automaticallyAdjustKeyboardInsets
           sections={sections}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, inReview && { paddingBottom: insets.bottom + 16 }]}
           stickySectionHeadersEnabled={false}
           renderSectionHeader={({ section }) => {
             if (section.count === 0) {

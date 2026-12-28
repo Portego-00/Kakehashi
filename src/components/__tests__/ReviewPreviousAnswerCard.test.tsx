@@ -33,7 +33,7 @@ it("uses Bunpro's color, keeps the verdict, and animates once per answer rather 
   fireEvent.press(card);
   expect(mockPush).toHaveBeenCalledWith({ pathname: "/bunpro-reviewable/[kind]/[slug]", params: { kind: "grammar", slug: "tsumori" } });
 });
-it("positions the corner card using live safe-area insets on iPhone Duo", () => {
+it("keeps the card inside the left safe area when both sides have insets", () => {
   const duoInsets = { top: 0, right: 84, bottom: 34, left: 20 };
   const view = render(
     <SafeAreaInsetsContext.Provider value={duoInsets}>
@@ -46,11 +46,11 @@ it("positions the corner card using live safe-area insets on iPhone Duo", () => 
     container = container.parent;
   }
   expect(container).toBeTruthy();
-  expect(StyleSheet.flatten(container!.props.style)).toMatchObject({ top: 82, left: 20 });
+  expect(StyleSheet.flatten(container!.props.style)).toMatchObject({ top: 71, left: 20 });
 });
-it("does not retrigger fly-in animation when rotating or folding across orientations and safe areas", () => {
+it.each(["wanikani", "bunpro"] as const)("keeps the %s preview aligned with WaniKani without replaying the animation on fold", source => {
   const originalWindow = Dimensions.get("window");
-  const answer = { id: "1", source: "wanikani" as const, title: "橋", correct: true, subjectType: "kanji" as const, subjectId: 1 };
+  const answer = { id: "1", source, title: "橋", correct: true };
   const view = render(
     <SafeAreaInsetsContext.Provider value={{ top: 62, right: 0, bottom: 34, left: 0 }}>
       <ReviewPreviousAnswerCard answer={answer} />
@@ -59,10 +59,10 @@ it("does not retrigger fly-in animation when rotating or folding across orientat
   expect(withTiming).toHaveBeenCalledTimes(1);
   try {
     const transitions: [number, number, { top: number; right: number; bottom: number; left: number }, number, number][] = [
-      [874, 402, { top: 0, right: 62, bottom: 21, left: 62 }, 62, 72],
-      [466, 678, { top: 0, right: 84, bottom: 34, left: 0 }, 0, 82],
-      [669, 951, { top: 0, right: 0, bottom: 34, left: 0 }, 0, 72],
-      [951, 669, { top: 0, right: 0, bottom: 21, left: 0 }, 0, 72],
+      [874, 402, { top: 0, right: 62, bottom: 21, left: 62 }, 62, 71],
+      [466, 678, { top: 0, right: 84, bottom: 34, left: 0 }, 0, 81],
+      [669, 951, { top: 82, right: 0, bottom: 34, left: 0 }, 0, 130],
+      [951, 669, { top: 0, right: 84, bottom: 34, left: 0 }, 0, 71],
     ];
     for (const [width, height, insets, expectedLeft, expectedTop] of transitions) {
       act(() => Dimensions.set({ window: { ...originalWindow, width, height } }));
@@ -75,7 +75,10 @@ it("does not retrigger fly-in animation when rotating or folding across orientat
       while (container && StyleSheet.flatten(container.props.style)?.position !== "absolute") {
         container = container.parent;
       }
-      expect(StyleSheet.flatten(container!.props.style)).toMatchObject({ top: expectedTop, left: expectedLeft });
+      const style = StyleSheet.flatten(container!.props.style);
+      expect(style).toMatchObject({ top: expectedTop, left: expectedLeft });
+      expect(style.transformOrigin).toBeUndefined();
+      expect(style.transform).toContainEqual({ scale: 0.6 });
     }
     expect(withTiming).toHaveBeenCalledTimes(1);
   } finally {

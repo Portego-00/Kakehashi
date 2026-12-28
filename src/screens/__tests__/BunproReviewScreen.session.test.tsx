@@ -156,6 +156,17 @@ beforeEach(() => {
   mockReviewSettings.autoSwitchKeyboard = false;
 });
 
+it.each(["review", "learn"] as const)("opens Bunpro search above the %s session without clearing the draft", submissionContext => {
+  mockReviewSettings.reviewSearchButtonEnabled = true;
+  const view = render(<BunproReviewScreen initialQueue={[item("1")]} initialReviewSessionId={42} submissionContext={submissionContext} />);
+  const input = view.getByLabelText("Bunpro answer");
+  fireEvent.changeText(input, "ね");
+  fireEvent.press(view.getByLabelText("Search Bunpro"));
+  expect(mockPush).toHaveBeenCalledWith({ pathname: "/review-search", params: { provider: "bunpro" } });
+  expect(input.props.value).toBe("ね");
+  expect(updateBunproReview).not.toHaveBeenCalled();
+});
+
 it("keeps the input and draft while scrolling through grammar hints", () => {
   const first = item("1", "ねこ", "GrammarPoint");
   first.included![1].attributes.nuance_translation = "Long explanation. ".repeat(50);
@@ -1227,7 +1238,7 @@ it("places close-answer warnings with the translation and gives a warning haptic
 
 function withBunproDuoHarness(
   sessionId: number,
-  initialWindow: { width: number; height: number } | null,
+  initialWindow: { width: number; height: number; fontScale?: number } | null,
   run: (ctx: {
     view: ReturnType<typeof render>;
     question: BunproReviewQueueItem;
@@ -1244,7 +1255,8 @@ function withBunproDuoHarness(
   const question = item("1", "です", "GrammarPoint");
   question.included![0].attributes.content = "私(わたし)は学生(がくせい)____。";
   const setWindow = (width: number, height: number) => {
-    act(() => Dimensions.set({ window: { ...originalWindow, width, height } }));
+    const fontScale = initialWindow?.fontScale ?? originalWindow.fontScale;
+    act(() => Dimensions.set({ window: { ...originalWindow, width, height, fontScale } }));
   };
 
   mockAdaptiveDuoReviewLayoutFlag = true;
@@ -1316,6 +1328,30 @@ it("adapts Bunpro review layout for iPhone Duo cover portrait and landscape whil
     view.rerender(<BunproReviewScreen initialQueue={[question]} initialReviewSessionId={42} />);
     expect(StyleSheet.flatten(view.getByText("学生").props.style).fontSize).toBe(34);
     expect(StyleSheet.flatten(view.getByTestId("bunpro-review-keyboard-pane").props.style).flexDirection).not.toBe("row");
+  });
+});
+
+it("grows the prompt, readings and answer on unfold and keeps them stable on rotation", () => {
+  withBunproDuoHarness(48, { width: 402, height: 874, fontScale: 1 }, ({ view, setWindow }) => {
+    const input = view.getByLabelText("Bunpro answer");
+    fireEvent.changeText(input, "で");
+    const sizes = () => [view.getByText("学生"), view.getByText("がくせい"), input]
+      .map(node => StyleSheet.flatten(node.props.style).fontSize);
+    expect(sizes()).toEqual([34, 11, 22]);
+    setWindow(669, 951);
+    const unfolded = sizes();
+    expect(unfolded[0]).toBeGreaterThan(34);
+    expect(unfolded[1]).toBeGreaterThan(11);
+    expect(unfolded[2]).toBeGreaterThan(22);
+    setWindow(951, 669);
+    expect(sizes()).toEqual(unfolded);
+    setWindow(1024, 1366);
+    expect(sizes()[0]).toBeGreaterThan(unfolded[0]);
+    expect(sizes()[0]).toBeLessThanOrEqual(48);
+    setWindow(466, 678);
+    expect(sizes()).toEqual([24, 11, 22]);
+    expect(view.getByLabelText("Bunpro answer")).toBe(input);
+    expect(input.props.value).toBe("で");
   });
 });
 
@@ -1705,6 +1741,21 @@ it("accounts for Dynamic Type when fitting the revealed answer and its full stop
     view.unmount();
   } finally {
     act(() => Dimensions.set({ window: original }));
+  }
+});
+
+it("keeps the unfolded portrait header beside the clock and above the previous answer", () => {
+  const safeInsets = jest.mocked(useSafeAreaInsets);
+  const original = safeInsets.getMockImplementation()!;
+  safeInsets.mockReturnValue({ top: 82, right: 0, bottom: 34, left: 0 });
+  try {
+    withBunproDuoHarness(49, { width: 669, height: 951 }, ({ view }) => {
+      const header = StyleSheet.flatten(view.getByTestId("bunpro-review-header").props.style);
+      expect(header).toMatchObject({ paddingTop: 22, minHeight: 86 });
+      expect(header.paddingRight).toBeGreaterThanOrEqual(160);
+    });
+  } finally {
+    safeInsets.mockImplementation(original);
   }
 });
 

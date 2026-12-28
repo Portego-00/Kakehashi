@@ -1,10 +1,13 @@
-import { Stack, useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
+import BunproSearchScreen from "../../src/screens/BunproSearchScreen";
 import SubjectSearchScreen from "../../src/screens/SubjectSearchScreen";
 import { supportsNativeTabs } from "../../src/utils/nativeTabs";
 import { useTheme } from "../../src/utils/theme";
 
 export default function ReviewSearchScreen() {
   const router = useRouter();
+  const { provider } = useLocalSearchParams<{ provider?: string }>();
+  const isBunpro = provider === "bunpro";
   const { theme } = useTheme();
   const showNativeSearchBar = supportsNativeTabs();
 
@@ -15,6 +18,7 @@ export default function ReviewSearchScreen() {
           headerShown: true,
           title: "",
           headerBackButtonDisplayMode: "minimal",
+          headerBackButtonMenuEnabled: false,
           // Reserve the header's space so it cannot cover the search controls.
           headerTransparent: false,
           headerStyle: { backgroundColor: theme.backgroundColor },
@@ -23,7 +27,9 @@ export default function ReviewSearchScreen() {
           headerSearchBarOptions: showNativeSearchBar
             ? {
                 placement: "automatic",
-                placeholder: "Kanji, vocab, meanings, or radicals",
+                placeholder: isBunpro
+                  ? "Search Bunpro grammar or vocabulary..."
+                  : "Kanji, vocab, meanings, or radicals",
                 autoFocus: true,
                 hideNavigationBar: false,
                 onChangeText: (
@@ -39,11 +45,15 @@ export default function ReviewSearchScreen() {
             : undefined,
         }}
       />
-      <SubjectSearchScreen
-        forceInlineSearchBar={!showNativeSearchBar}
-        topPadding={12}
-        showNativeTopTitle={false}
-      />
+      {isBunpro ? (
+        <BunproSearchScreen inReview />
+      ) : (
+        <SubjectSearchScreen
+          forceInlineSearchBar={!showNativeSearchBar}
+          topPadding={12}
+          showNativeTopTitle={false}
+        />
+      )}
     </>
   );
 }
