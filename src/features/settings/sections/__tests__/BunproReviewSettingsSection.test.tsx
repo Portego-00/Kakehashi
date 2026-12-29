@@ -1,4 +1,4 @@
-import { Alert, Linking } from "react-native";
+import { Alert, Linking, Platform } from "react-native";
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
@@ -103,7 +103,7 @@ it("lets Portego connect without a key and reveals themed preferences after savi
     ["Bunpro keyboard shortcuts", false],
   ] as const) {
     const toggle = view.getByLabelText(label);
-    expect(toggle.props.onTintColor).toBe("#326ac0");
+    expect(Platform.OS === "android" ? toggle.props.trackColorForTrue : toggle.props.onTintColor).toBe("#326ac0");
     fireEvent(toggle, "valueChange", enabled);
   }
   expect(

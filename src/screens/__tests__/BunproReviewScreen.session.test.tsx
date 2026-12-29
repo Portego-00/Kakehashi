@@ -3,7 +3,7 @@ import * as Font from "expo-font";
 import { Audio } from "../../utils/expoAvCompat";
 import * as Haptics from "../../utils/haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Dimensions, StyleSheet } from "react-native";
+import { Dimensions, Keyboard, Platform, StyleSheet } from "react-native";
 import { act, fireEvent, render, waitFor, within } from "@testing-library/react-native";
 import BunproReviewScreen from "../BunproReviewScreen";
 import { getBunproReviewQuizIndex, updateBunproReview } from "../../utils/bunproApi";
@@ -230,7 +230,49 @@ it("cycles from the question font to the default and then each remaining Jitai f
   expect(family()).toBe(first);
 });
 
-it("moves the Bunpro answer with native keyboard frames without remounting or losing typed text", () => {
+// Exercise iOS keyboard frames and Duo geometry even under the Android preset.
+function onPlatform(os: "ios" | "android", run: () => void) {
+  const original = Platform.OS;
+  try {
+    Object.defineProperty(Platform, "OS", { configurable: true, value: os });
+    run();
+  } finally {
+    Object.defineProperty(Platform, "OS", { configurable: true, value: original });
+  }
+}
+
+function itOnIOS(name: string, run: () => void) {
+  it(name, () => onPlatform("ios", run));
+}
+
+it("keeps an Android draft through keyboard events and a window resize", () => {
+  onPlatform("android", () => {
+    const original = Dimensions.get("window");
+    const listen = jest.spyOn(Keyboard, "addListener");
+    const view = render(<BunproReviewScreen initialQueue={[item("1")]} initialReviewSessionId={42} />);
+    try {
+      const input = view.getByLabelText("Bunpro answer");
+      fireEvent.changeText(input, "ね");
+      for (const [width, height] of [[360, 800], [840, 720]]) {
+        act(() => Dimensions.set({ window: { ...original, width, height } }));
+        for (const event of ["keyboardDidShow", "keyboardDidHide"]) {
+          const callback = [...listen.mock.calls].reverse().find(([name]) => name === event)?.[1];
+          expect(callback).toBeDefined();
+          act(() => callback?.({ endCoordinates: { height: 280 } } as import("react-native").KeyboardEvent));
+          expect(view.getByLabelText("Bunpro answer")).toBe(input);
+          expect(input.props.value).toBe("ね");
+          expect(updateBunproReview).not.toHaveBeenCalled();
+        }
+      }
+    } finally {
+      view.unmount();
+      listen.mockRestore();
+      act(() => Dimensions.set({ window: original }));
+    }
+  });
+});
+
+itOnIOS("moves the Bunpro answer with native keyboard frames without remounting or losing typed text", () => {
   const view = render(<BunproReviewScreen initialQueue={[item("1")]} initialReviewSessionId={42} />);
   const input = view.getByLabelText("Bunpro answer");
   fireEvent.changeText(input, "ne");
@@ -247,7 +289,7 @@ it("moves the Bunpro answer with native keyboard frames without remounting or lo
   expect(StyleSheet.flatten(pane.props.style).paddingBottom).toBe(0);
 });
 
-it("remeasures an embedded Bunpro pane when it opens over an already visible keyboard", () => {
+itOnIOS("remeasures an embedded Bunpro pane when it opens over an already visible keyboard", () => {
   mockNativeKeyboardHeight.value = 300;
   const view = render(<BunproReviewScreen initialQueue={[item("1")]} initialReviewSessionId={42} />);
   const pane = view.getByTestId("bunpro-review-keyboard-pane");
@@ -259,7 +301,7 @@ it("remeasures an embedded Bunpro pane when it opens over an already visible key
   expect(updateBunproReview).not.toHaveBeenCalled();
 });
 
-it("only avoids the keyboard in the active mixed-review pane and keeps a partial Bunpro answer", () => {
+itOnIOS("only avoids the keyboard in the active mixed-review pane and keeps a partial Bunpro answer", () => {
   const queue = [item("1")];
   const mixed = bridge();
   const view = render(<BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} mixed={mixed} />);
@@ -1305,7 +1347,7 @@ function withBunproDuoHarness(
   }
 }
 
-it("adapts Bunpro review layout for iPhone Duo cover portrait and landscape while tracking keyboard frame jumps", () => {
+itOnIOS("adapts Bunpro review layout for iPhone Duo cover portrait and landscape while tracking keyboard frame jumps", () => {
   withBunproDuoHarness(42, null, ({ view, question, setWindow, emitFrame }) => {
     const input = view.getByLabelText("Bunpro answer");
     fireEvent.changeText(input, "ね");
@@ -1339,7 +1381,7 @@ it("adapts Bunpro review layout for iPhone Duo cover portrait and landscape whil
   });
 });
 
-it("grows the prompt, readings and answer on unfold and keeps them stable on rotation", () => {
+itOnIOS("grows the prompt, readings and answer on unfold and keeps them stable on rotation", () => {
   withBunproDuoHarness(48, { width: 402, height: 874, fontScale: 1 }, ({ view, setWindow }) => {
     const input = view.getByLabelText("Bunpro answer");
     fireEvent.changeText(input, "で");
@@ -1363,7 +1405,7 @@ it("grows the prompt, readings and answer on unfold and keeps them stable on rot
   });
 });
 
-it("does not inflate keyboard height when folding from Unfolded Portrait (669x951) to Cover (466x678) before windowHeight updates", () => {
+itOnIOS("does not inflate keyboard height when folding from Unfolded Portrait (669x951) to Cover (466x678) before windowHeight updates", () => {
   withBunproDuoHarness(43, { width: 669, height: 951 }, ({ view, setWindow, emitFrame }) => {
     act(() => {
       mockNativeKeyboardState.value = 2;
@@ -1379,7 +1421,7 @@ it("does not inflate keyboard height when folding from Unfolded Portrait (669x95
   });
 });
 
-it("clears dismissed Cover keyboard state on fold and disables iOS avoidance on suspicious full-screen frames", () => {
+itOnIOS("clears dismissed Cover keyboard state on fold and disables iOS avoidance on suspicious full-screen frames", () => {
   withBunproDuoHarness(44, { width: 669, height: 951 }, ({ view, setWindow, emitFrame }) => {
     act(() => {
       emitFrame(
@@ -1521,7 +1563,7 @@ it("pauses an incorrect self-grade for details and lets Undo turn the card face 
   expect(updateBunproReview).not.toHaveBeenCalled();
 });
 
-it("checks the continued draft once after folding from Duo landscape to the cover keyboard", () => {
+itOnIOS("checks the continued draft once after folding from Duo landscape to the cover keyboard", () => {
   mockReviewSettings.ankiCardMode = true;
   mockReviewSettings.ankiCardModeScope = "meaning";
   withBunproDuoHarness(45, { width: 951, height: 669 }, ({ view, setWindow, emitFrame }) => {
@@ -1752,7 +1794,7 @@ it("accounts for Dynamic Type when fitting the revealed answer and its full stop
   }
 });
 
-it("keeps the unfolded portrait header beside the clock and above the previous answer", () => {
+itOnIOS("keeps the unfolded portrait header beside the clock and above the previous answer", () => {
   const safeInsets = jest.mocked(useSafeAreaInsets);
   const original = safeInsets.getMockImplementation()!;
   safeInsets.mockReturnValue({ top: 82, right: 0, bottom: 34, left: 0 });
@@ -1767,7 +1809,7 @@ it("keeps the unfolded portrait header beside the clock and above the previous a
   }
 });
 
-it("centers grammar on the Duo cover and uses the width below the status cluster", () => {
+itOnIOS("centers grammar on the Duo cover and uses the width below the status cluster", () => {
   const safeInsets = jest.mocked(useSafeAreaInsets);
   const original = safeInsets.getMockImplementation()!;
   safeInsets.mockReturnValue({ top: 0, right: 84, bottom: 34, left: 0 });

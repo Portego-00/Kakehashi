@@ -1,3 +1,4 @@
+/* global jest */
 // Setup fetch mock
 import fetchMock from 'jest-fetch-mock';
 fetchMock.enableMocks();
@@ -35,6 +36,19 @@ jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock
 
 // SDK 58 subscribes immediately on import and removes subscriptions when replacing
 // the foreground handler. The native-module fallback must return removable handles.
+// Android loads these native modules when the auth store imports notifications.
+jest.mock('expo-notifications/build/TopicSubscriptionModule', () => ({
+  __esModule: true,
+  default: {},
+}));
+jest.mock('expo-notifications/build/NotificationChannelManager', () => ({
+  __esModule: true,
+  default: {},
+}));
+jest.mock('expo-notifications/build/NotificationChannelGroupManager', () => ({
+  __esModule: true,
+  default: {},
+}));
 jest.mock('expo-notifications/build/NotificationsHandlerModule', () => ({
   __esModule: true,
   default: {
