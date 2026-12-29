@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AppState,
+  Dimensions,
   Keyboard,
   type KeyboardEvent,
   Platform,
 } from "react-native";
 import {
+  IPHONE_DUO_METRICS,
   isCrossDisplayFrameWidth,
   isIosIpadOrMacFormFactor,
   isIosMultiWindowOrTablet,
@@ -53,6 +55,7 @@ export interface ReviewKeyboardLayoutState {
   androidKeyboardHeight: number;
   postureKey: string;
   isIpadOrMacFormFactor: boolean;
+  isStackedPhoneWindow: boolean;
   defaultDockedKeyboardHeight: number;
   maxDockedKeyboardHeight: number;
   currentSessionKeyboardHeight: number;
@@ -208,15 +211,24 @@ export function useReviewKeyboardLayout({
     key: postureKey,
     at: 0,
   });
+  // A portrait Duo can have a wide, short window below another app. Its
+  // keyboard still belongs to the portrait display, not a rotated phone.
+  const screen = Dimensions.get("screen");
+  const isStackedPhoneWindow =
+    Platform.OS === "ios" && !isIpadOrMacFormFactor &&
+    windowWidth >= IPHONE_DUO_METRICS.unfoldedPortraitMinWidth &&
+    screen.height > screen.width && Math.abs(screen.width - windowWidth) <= 2 &&
+    windowHeight < screen.height - 2;
+  const keyboardDisplayHeight = isStackedPhoneWindow ? screen.height : windowHeight;
   const defaultDockedKeyboardHeight = getDefaultDockedKeyboardHeight(
     windowWidth,
-    windowHeight,
+    keyboardDisplayHeight,
     Platform.OS,
     bottomInset,
   );
   const maxDockedKeyboardHeight = getMaxDockedKeyboardHeight(
     windowWidth,
-    windowHeight,
+    keyboardDisplayHeight,
     Platform.OS,
     bottomInset,
   );
@@ -262,9 +274,14 @@ export function useReviewKeyboardLayout({
   // Japanese 10-key Kana Flick + candidate-bar steady-state calibration so
   // switching EN <-> Kana Flick, opening candidate bars, or activating Dictation
   // microphone never mutates prompt size or vertical position mid-posture.
+  // In a split pane the difference between English and Kana can be the
+  // entire height of the prompt. Size to the validated window-local overlap.
+  const iosDockedHeight = isStackedPhoneWindow && isTrustedLiveKeyboardHeight
+    ? activeKeyboardHeight
+    : defaultDockedKeyboardHeight;
   const stableDockedKeyboardHeight = shouldUseDockedKeyboardBudget
     ? Platform.OS === "ios"
-      ? defaultDockedKeyboardHeight
+      ? iosDockedHeight
       : isTrustedLiveKeyboardHeight &&
           activeKeyboardHeight > currentSessionKeyboardHeight + 12
         ? activeKeyboardHeight
@@ -630,6 +647,7 @@ export function useReviewKeyboardLayout({
     androidKeyboardHeight,
     postureKey,
     isIpadOrMacFormFactor,
+    isStackedPhoneWindow,
     defaultDockedKeyboardHeight,
     maxDockedKeyboardHeight,
     currentSessionKeyboardHeight,

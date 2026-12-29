@@ -93,9 +93,13 @@ function IosReviewKeyboardAvoidingView({
     // The safe-area fallback is available before the first native layout. Once
     // mounted, measure the actual screen bottom to support embedded review panes.
     const frame = measure(viewRef);
+    // A lower split pane can report a display-relative pageY. Its parent
+    // already consumes the bottom safe area, even when that frame extends
+    // beyond the local window. Never charge the inset twice.
+    const safeBottom = windowHeight - bottomInset;
     const viewBottom = frame && frame.height > 0
-      ? Math.min(windowHeight, frame.pageY + frame.height)
-      : windowHeight - bottomInset;
+      ? Math.min(safeBottom, frame.pageY + frame.height)
+      : safeBottom;
     return {
       paddingBottom:
         basePaddingBottom +
