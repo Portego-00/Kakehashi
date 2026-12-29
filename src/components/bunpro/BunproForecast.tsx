@@ -1,3 +1,5 @@
+import { MenuView, type MenuAction } from "@expo/ui/community/menu";
+import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -41,50 +43,48 @@ export default function BunproForecast({ refreshKey, ...props }: Props) {
     key === "wanikani" ? combined : track === "all" || track === key,
   );
 
+  const actions: MenuAction[] = sources.map((value) => ({
+    title: value,
+    state: source === value ? "on" : "off",
+  }));
+  if (active) {
+    actions.push({
+      title: "Bunpro reviews",
+      displayInline: true,
+      subactions: tracks.map((value) => ({
+        id: value,
+        title: value === "all" ? "All Bunpro" : labels[value],
+        state: track === value ? "on" : "off",
+      })),
+    });
+  }
+  const selection =
+    active && track !== "all" ? `${source} · ${labels[track]}` : source;
   const controls = connected ? (
-    <View style={styles.controls}>
-      <View accessibilityRole="tablist" style={[styles.sources, { backgroundColor: theme.backgroundColor }]}>
-        {sources.map((value) => (
-          <Pressable
-            key={value}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: source === value }}
-            onPress={() => setSource(value)}
-            style={[
-              styles.source,
-              source === value && { backgroundColor: theme.cardBackground, borderColor: theme.border },
-            ]}
-          >
-            <Text
-              adjustsFontSizeToFit
-              numberOfLines={1}
-              style={[styles.label, { color: source === value ? theme.textColor : theme.textSecondary }]}
-            >
-              {value}
-            </Text>
-          </Pressable>
-        ))}
+    <MenuView
+      testID="forecast-source-menu"
+      colorScheme={theme.isDark ? "dark" : "light"}
+      actions={actions}
+      onPressAction={({ nativeEvent: { event } }) => {
+        const nextSource = sources.find((value) => value === event);
+        const nextTrack = tracks.find((value) => value === event);
+        if (nextSource) setSource(nextSource);
+        if (nextTrack) setTrack(nextTrack);
+      }}
+    >
+      <View
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel="Forecast source and filters"
+        accessibilityValue={{ text: selection }}
+        style={styles.source}
+      >
+        <Text style={[styles.label, { color: theme.primary }]}>
+          {selection}
+        </Text>
+        <Ionicons name="chevron-down" size={15} color={theme.primary} />
       </View>
-      {active ? (
-        <View style={styles.line}>
-          {tracks.map((value) => (
-            <Pressable
-              key={value}
-              accessibilityRole="button"
-              accessibilityState={{ selected: track === value }}
-              onPress={() => setTrack(value)}
-              style={[styles.track, track === value && { borderColor: colors.grammar }]}
-            >
-              <Text
-                style={[styles.label, { color: track === value ? theme.textColor : theme.textSecondary }]}
-              >
-                {value === "all" ? "All Bunpro" : labels[value]}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
-    </View>
+    </MenuView>
   ) : undefined;
 
   return (
@@ -214,25 +214,7 @@ export default function BunproForecast({ refreshKey, ...props }: Props) {
 }
 
 const styles = StyleSheet.create({
-  controls: { marginBottom: 14 },
-  sources: { flexDirection: "row", padding: 3, borderRadius: 12 },
-  source: {
-    flex: 1,
-    minHeight: 40,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "transparent",
-    borderRadius: 10,
-  },
-  track: {
-    flex: 1,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    borderBottomWidth: 2,
-    borderColor: "transparent",
-  },
+  source: { flexDirection: "row", alignItems: "center", gap: 5, minHeight: 44 },
   label: { fontSize: 14, fontWeight: "600", fontVariant: ["tabular-nums"] },
   total: { fontSize: 26, fontWeight: "700", fontVariant: ["tabular-nums"] },
   line: { flexDirection: "row", alignItems: "center", gap: 5 },
