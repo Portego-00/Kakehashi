@@ -27,6 +27,8 @@ const mockMarkReviewSubmittedInAssignmentCaches = jest.fn(
 const mockRefresh = jest.fn(async () => {});
 let mockHonorReviewExclusions = false;
 let mockReviewOrder = "lowestLevelFirst";
+let mockBackToBackQuestions = true;
+let mockWrapUpTarget = 10;
 let mockAnkiCardMode = false;
 let mockAnkiGroupQuestions = false;
 let mockAnkiUndoEnabled = false;
@@ -128,7 +130,7 @@ jest.mock("../../src/utils/store", () => ({
     reviewTypeOrderEnabled: false,
     prioritizeCriticalItems: false,
     acceptUserSynonymsAsAnswers: mockAcceptUserSynonymsAsAnswers,
-    backToBackQuestions: true,
+    backToBackQuestions: mockBackToBackQuestions,
     reviewQuestionOrderEnabled: true,
     meaningFirst: true,
     srsProgressionCardDisplayMode: mockSrsDisplayMode,
@@ -138,7 +140,7 @@ jest.mock("../../src/utils/store", () => ({
     reviewPresetsEnabled: mockReviewPresetsEnabled,
     reviewPresets: mockReviewPresets,
     learningPages: mockLearningPages,
-    reviewWrapUpTargetSubjects: 10,
+    reviewWrapUpTargetSubjects: mockWrapUpTarget,
     autoplayVocabularyAudio: false,
     showAnswerStopSubjectDetails: false,
     showVocabContextSentencesInReviews: false,
@@ -284,6 +286,8 @@ describe("review parent manual-correction accounting", () => {
     mockDashboard.subjects.splice(1);
     mockDashboard.assignments.splice(1);
     mockReviewOrder = "lowestLevelFirst";
+    mockBackToBackQuestions = true;
+    mockWrapUpTarget = 10;
     mockAnkiCardMode = false;
     mockAnkiGroupQuestions = false;
     mockAnkiUndoEnabled = false;
@@ -343,6 +347,44 @@ describe("review parent manual-correction accounting", () => {
         },
       },
     });
+  });
+
+  it("wraps up every half-answered subject when retries push the session over the target", async () => {
+    mockBackToBackQuestions = false;
+    mockWrapUpTarget = 5;
+    addCachedReviews(7);
+    // Space readings four questions apart, then send missed readings to the back.
+    const random = jest.spyOn(Math, "random").mockReturnValue(0.6);
+    try {
+      const screen = render(<ReviewScreen />);
+      await waitFor(() => expect(currentQuestion().isWrapUpAvailable).toBe(true));
+      random.mockReturnValue(0.99);
+
+      const started = new Set<number>();
+      for (let i = 0; i < 9; i++) {
+        const { item, questionType } = currentQuestion();
+        if (questionType === "meaning") started.add(item.id);
+        await answerCurrent(questionType === "meaning", questionType === "reading");
+      }
+      expect(started.size).toBe(5);
+      expect(mockPersistProgress).not.toHaveBeenCalled();
+      const current = currentQuestion().item.id;
+      expect(started.has(current)).toBe(false);
+
+      act(() => currentQuestion().onWrapUp!());
+      expect(currentQuestion().item.id).toBe(current);
+      expect(currentQuestion().remainingSubjectsCount).toBe(6);
+      // Five pending readings and both sides of the current subject.
+      for (let i = 0; i < 7; i++) await answerCurrent(true);
+      expect(screen.getByText("Results")).toBeTruthy();
+      const saved = mockPersistProgress.mock.calls.map(([payload]) =>
+        (payload as { assignmentId: number }).assignmentId,
+      );
+      expect(saved).toHaveLength(6);
+      expect(new Set(saved)).toEqual(new Set([...started, current]));
+    } finally {
+      random.mockRestore();
+    }
   });
 
   describe("opt-in Anki undo", () => {

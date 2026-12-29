@@ -1,5 +1,6 @@
 import {
   buildReviewQuestionQueue,
+  hasReadingQuestion,
   shouldGroupReviewQuestions,
   sortReviewItemsForQueue,
   type OrderableReviewItem,
@@ -23,4 +24,38 @@ export function reorderPendingReviewSession<T extends OrderableReviewItem & { su
     return question.type === "meaning" ? !item.meaningDone : !item.readingDone;
   });
   return current ? [current, ...remaining] : remaining;
+}
+
+export function getPartialReviewIds(
+  items: readonly (OrderableReviewItem & { meaningDone: boolean; readingDone: boolean })[],
+): Set<number> {
+  return new Set(
+    items
+      .filter(item => item.meaningDone !== item.readingDone && hasReadingQuestion(item))
+      .map(item => item.id),
+  );
+}
+
+/** The queue starts with the visible question. Only new subjects are limited by the target. */
+export function partitionReviewWrapUp(
+  queue: readonly ReviewQueueQuestion[],
+  target: number,
+  partialIds: ReadonlySet<number>,
+) {
+  const selected = new Set<number>();
+  if (queue.length) selected.add(queue[0].itemId);
+  for (const { itemId } of queue) {
+    if (partialIds.has(itemId)) selected.add(itemId);
+  }
+  for (const { itemId } of queue) {
+    if (selected.size >= target) break;
+    selected.add(itemId);
+  }
+
+  const kept: ReviewQueueQuestion[] = [];
+  const deferred: ReviewQueueQuestion[] = [];
+  for (const question of queue) {
+    (selected.has(question.itemId) ? kept : deferred).push(question);
+  }
+  return { kept, deferred };
 }

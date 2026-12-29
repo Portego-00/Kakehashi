@@ -366,7 +366,7 @@ describe('CustomReview Screen', () => {
     expect(getAllSubjects).not.toHaveBeenCalled();
   });
 
-  it('should toggle custom review wrap up back to the full queue', async () => {
+  function renderTwelveReviews() {
     const subjects = Array.from({ length: 12 }, (_, index) => ({
       id: 1001 + index,
       object: 'kanji',
@@ -402,7 +402,11 @@ describe('CustomReview Screen', () => {
       data: assignments,
     });
 
-    const { getByText } = render(<CustomReviewScreen />);
+    return render(<CustomReviewScreen />);
+  }
+
+  it('should toggle custom review wrap up back to the full queue', async () => {
+    const { getByText } = renderTwelveReviews();
 
     await waitFor(() => {
       expect(getByText('Wrap Up (12 left)')).toBeTruthy();
@@ -419,6 +423,28 @@ describe('CustomReview Screen', () => {
     await waitFor(() => {
       expect(getByText('Wrap Up (12 left)')).toBeTruthy();
     });
+  });
+
+  it('keeps ten pending readings plus the current subject when wrapping up', async () => {
+    (useSettingsStore as unknown as jest.Mock).mockReturnValue({
+      backToBackQuestions: true, reviewQuestionOrderEnabled: true, meaningFirst: true,
+    });
+    const screen = renderTwelveReviews();
+    await screen.findByText('Wrap Up (12 left)');
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0.99);
+    try {
+      // Send every missed reading to the back of the queue.
+      for (let i = 0; i < 10; i++) {
+        act(() => mockReviewProps.onAnswer(mockReviewProps.item, 'meaning', true, false, false));
+        act(() => mockReviewProps.onAnswer(mockReviewProps.item, 'reading', false, true, false));
+      }
+      const current = mockReviewProps.item.id;
+      fireEvent.press(screen.getByText('Wrap Up (12 left)'));
+      expect(screen.getByText('Wrapping Up (11 left)')).toBeTruthy();
+      expect(mockReviewProps.item.id).toBe(current);
+    } finally {
+      random.mockRestore();
+    }
   });
 
   it.each([[false, true], [true, false], [false, false]])('retries a grouped practice mistake (%s/%s) once (#111)', async (meaningCorrect, readingCorrect) => {

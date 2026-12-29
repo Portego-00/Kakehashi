@@ -26,6 +26,10 @@ import {
 import type { Subject as WaniKaniSubject } from "../../src/types/wanikani";
 import { getAllSubjects } from "../../src/utils/cache";
 import {
+  getPartialReviewIds,
+  partitionReviewWrapUp,
+} from "../../src/utils/review-session-ordering";
+import {
   buildReviewQuestionQueue,
   generateReviewQuestions,
   sortReviewItemsForQueue,
@@ -597,75 +601,13 @@ export default function CustomReviewScreen() {
 
     setIsWrapUpMode(true);
 
-    // Build all remaining questions excluding the current one to avoid duplication
-    const remainingInActive = currentQuestion ? activeQueue.slice(1) : activeQueue.slice();
-    const questionsAfterCurrent = [...remainingInActive];
-
-    // Ordered unique subject ids as they appear
-    const orderedSubjectIds: number[] = [];
-    for (const q of questionsAfterCurrent) {
-      if (!orderedSubjectIds.includes(q.itemId)) orderedSubjectIds.push(q.itemId);
-    }
-
-    // Helpers to inspect subject completion state
-    const isSubjectPartial = (subjectId: number): boolean => {
-      const item = reviewItems.find(it => it.id === subjectId);
-      if (!item) return false;
-      const isRadical = item.subject.object === 'radical';
-      const hasNoReading = !item.subject.data.readings || item.subject.data.readings.length === 0;
-      if (isRadical || hasNoReading) return false;
-      return (item.meaningDone && !item.readingDone) || (!item.meaningDone && item.readingDone);
-    };
-
-    const isSubjectNotStarted = (subjectId: number): boolean => {
-      const item = reviewItems.find(it => it.id === subjectId);
-      if (!item) return false;
-      const isRadical = item.subject.object === 'radical';
-      const hasNoReading = !item.subject.data.readings || item.subject.data.readings.length === 0;
-      if (isRadical || hasNoReading) {
-        return !item.meaningDone;
-      }
-      return !item.meaningDone && !item.readingDone;
-    };
-
-    // Build target subjects list up to WRAP_UP_TARGET_SUBJECTS
-    const targetSubjectIds: number[] = [];
-    const pushTarget = (sid: number) => {
-      if (!targetSubjectIds.includes(sid) && targetSubjectIds.length < WRAP_UP_TARGET_SUBJECTS) {
-        targetSubjectIds.push(sid);
-      }
-    };
-
-    // Include current subject if any
-    if (currentQuestion) pushTarget(currentQuestion.itemId);
-
-    // Prioritize partials by queue order
-    for (const sid of orderedSubjectIds) {
-      if (isSubjectPartial(sid)) pushTarget(sid);
-      if (targetSubjectIds.length >= WRAP_UP_TARGET_SUBJECTS) break;
-    }
-
-    // Fill with not-started subjects
-    for (const sid of orderedSubjectIds) {
-      if (!isSubjectPartial(sid) && isSubjectNotStarted(sid)) pushTarget(sid);
-      if (targetSubjectIds.length >= WRAP_UP_TARGET_SUBJECTS) break;
-    }
-
-    // Fallback to any other pending subjects
-    for (const sid of orderedSubjectIds) {
-      if (!targetSubjectIds.includes(sid)) pushTarget(sid);
-      if (targetSubjectIds.length >= WRAP_UP_TARGET_SUBJECTS) break;
-    }
-
-    // Filter remaining questions to only selected subjects
-    const filteredRemaining = questionsAfterCurrent.filter(q => targetSubjectIds.includes(q.itemId));
-    wrapUpDeferredQuestionsRef.current = questionsAfterCurrent.filter(
-      q => !targetSubjectIds.includes(q.itemId)
+    const { kept, deferred } = partitionReviewWrapUp(
+      activeQueue,
+      WRAP_UP_TARGET_SUBJECTS,
+      getPartialReviewIds(reviewItems),
     );
-
-    // Rebuild active queue: keep current question, then filtered remainder
-    const newActive = currentQuestion ? [currentQuestion, ...filteredRemaining] : filteredRemaining;
-    setActiveQueue(newActive);
+    wrapUpDeferredQuestionsRef.current = deferred;
+    setActiveQueue(kept);
   }, [isWrapUpMode, activeQueue, currentQuestion, reviewItems]);
 
   // Move to the next question
