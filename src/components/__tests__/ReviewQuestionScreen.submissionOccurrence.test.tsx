@@ -4183,50 +4183,6 @@ describe("review layout with context and long buttonless answers", () => {
   const proMax = { ...iphone, width: 440, height: 956 };
   const cover = { width: 466, height: 678, insets: DUO_COVER_INSETS };
 
-  const itOnIos = Platform.OS === "ios" ? it : it.skip;
-  itOnIos.each([470, 575])("fits a portrait keyboard below a video in a %ipt Duo window", async (height) => {
-    const screen = Dimensions.get("screen");
-    const width = 669;
-    const insets = { top: 0, bottom: 20, left: 0, right: 0 };
-    try {
-      await withDuoReviewHarness(
-        { width, height, insets, settings: { reviewAutoShrinkPrompt: false, showReviewItemLevelAndSrsStage: true } },
-        ({ emitKeyboard, setViewport }) => {
-          act(() => Dimensions.set({ window: Dimensions.get("window"), screen: { ...screen, width: 669, height: 951 } }));
-          mockNativeKeyboardState.value = 2;
-          mockNativeKeyboardHeight.value = 311;
-          // The lower pane starts below the video in display coordinates.
-          mockReviewNativeFrame = { pageY: 951 - height + 44, height: height - 44 - insets.bottom };
-          const view = render(<ReviewQuestionScreen item={item} questionType="reading" onAnswer={jest.fn()} />);
-          try {
-            const input = view.getByTestId("answer-input");
-            const answer = () => StyleSheet.flatten(view.getByTestId("review-answer-container").props.style);
-            const size = () => view.UNSAFE_getByType(ReviewPromptCharacters).props.size;
-            emitKeyboard("keyboardDidShow", { width, height: 355, screenX: 0, screenY: height - 355 });
-            expect(answer().flex).toBe(2);
-            const pane = view.UNSAFE_getAllByType(View).find((node) => {
-              const style = StyleSheet.flatten(node.props.style);
-              return style?.padding === 16 && style.flex === 1;
-            });
-            expect(StyleSheet.flatten(pane!.props.style).paddingBottom).toBe(355 - insets.bottom + 10);
-            const headerAndPadding = height === 470 ? 44 : 80;
-            expect(Math.ceil(size() * 1.45)).toBeLessThanOrEqual(height - 355 - headerAndPadding - 10);
-            expect(view.getByTestId("answer-input")).toBe(input);
-            emitKeyboard("keyboardDidChangeFrame", { height: 0, width, screenX: 0, screenY: height });
-            setViewport(669, 951, { ...insets, top: 84 });
-            expect(answer().flex).not.toBe(2);
-            expect(view.getByTestId("answer-input")).toBe(input);
-          } finally {
-            mockReviewNativeFrame = null;
-            view.unmount();
-          }
-        },
-      );
-    } finally {
-      act(() => Dimensions.set({ window: Dimensions.get("window"), screen }));
-    }
-  });
-
   it("keeps the input above a taller Kana keyboard when the open controller height is stale", async () => {
     await withDuoReviewHarness(iphone, ({ emitKeyboard }) => {
       mockNativeKeyboardState.value = 2;

@@ -4,7 +4,7 @@ import ReviewKeyboardAvoidingView from "../ReviewKeyboardAvoidingView";
 
 type Props = Pick<
   React.ComponentProps<typeof ReviewKeyboardAvoidingView>,
-  "behavior" | "bottomInset" | "children" | "enabled" | "style" | "testID" | "windowHeight" | "settledKeyboardHeight"
+  "behavior" | "bottomInset" | "children" | "enabled" | "style" | "testID" | "windowHeight"
 > & {
   androidKeyboardHeight: number;
 };

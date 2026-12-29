@@ -60,7 +60,6 @@ jest.mock("react-native-reanimated", () => {
   const { View } = jest.requireActual<typeof import("react-native")>("react-native");
   return {
     __esModule: true, default: { View }, useReducedMotion: () => false,
-    KeyboardState: { OPEN: 2 },
     useSharedValue: (value: number) => React.useRef(mockCreateSharedValue(value)).current,
     useAnimatedRef: () => React.useRef(null), measure: () => mockReviewNativeFrame,
     useAnimatedStyle: (factory: () => object) => {
@@ -1347,38 +1346,6 @@ function withBunproDuoHarness(
     act(() => Dimensions.set({ window: originalWindow }));
   }
 }
-
-itOnIOS("uses the portrait keyboard overlap while studying below a video on Duo", () => {
-  const screen = Dimensions.get("screen");
-  try {
-    withBunproDuoHarness(42, { width: 669, height: 575 }, ({ view, emitFrame, setWindow }) => {
-      const input = view.getByLabelText("Bunpro answer");
-      fireEvent.changeText(input, "ね");
-      act(() => Dimensions.set({ window: Dimensions.get("window"), screen: { ...screen, width: 669, height: 951 } }));
-      mockNativeKeyboardState.value = 2;
-      mockNativeKeyboardHeight.value = 311;
-      act(() => emitFrame({ height: 355, width: 669, screenX: 0, screenY: 220 }));
-      const pane = () => StyleSheet.flatten(view.getByTestId("bunpro-review-keyboard-pane").props.style);
-      expect(pane().paddingBottom).toBe(355);
-      expect(pane().flexDirection).toBe("row");
-      setWindow(669, 470);
-      act(() => Dimensions.set({ window: Dimensions.get("window"), screen: { ...screen, width: 669, height: 951 } }));
-      act(() => emitFrame({ height: 355, width: 669, screenX: 0, screenY: 115 }));
-      expect(pane().paddingBottom).toBe(355);
-      expect(view.queryByTestId("bunpro-review-metadata")).toBeNull();
-      expect(StyleSheet.flatten(view.getByTestId("bunpro-answer-controls").props.style).flexDirection).toBe("row");
-      expect(view.getByLabelText("Bunpro answer")).toBe(input);
-      act(() => emitFrame({ height: 0, width: 669, screenX: 0, screenY: 470 }));
-      setWindow(669, 951);
-      expect(pane().flexDirection).not.toBe("row");
-      expect(view.getByLabelText("Bunpro answer")).toBe(input);
-      expect(input.props.value).toBe("ね");
-      expect(updateBunproReview).not.toHaveBeenCalled();
-    });
-  } finally {
-    act(() => Dimensions.set({ window: Dimensions.get("window"), screen }));
-  }
-});
 
 itOnIOS("adapts Bunpro review layout for iPhone Duo cover portrait and landscape while tracking keyboard frame jumps", () => {
   withBunproDuoHarness(42, null, ({ view, question, setWindow, emitFrame }) => {

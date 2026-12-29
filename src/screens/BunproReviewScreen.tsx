@@ -935,9 +935,6 @@ export default function BunproReviewScreen({
   const selfAssessment = pendingOutcome ? Boolean(pendingOutcome.selfAssessed) : Boolean(ankiEnabled && (!ankiScope || ankiScope === "both" || ankiScope === questionKind));
   const {
     iosKeyboardAvoidingEnabled,
-    isStackedPhoneWindow,
-    isTrustedLiveKeyboardHeight,
-    activeKeyboardHeight,
     sizingKeyboardHeight,
     androidKeyboardHeight,
     syncAndroidKeyboardMetrics,
@@ -947,13 +944,12 @@ export default function BunproReviewScreen({
     bottomInset: insets.bottom,
     useDockedBudget: !selfAssessment,
   });
-  // A portrait keyboard can leave even less room than landscape below a video.
-  const compactSplit = adaptiveDuoReviewLayout && isStackedPhoneWindow &&
-    isTrustedLiveKeyboardHeight && !selfAssessment &&
-    windowHeight - activeKeyboardHeight - insets.top < 280;
+  // Matches ReviewQuestionScreen's <=500pt short-landscape side-by-side breakpoint
+  // (covers Duo Cover Landscape 466pt and standard phone landscape).
   const isShortLandscape =
-    compactSplit || (adaptiveDuoReviewLayout && windowWidth > windowHeight &&
-      windowHeight <= FOLDABLE_LAYOUT_METRICS.shortLandscapeMaxHeight);
+    adaptiveDuoReviewLayout &&
+    windowWidth > windowHeight &&
+    windowHeight <= FOLDABLE_LAYOUT_METRICS.shortLandscapeMaxHeight;
   const reclaimRightRail =
     adaptiveDuoReviewLayout &&
     duoPosture.hasReclaimableRightRail &&
@@ -1563,8 +1559,7 @@ export default function BunproReviewScreen({
   const footerTop = windowHeight - insets.bottom - effectiveKeyboardInset - footerHeight;
   const protectFooter = reclaimRightRail && footerTop < systemOcclusion.topRightRailOcclusionBottom + 4;
   const toolWidth = windowWidth - insets.left - (reclaimRightRail && !protectFooter ? 0 : insets.right);
-  const wideReview = compactSplit ||
-    (toolWidth >= 620 && windowHeight > FOLDABLE_LAYOUT_METRICS.shortLandscapeMaxHeight);
+  const wideReview = toolWidth >= 620 && windowHeight > FOLDABLE_LAYOUT_METRICS.shortLandscapeMaxHeight;
   // Match WaniKani's header beside the clock so the chip clears the divider.
   const { inlineHeaderPadding, headerBottom } = resolveReviewOverlayTopAnchor(
     insets, windowWidth, windowHeight, systemOcclusion.topRightHeaderOcclusionWidth,
@@ -1605,7 +1600,7 @@ export default function BunproReviewScreen({
   function tool(label: string, title: string, icon: React.ComponentProps<typeof Ionicons>["name"], onPress: () => void, disabled = false) {
     return (
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={label} disabled={disabled || isSubmitting}
-        style={[styles.tool, compactTools && styles.compactTool, compactSplit && styles.splitTool, (disabled || isSubmitting) && styles.disabled]} onPress={onPress}>
+        style={[styles.tool, compactTools && styles.compactTool, (disabled || isSubmitting) && styles.disabled]} onPress={onPress}>
         <Ionicons name={icon} size={20} color={theme.textColor} />
         {showToolLabels ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.4} style={[styles.toolText, compactTools && styles.compactToolText, { color: theme.textColor }]}>{title}</Text> : null}
       </TouchableOpacity>
@@ -1777,7 +1772,6 @@ export default function BunproReviewScreen({
         style={[
           styles.header,
           isCompactVerticalLayout && styles.headerCompact,
-          compactSplit && { paddingVertical: 0 },
           {
             borderBottomColor: inputBorder,
             paddingLeft: (compactHeader ? 4 : 12) + insets.left,
@@ -1871,12 +1865,11 @@ export default function BunproReviewScreen({
           {stageIndicator}
         </View>
       ) : null}
-      {!mixed && !compactSplit ? <ReviewPreviousAnswerCard answer={previousAnswer} /> : null}
+      {!mixed ? <ReviewPreviousAnswerCard answer={previousAnswer} /> : null}
       <ReviewShortcuts enabled={shortcutsEnabled && isActive && !reviewSettingsOpen && selfAssessment} questionKey={occurrenceId} onKey={handleShortcut} />
       <ReviewSettingsSheet provider={mixed ? "mixed" : "bunpro"} visible={reviewSettingsOpen} onClose={() => setReviewSettingsOpen(false)} />
       <BunproKeyboardPane
         androidKeyboardHeight={androidKeyboardHeight}
-        settledKeyboardHeight={isTrustedLiveKeyboardHeight ? activeKeyboardHeight : 0}
         testID="bunpro-review-keyboard-pane"
         bottomInset={insets.bottom}
         windowHeight={windowHeight}
@@ -1907,7 +1900,6 @@ export default function BunproReviewScreen({
           contentContainerStyle={[
             styles.promptArea,
             (compactPrompt || isCompactVerticalLayout) && styles.promptAreaCompact,
-            compactSplit && { paddingVertical: 0 },
             selfAssessment && { paddingHorizontal: 16, paddingBottom: 8 },
             reclaimRightRail && { paddingHorizontal: 16 },
           ]}
@@ -1974,7 +1966,7 @@ export default function BunproReviewScreen({
 
           {prioritizeVerdict && verdict}
           {translationRuns.length > 0 && (!selfAssessment || answerRevealed || (questionKind !== "meaning" && hintLevel >= 1)) ? (
-            <Text accessibilityElementsHidden={!answerRevealed && (questionKind === "meaning" || hintLevel < 1)} importantForAccessibility={!answerRevealed && (questionKind === "meaning" || hintLevel < 1) ? "no-hide-descendants" : "auto"} style={[scaleBunproText(styles.translationText, studyScale), compactPrompt && styles.compactTranslation, compactSplit && { marginTop: 2 }, { color: theme.textColor, opacity: answerRevealed || (questionKind !== "meaning" && hintLevel >= 1) ? 1 : 0 }]}>
+            <Text accessibilityElementsHidden={!answerRevealed && (questionKind === "meaning" || hintLevel < 1)} importantForAccessibility={!answerRevealed && (questionKind === "meaning" || hintLevel < 1) ? "no-hide-descendants" : "auto"} style={[scaleBunproText(styles.translationText, studyScale), compactPrompt && styles.compactTranslation, { color: theme.textColor, opacity: answerRevealed || (questionKind !== "meaning" && hintLevel >= 1) ? 1 : 0 }]}>
               {translationRuns.map((run, index) => (
                 <Text
                   key={`${index}-${run.strong ? "strong" : "plain"}`}
@@ -2087,7 +2079,6 @@ export default function BunproReviewScreen({
             inlineTools && styles.wideBottom,
             (isCompactVerticalLayout || largeText) && styles.bottomAreaCompact,
             isShortLandscape && !selfAssessment && styles.bottomAreaCompactLandscape,
-            compactSplit && answerRevealed && { flex: 2.5 },
           ]}
         >
           {outboxState.failure ? <View accessibilityRole="alert">
@@ -2109,11 +2100,11 @@ export default function BunproReviewScreen({
               <Text style={{ color: theme.textColor }}>Continue without saving</Text>
             </TouchableOpacity> : null}
           </View> : null}
-          <View testID="bunpro-answer-controls" style={[inlineTools ? styles.inlineControls : styles.stackedControls, compactSplit && { gap: 4 }]}>
+          <View testID="bunpro-answer-controls" style={inlineTools ? styles.inlineControls : styles.stackedControls}>
             {showTools ? (
-              <View testID="bunpro-review-toolbar" style={[styles.resultActionsRow, inlineTools && !compactSplit && styles.inlineTools]}>
+              <View testID="bunpro-review-toolbar" style={[styles.resultActionsRow, inlineTools && styles.inlineTools]}>
                 {reviewableKind === "grammar" ? (
-                  <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Hint level ${hintLevel} of 4`} disabled={isSubmitting} style={[styles.tool, compactTools && styles.compactTool, compactSplit && styles.splitTool]} onPress={() => setHintLevel(level => (level + 1) % 5)}>
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Hint level ${hintLevel} of 4`} disabled={isSubmitting} style={[styles.tool, compactTools && styles.compactTool]} onPress={() => setHintLevel(level => (level + 1) % 5)}>
                     <Text allowFontScaling={false} numberOfLines={1} style={[styles.hintDots, { color: theme.textColor }]}>{ "●".repeat(hintLevel)}{"○".repeat(4 - hintLevel)}</Text>
                     {showToolLabels ? <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1.4} style={[styles.toolText, compactTools && styles.compactToolText, { color: theme.textColor }]}>Hints</Text> : null}
                   </TouchableOpacity>
@@ -2161,7 +2152,7 @@ export default function BunproReviewScreen({
                       style={styles.submitButton} onPress={voice.listening ? voice.stop : voice.start}>
                       <Ionicons name={voice.listening ? "stop-circle" : "mic-outline"} size={22} color={voice.listening ? accent : mutedColor} />
                     </TouchableOpacity>
-                  ) : !compactSplit ? <View style={styles.inputSideSpacer} /> : null
+                  ) : <View style={styles.inputSideSpacer} />
                 )}
                 <KanaInput
                   ref={inputRef}
@@ -2241,7 +2232,7 @@ export default function BunproReviewScreen({
                 </TouchableOpacity>
               </View>
             )}
-            {inlineTools ? <View style={[styles.resultActionsRow, !compactSplit && styles.inlineTools]}>{secondaryTools}</View> : null}
+            {inlineTools ? <View style={[styles.resultActionsRow, styles.inlineTools]}>{secondaryTools}</View> : null}
           </View>
         </View>
       </BunproKeyboardPane>
@@ -2546,7 +2537,6 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   compactTool: { flexDirection: "column", gap: 1 },
-  splitTool: { flex: 0, width: 44 },
   toolText: { fontSize: 14, fontWeight: "600", flexShrink: 1 },
   compactToolText: { fontSize: 11, textAlign: "center" },
   disabled: { opacity: 0.4 },

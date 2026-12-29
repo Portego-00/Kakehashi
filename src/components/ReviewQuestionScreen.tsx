@@ -1475,7 +1475,6 @@ export default function ReviewQuestionScreen({
     androidKeyboardHeight,
     postureKey,
     isIpadOrMacFormFactor,
-    isStackedPhoneWindow,
     shouldUseDockedKeyboardBudget,
     dockedKeyboardInset,
     syncAndroidKeyboardMetrics,
@@ -5065,17 +5064,10 @@ export default function ReviewQuestionScreen({
     adaptiveDuoReviewLayout &&
     (isDuoCoverPortraitSideRail ||
       (windowHeight > windowWidth && windowHeight <= 720));
-  const isPausedOnAnswer =
-    isPausedOnWrong || isPausedOnCloseAnswer || isPausedOnCorrect;
-  // In a top/bottom split the portrait keyboard can leave just 115pt for
-  // the header, prompt and answer. Keep the question type beside the input.
-  const splitRoom = windowHeight - activeKeyboardHeight - noteModalInsets.top;
-  const compactSplit = isStackedPhoneWindow && isTrustedLiveKeyboardHeight &&
-    !effectiveAnkiCardMode && !hideTypedAnswerInput && !audioPrompt &&
-    !isPausedOnAnswer && splitRoom < 280;
-  const inlineSplitAnswer = compactSplit && splitRoom < 180;
-  const questionContainerTopPadding = inlineSplitAnswer ? 0 : isCompactShortPortraitReview ? 8 : 16;
+  const questionContainerTopPadding = isCompactShortPortraitReview ? 8 : 16;
   const questionContainerBaseBottomPadding = Platform.OS === "ios" ? 0 : 16;
+  const isPausedForDock =
+    isPausedOnWrong || isPausedOnCloseAnswer || isPausedOnCorrect;
   const {
     extraWrapUpTextHeight,
     underWifiToolsBottom,
@@ -5105,7 +5097,7 @@ export default function ReviewQuestionScreen({
     effectiveAnkiCardMode,
     isContextHintVisible,
     isPausedWithDetailsSheet:
-      isPausedOnAnswer &&
+      isPausedForDock &&
       effectiveShowAnswerStopSubjectDetails &&
       pausedDetailsSheetVisible &&
       !effectiveAnkiCardMode,
@@ -5653,6 +5645,8 @@ export default function ReviewQuestionScreen({
     };
   });
 
+  const isPausedOnAnswer =
+    isPausedOnWrong || isPausedOnCloseAnswer || isPausedOnCorrect;
   const shouldUsePausedSubjectDetailsMode =
     effectiveShowAnswerStopSubjectDetails && isPausedOnAnswer && !effectiveAnkiCardMode;
   const shouldShowPausedSubjectDetails =
@@ -5760,7 +5754,7 @@ export default function ReviewQuestionScreen({
     isLandscape &&
     windowHeight <= FOLDABLE_LAYOUT_METRICS.shortLandscapeMaxHeight;
   const useCompactTypedLayout =
-    (isShortLandscapeReview || compactSplit) &&
+    isShortLandscapeReview &&
     !effectiveAnkiCardMode &&
     !hideTypedAnswerInput &&
     !shouldShowPausedSubjectDetails &&
@@ -5785,7 +5779,7 @@ export default function ReviewQuestionScreen({
   const paneHeightKeyboardClosed = Math.max(
     0,
     windowHeight -
-      (inlineSplitAnswer ? reviewHeaderBottom - 20 : reviewHeaderBottom) -
+      reviewHeaderBottom -
       noteModalInsets.bottom -
       questionContainerTopPadding -
       questionContainerBaseBottomPadding,
@@ -5807,12 +5801,12 @@ export default function ReviewQuestionScreen({
       normalizedAppTextScale > 1 ||
       (shouldUseDockedKeyboardBudget &&
         verticalSpaceAboveDockedKeyboard <= 320));
-  const useCompactMetadataRow = compactSplit || (
+  const useCompactMetadataRow =
     adaptiveDuoReviewLayout &&
     !effectiveAnkiCardMode &&
     !useCompactTypedLayout &&
     (isCompactVerticalReviewLayout ||
-      verticalSpaceAboveDockedKeyboard <= 440));
+      verticalSpaceAboveDockedKeyboard <= 440);
   const textScaleReserveFactor =
     1 + Math.max(0, normalizedAppTextScale - 1) * 0.85;
   const metadataWrapsTwoRowsAtLargeText =
@@ -5989,7 +5983,7 @@ export default function ReviewQuestionScreen({
     (subject.object === "vocabulary" ||
       subject.object === "kana_vocabulary");
   const hasVisiblePreviousAnswerBox =
-    !hidePreviousAnswer && !compactSplit && Boolean(previousAnswerItem || mixedPrevious);
+    !hidePreviousAnswer && Boolean(previousAnswerItem || mixedPrevious);
   const shouldShowSrsProgressionCard =
     !!srsProgression && srsProgressionCardDisplayMode !== "hidden";
   // Actual VocabularyFrequencyBadge height is 24pt (8pt marginTop + 16pt line height),
@@ -6726,15 +6720,6 @@ export default function ReviewQuestionScreen({
       : Number.POSITIVE_INFINITY;
   })();
   const effectivePromptCharacterSize = (() => {
-    // A compact split has a hard ceiling even with optional auto-shrink off.
-    // The prompt and answer must fit together without scrolling past the IME.
-    if (compactSplit) {
-      return Math.min(
-        baselinePromptCharacterSize,
-        compactTypedLeftColumnWidthCap,
-        Math.max(16, Math.floor(availablePromptHeight / (1.45 * promptTextScaleMultiplier))),
-      );
-    }
     if (!reviewAutoShrinkPrompt) return baselinePromptCharacterSize;
 
     const rawSize = !adaptiveDuoReviewLayout
@@ -7554,7 +7539,6 @@ export default function ReviewQuestionScreen({
                 ? { paddingRight: HEADER_SIDE_PADDING + noteModalInsets.right }
                 : null),
           },
-          inlineSplitAnswer && { paddingTop: noteModalInsets.top, paddingBottom: 0 },
         ]}
       >
         <View style={styles.headerActions}>
@@ -7891,7 +7875,7 @@ export default function ReviewQuestionScreen({
       )}
 
       {/* Previous Answered Item Box */}
-      {hasVisiblePreviousAnswerBox && (mixedPrevious ? (
+      {!hidePreviousAnswer && (mixedPrevious ? (
         <Animated.View testID="previous-answer-flying-box" style={[styles.answeredItemBox, { top: answeredItemTopMargin, left: answeredItemLeft }, answeredItemBoxStyle]} accessibilityLabel={`Previous ${mixedPrevious.source === "bunpro" ? "Bunpro" : "WaniKani"} answer: ${mixedPrevious.title}, ${mixedPrevious.correct ? "correct" : "incorrect"}`}>
           <View style={[styles.answeredItemBoxTouchable, { backgroundColor: mixedPrevious.source === "bunpro" ? "#cc5b5d" : theme.primary }]}>
             <Text numberOfLines={2} style={{ color: "white", fontSize: 18, textAlign: "center" }}>{mixedPrevious.title}</Text>
@@ -9087,7 +9071,6 @@ export default function ReviewQuestionScreen({
             >
             {!shouldUsePausedSubjectDetailsMode &&
               shouldShowReviewItemMetadataInLayout &&
-              (!compactSplit || verticalSpaceAboveDockedKeyboard >= answerBarHeight + 44) &&
               renderReviewMetadata(false, reviewMetadataNeedsRightRailClearance)}
 
             {/* Paused on wrong answer - show correct answer and actions */}
@@ -9466,12 +9449,11 @@ export default function ReviewQuestionScreen({
                 ],
               ]}
             >
-              <Animated.View style={[styles.inputGlowContainer, inputGlowStyle, inlineSplitAnswer && { flexDirection: "row" }, hideTypedAnswerInput && !isPausedOnAnswer && { flexShrink: 1 }]}>
+              <Animated.View style={[styles.inputGlowContainer, inputGlowStyle, hideTypedAnswerInput && !isPausedOnAnswer && { flexShrink: 1 }]}>
                 <View
                   style={[
                     styles.banner,
                     isCompactVerticalReviewLayout && styles.compactBanner,
-                    inlineSplitAnswer && styles.inlineSplitBanner,
                     questionType === "meaning"
                       ? styles.bannerMeaning
                       : styles.bannerReading,
@@ -9501,7 +9483,7 @@ export default function ReviewQuestionScreen({
                         },
                     ]}
                   >
-                    {!inlineSplitAnswer && getSubjectTypeLabel() + " "}
+                    {getSubjectTypeLabel()}{" "}
                     <Text style={styles.bannerTextBold}>
                       {questionTypeDisplayLabel}
                     </Text>
@@ -9536,12 +9518,11 @@ export default function ReviewQuestionScreen({
                     )}
                   </View>
                 ) : (
-                <View style={[styles.inputWrapper, inlineSplitAnswer && { flex: 1 }]}>
+                <View style={styles.inputWrapper}>
                   <KanaInput
                     ref={kanaInputRef}
                     style={[
                       styles.answerInput,
-                      inlineSplitAnswer && { borderTopRightRadius: 8, borderBottomLeftRadius: 0 },
                       questionType === "reading" && styles.answerInputReading,
                       isVoiceReviewEnabled &&
                         (isVoiceRecognizing
@@ -10024,12 +10005,6 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 8,
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
-  },
-  inlineSplitBanner: {
-    justifyContent: "center",
-    paddingVertical: 0,
-    borderTopRightRadius: 0,
-    borderBottomLeftRadius: 8,
   },
   compactBanner: {
     paddingVertical: 8,
