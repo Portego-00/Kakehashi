@@ -2,10 +2,8 @@
 import React from "react";
 import { act, fireEvent, render } from "@testing-library/react-native";
 import MainTabs from "../(app)/(tabs)/_layout";
-import BunproTabs from "../(app)/(bunpro-tabs)/_layout";
 
 const mockSearchFocus = jest.fn();
-const mockBunproSearchFocus = jest.fn();
 
 jest.mock("expo-router", () => {
   const React = require("react");
@@ -15,9 +13,7 @@ jest.mock("expo-router", () => {
     placeholder: string;
   };
   function SearchHeader({ options }: { options: MockHeaderOptions }) {
-    const focus = options.placeholder.includes("Bunpro")
-      ? mockBunproSearchFocus : mockSearchFocus;
-    React.useImperativeHandle(options.ref, () => ({ focus }), [focus]);
+    React.useImperativeHandle(options.ref, () => ({ focus: mockSearchFocus }), []);
     return <TextInput accessibilityLabel={options.placeholder} />;
   }
   function SearchContent() {
@@ -41,7 +37,6 @@ jest.mock("expo-router/native-tabs", () => {
   const React = require("react");
   const { View } = require("react-native");
   const MainSearch = require("../(app)/(tabs)/search/_layout").default;
-  const BunproSearch = require("../(app)/(bunpro-tabs)/bunpro-search/_layout").default;
   type MockTriggerProps = {
     name: string;
     children?: React.ReactNode;
@@ -57,12 +52,7 @@ jest.mock("expo-router/native-tabs", () => {
     { Icon: () => null, Label: () => null },
   );
   const NativeTabs = Object.assign(
-    ({ children }: { children: React.ReactNode }) => {
-      const bunpro = React.Children.toArray(children).some(
-        (child: React.ReactElement<MockTriggerProps>) => child.props.name === "bunpro-search",
-      );
-      return <View>{children}{bunpro ? <BunproSearch /> : <MainSearch />}</View>;
-    },
+    ({ children }: { children: React.ReactNode }) => <View>{children}<MainSearch /></View>,
     { Trigger },
   );
   return { NativeTabs };
@@ -70,6 +60,10 @@ jest.mock("expo-router/native-tabs", () => {
 jest.mock("expo-router/react-navigation", () => ({ useIsFocused: () => true }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("../../src/utils/nativeTabs", () => ({ supportsNativeTabs: () => true }));
+// The mocked native navigator uses iOS colors even under the Android Jest preset.
+jest.mock("react-native/Libraries/StyleSheet/PlatformColorValueTypesIOS", () => ({
+  DynamicColorIOS: ({ light }: { light: string }) => light,
+}));
 jest.mock("../../src/hooks/useTabNavigation", () => ({
   useTabNavigation: () => ({ direct: [{ id: "home", label: "Home" }], overflow: [] }),
 }));
@@ -84,38 +78,35 @@ beforeEach(() => {
 });
 afterEach(() => jest.useRealTimers());
 
-it.each([
-  { name: "WaniKani", Layout: MainTabs, tab: "search", placeholder: "Kanji, vocab, meanings, or radicals", focus: mockSearchFocus },
-  { name: "Bunpro", Layout: BunproTabs, tab: "bunpro-search", placeholder: "Search Bunpro grammar or vocabulary...", focus: mockBunproSearchFocus },
-])("attaches $name search only after the native tab finishes appearing", ({ Layout, tab, placeholder, focus }) => {
+it("attaches search only after the native tab finishes appearing", () => {
+  const placeholder = "Kanji, vocab, meanings, or radicals";
   // This tests the real tab/search layouts and their native lifecycle boundary.
   // UIKit's actual preview assertion is covered by the external simulator loop.
-  const screen = render(<Layout />);
+  const screen = render(<MainTabs />);
   fireEvent.changeText(screen.getByTestId("search-content-draft"), "keep this query");
   expect(screen.queryByLabelText(placeholder)).toBeNull();
-  fireEvent(screen.getByTestId(`native-tab-${tab}`), "willAppear");
+  fireEvent(screen.getByTestId("native-tab-search"), "willAppear");
   expect(screen.queryByLabelText(placeholder)).toBeNull();
 
-  fireEvent(screen.getByTestId(`native-tab-${tab}`), "didAppear");
+  fireEvent(screen.getByTestId("native-tab-search"), "didAppear");
   expect(screen.getByLabelText(placeholder)).toBeTruthy();
   act(() => jest.runOnlyPendingTimers());
-  expect(focus).toHaveBeenCalledTimes(1);
+  expect(mockSearchFocus).toHaveBeenCalledTimes(1);
   expect(screen.getByTestId("search-content-draft").props.value).toBe("keep this query");
 
-  fireEvent(screen.getByTestId(`native-tab-${tab}`), "didDisappear");
-  fireEvent(screen.getByTestId(`native-tab-${tab}`), "didAppear");
-  screen.rerender(<Layout />);
+  fireEvent(screen.getByTestId("native-tab-search"), "didDisappear");
+  fireEvent(screen.getByTestId("native-tab-search"), "didAppear");
+  screen.rerender(<MainTabs />);
   act(() => jest.runOnlyPendingTimers());
-  expect(focus).toHaveBeenCalledTimes(1);
+  expect(mockSearchFocus).toHaveBeenCalledTimes(1);
   expect(screen.getByLabelText(placeholder)).toBeTruthy();
   expect(screen.getByTestId("search-content-draft").props.value).toBe("keep this query");
 });
 
 it("keeps appearance readiness local to each mounted tab navigator", () => {
-  const screen = render(<><MainTabs /><BunproTabs /></>);
-  fireEvent(screen.getByTestId("native-tab-search"), "didAppear");
-  expect(screen.getByLabelText("Kanji, vocab, meanings, or radicals")).toBeTruthy();
-  expect(screen.queryByLabelText("Search Bunpro grammar or vocabulary...")).toBeNull();
+  const screen = render(<><MainTabs /><MainTabs /></>);
+  fireEvent(screen.getAllByTestId("native-tab-search")[0], "didAppear");
+  expect(screen.getAllByLabelText("Kanji, vocab, meanings, or radicals")).toHaveLength(1);
 
   screen.unmount();
   const reloaded = render(<MainTabs />);

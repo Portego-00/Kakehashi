@@ -48,6 +48,14 @@ function routeContext(useRealTabs = false): MemoryContext {
   }));
 }
 
+it("has one Home navigator and keeps Bunpro analytics inside the main tabs", () => {
+  const routes = routeFiles(appDirectory);
+  expect(routes.filter(route => /^\(app\)\/\([^)]+\)\/index$/.test(route))).toEqual(["(app)/(tabs)/index"]);
+  expect(routes).not.toContain("(app)/bunpro-analytics");
+  expect(routes).toContain("(app)/(tabs)/analytics");
+  expect(routes).toContain("(app)/review-search");
+});
+
 it("keeps the legacy search open when launched from Home", async () => {
   const screen = await renderRouter(routeContext(true), { initialUrl: "/" });
   await testRouter.push("/search");

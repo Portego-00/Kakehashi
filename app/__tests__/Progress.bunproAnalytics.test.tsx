@@ -105,6 +105,22 @@ it.each(["SomeoneElse", ""])("keeps standalone analytics available without Bunpr
   expect(screen.getByText("WaniKani review heatmap")).toBeTruthy();
 });
 
+it("offers Bunpro in the dedicated Analytics tab without a duplicate Level segment", async () => {
+  mockSettings.customTabOrder = ["home", "progress", "analytics"];
+  const level = render(<ProgressTab />);
+  await act(async () => {});
+  expect(level.queryByText("Analytics")).toBeNull();
+  expect(level.queryByText("Bunpro")).toBeNull();
+  level.unmount();
+
+  const analytics = render(<AnalyticsTab />);
+  await act(async () => {});
+  fireEvent.press(analytics.getByRole("tab", { name: "Bunpro" }));
+  expect(analytics.getByText("Bunpro analytics dashboard")).toBeTruthy();
+  fireEvent.press(analytics.getByRole("tab", { name: "WaniKani" }));
+  expect(analytics.getByText("WaniKani review heatmap")).toBeTruthy();
+});
+
 it("restores standalone WaniKani analytics when switching away from Portego", async () => {
   const screen = render(<AnalyticsTab />);
   await act(async () => {});

@@ -26,7 +26,6 @@ import { type ReviewPreset } from "../../../src/utils/review-presets";
 import CustomSrsDashboardCard from "../../../src/features/custom-srs/CustomSrsDashboardCard";
 import LoadingProgressBar from "../../../src/components/LoadingProgressBar";
 import OpenSourceModal from "../../../src/components/OpenSourceModal";
-import { BunproSwitchIcon } from "../../../src/components/SwitchModeIcons";
 import BunproHomeStudy from "../../../src/components/bunpro/BunproHomeStudy";
 import { UserAvatar } from "../../../src/components/UserAvatar";
 import { useBackgroundTasks } from "../../../src/contexts/BackgroundTasksContext";
@@ -1199,16 +1198,6 @@ export default function StudyTab() {
           </View>
         </View>
         <View style={styles.headerButtons}>
-          {canAccessBunpro && (
-            <GlassButton
-              onPress={() => router.push("/(app)/(bunpro-tabs)")}
-            >
-              <BunproSwitchIcon
-                size={20}
-                color={headerIconColor}
-              />
-            </GlassButton>
-          )}
           {Platform.OS !== "android" && (
             <GlassButton
               iconName="gift-outline"

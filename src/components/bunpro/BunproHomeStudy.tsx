@@ -1,4 +1,3 @@
-import BunproShortcuts from "./bunpro-shortcuts";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
@@ -8,7 +7,7 @@ import { useBunproDashboard } from "../../hooks/useBunproDashboard";
 import { getBunproLessonBatchSize, getBunproLessonProgress, getBunproQueueProgress, selectBunproLessonDeck, summarizeBunproQueue } from "../../utils/bunproQueue";
 import { useTheme } from "../../utils/theme";
 
-type Props = { wanikaniCount?: number; refreshKey?: number; dashboardFallback?: boolean };
+type Props = { wanikaniCount?: number; refreshKey?: number };
 type ReviewMode = "all" | "grammar" | "vocab";
 
 // Match the web study cards in both light and dark themes.
@@ -65,7 +64,7 @@ function CountBadge({ children }: { children: string }) {
 }
 
 /** Mounted only for eligible accounts, beside their normal study queues. */
-export default function BunproHomeStudy({ wanikaniCount, refreshKey, dashboardFallback }: Props) {
+export default function BunproHomeStudy({ wanikaniCount, refreshKey }: Props) {
   const { theme } = useTheme();
   const { eligible, status, due, queue, error, needsReconnect, refreshing, refresh } = useBunproDashboard({ scope: "home", refreshKey });
   const [expanded, setExpanded] = useState<"learn" | "review" | null>(null);
@@ -98,7 +97,6 @@ export default function BunproHomeStudy({ wanikaniCount, refreshKey, dashboardFa
         </Pressable>
       ) : (
         <>
-          {!dashboardFallback ? <BunproShortcuts /> : null}
           <View style={[styles.panel, { backgroundColor: cardColors.learn }]}>
             <View style={styles.topRow}>
               <Pressable accessibilityRole="button" accessibilityLabel="Start Bunpro lessons" onPress={() => startLessons(nextDeck?.deckId)} style={[styles.mainAction, styles.learnAction]}>

@@ -153,18 +153,6 @@ export interface BunproQueueResponse {
   included?: BunproJsonApiResource<BunproDeckAttributes>[];
 }
 
-export interface BunproDashboardPayload {
-  user: BunproUserResponse;
-  baseStats: BunproBaseStatsResponse;
-  jlptProgressMixed: BunproJlptProgressMixedResponse;
-  forecastDaily: BunproForecastDailyResponse;
-  forecastHourly: BunproForecastHourlyResponse;
-  srsLevelOverview: BunproSrsOverviewResponse;
-  reviewActivity: BunproReviewActivityResponse;
-  due: BunproDueResponse;
-  queue: BunproQueueResponse;
-}
-
 export interface BunproReviewablesSearchOptions {
   include_reviews: boolean;
   include_bookmarks: boolean;

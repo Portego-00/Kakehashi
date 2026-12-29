@@ -50,6 +50,15 @@ jest.mock('expo-router', () => {
 jest.mock('expo-router/react-navigation', () => ({ useIsFocused: () => mockFocused }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('../../src/utils/nativeTabs', () => ({ supportsNativeTabs: () => mockNativeTabs }));
+// The mocked native navigator uses iOS colors even under the Android Jest preset.
+jest.mock('react-native/Libraries/StyleSheet/PlatformColorValueTypesIOS', () => ({
+  DynamicColorIOS: ({ light }: { light: string }) => light,
+}));
+// Exercise Analytics overflow with the four slots used by native tabs.
+jest.mock('../../src/utils/tabNavigation', () => ({
+  ...jest.requireActual('../../src/utils/tabNavigation'),
+  getMaxTabsForDevice: () => mockNativeTabs ? 4 : 5,
+}));
 jest.mock('../../src/hooks/useFeatureFlags', () => ({ useFeatureFlag: () => true }));
 jest.mock('../../src/utils/theme', () => ({ useTheme: () => ({ themeMode: 'system', isDark: false, theme: {
   backgroundColor: '#fff', cardBackground: '#fff', textColor: '#000', textSecondary: '#555', primary: '#f09', border: '#ddd',
