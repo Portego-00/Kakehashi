@@ -16,7 +16,7 @@ export function useBunproApiKeyAdded(enabled = true): boolean {
     let active = true;
     void getStoredBunproApiToken().then((token) => {
       if (active) setHasApiKey(Boolean(token));
-    });
+    }, () => { if (active) setHasApiKey(false); });
 
     return () => {
       active = false;

@@ -1,7 +1,8 @@
+import type { BunproForecastData } from "../utils/bunpro-forecast";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { BunproDueResponse, BunproQueueResponse } from "../types/bunpro";
-import { BunproApiError, getActiveBunproApiToken, getBunproAnalytics, getBunproDue, getBunproQueue } from "../utils/bunproApi";
+import { BunproApiError, getActiveBunproApiToken, getBunproAnalytics, getBunproDue, getBunproForecastDaily, getBunproForecastHourly, getBunproQueue } from "../utils/bunproApi";
 import { bunproAnalyticsResources, type BunproAnalyticsData } from "../utils/bunproAnalytics";
 import { isPortegoUsername } from "../utils/portegoAccess";
 import { useAuthStore } from "../utils/store";
@@ -14,13 +15,15 @@ type Snapshot = {
   due: BunproDueResponse | null;
   queue: BunproQueueResponse | null;
   analytics: BunproAnalyticsData | null;
+  forecast: BunproForecastData | null;
+  needsReconnect: boolean;
   error: string | null;
   refreshing: boolean;
 };
-const empty = { token: null, due: null, queue: null, analytics: null, error: null, refreshing: false };
+const empty = { forecast: null, needsReconnect: false, token: null, due: null, queue: null, analytics: null, error: null, refreshing: false };
 
 /** Screen-scoped, read-only Bunpro data; no calls are made for other accounts. */
-export function useBunproDashboard({ scope = "home", enabled = true, refreshKey = 0 }: { scope?: "home" | "analytics"; enabled?: boolean; refreshKey?: number } = {}) {
+export function useBunproDashboard({ scope = "home", enabled = true, refreshKey = 0 }: { scope?: "home" | "analytics" | "forecast"; enabled?: boolean; refreshKey?: number } = {}) {
   const username = useAuthStore(state => state.userData?.username);
   const userId = useAuthStore(state => state.userData?.id);
   const wkToken = useAuthStore(state => state.apiToken);
@@ -31,7 +34,7 @@ export function useBunproDashboard({ scope = "home", enabled = true, refreshKey 
   const requestRef = useRef<{ id: number; controller: AbortController | null }>({ id: 0, controller: null });
   const tokenRef = useRef<string | null>(null);
   const currentAccountRef = useRef(accountKey);
-  currentAccountRef.current = accountKey;
+  useLayoutEffect(() => { currentAccountRef.current = accountKey; }, [accountKey]);
 
   const refresh = useCallback(async () => {
     requestRef.current.controller?.abort();
@@ -58,7 +61,18 @@ export function useBunproDashboard({ scope = "home", enabled = true, refreshKey 
         setSnapshot({ ...empty, accountKey, status: "loading", token, refreshing: true });
       }
       const options = { apiToken: token, signal: controller.signal };
-      if (scope === "analytics") {
+      if (scope === "forecast") {
+        const [due, daily, hourly] = await Promise.all([
+          getBunproDue(options), getBunproForecastDaily(options), getBunproForecastHourly(options),
+        ]);
+        const forecast = {
+          due: bunproAnalyticsResources.due.schema.parse(due),
+          daily: bunproAnalyticsResources.forecast.schema.parse(daily),
+          hourly: bunproAnalyticsResources.forecast.schema.parse(hourly),
+          loadedAt: Date.now(),
+        };
+        if (isCurrent()) setSnapshot({ ...empty, accountKey, token, status: "ready", due: forecast.due, forecast });
+      } else if (scope === "analytics") {
         const analytics = await getBunproAnalytics(options);
         if (isCurrent()) setSnapshot({ ...empty, accountKey, status: "ready", token, due: analytics.due, analytics });
       } else {
@@ -73,7 +87,7 @@ export function useBunproDashboard({ scope = "home", enabled = true, refreshKey 
       if (!isCurrent()) return;
       const invalidToken = error instanceof BunproApiError && [401, 403].includes(error.status);
       // Do not retain personal statistics after an authentication failure.
-      setSnapshot(previous => ({ ...(invalidToken || previous.accountKey !== accountKey ? empty : previous), accountKey, status: "error", refreshing: false, error: invalidToken ? "Your Bunpro API key needs reconnecting." : "Bunpro could not be refreshed. Please try again." }));
+      setSnapshot(previous => ({ ...(invalidToken || previous.accountKey !== accountKey ? empty : previous), accountKey, status: "error", refreshing: false, needsReconnect: invalidToken, error: invalidToken ? "Your Bunpro API key needs reconnecting." : "Bunpro could not be refreshed. Please try again." }));
     }
   }, [accountKey, eligible, enabled, scope]);
 
@@ -89,5 +103,5 @@ export function useBunproDashboard({ scope = "home", enabled = true, refreshKey 
   }, [refresh, refreshKey]));
 
   const visible = !eligible || !enabled ? { ...empty, status: "disabled" as const } : snapshot.accountKey === accountKey ? snapshot : { ...empty, status: "loading" as const };
-  return { status: visible.status, token: visible.token, due: visible.due, queue: visible.queue, analytics: visible.analytics, error: visible.error, refreshing: visible.refreshing, eligible, refresh };
+  return { forecast: visible.forecast, needsReconnect: visible.needsReconnect, status: visible.status, token: visible.token, due: visible.due, queue: visible.queue, analytics: visible.analytics, error: visible.error, refreshing: visible.refreshing, eligible, refresh };
 }

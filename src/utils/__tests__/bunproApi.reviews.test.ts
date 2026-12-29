@@ -3,6 +3,10 @@ import fetchMock from "jest-fetch-mock";
 import { updateBunproReview, getBunproCoverage, saveBunproCoverage } from "../bunproApi";
 import type { BunproReviewUpdateRequest } from "../../types/bunpro";
 
+jest.mock("../store", () => ({
+  useAuthStore: { getState: () => ({ isAuthenticated: true, userData: { username: "Portego", id: "123" } }) },
+}));
+
 const payload: BunproReviewUpdateRequest = {
   review_session_id: 3,
   correct: true,

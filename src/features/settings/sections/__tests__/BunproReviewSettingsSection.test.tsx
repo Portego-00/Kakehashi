@@ -1,3 +1,4 @@
+import { Alert, Linking, Platform } from "react-native";
 import React from "react";
 import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 
@@ -14,6 +15,9 @@ jest.mock("../../../../ui/settings/settings-section-surface", () => ({
   SettingsSectionSurface: jest.requireActual("react-native").View,
 }));
 
+jest.mock("react-native/Libraries/Linking/Linking", () => ({
+  __esModule: true, default: { openURL: jest.fn() },
+}));
 const mockAuth = { userData: { id: 1, username: "Portego" } };
 let mockFocused = true;
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -99,7 +103,7 @@ it("lets Portego connect without a key and reveals themed preferences after savi
     ["Bunpro keyboard shortcuts", false],
   ] as const) {
     const toggle = view.getByLabelText(label);
-    expect(toggle.props.onTintColor).toBe("#326ac0");
+    expect(Platform.OS === "android" ? toggle.props.trackColorForTrue : toggle.props.onTintColor).toBe("#326ac0");
     fireEvent(toggle, "valueChange", enabled);
   }
   expect(
@@ -111,6 +115,8 @@ it("lets Portego connect without a key and reveals themed preferences after savi
     answerFeedbackSoundEnabled: true,
     reviewKeyboardShortcutsEnabled: false,
   });
+  expect(view.queryByLabelText("Bunpro API key")).toBeNull();
+  fireEvent.press(view.getByText("Replace API key"));
   expect(view.getByLabelText("Bunpro API key").props.value).toBe("");
 });
 
@@ -123,7 +129,7 @@ it("rejects invalid keys without saving or enabling review settings", async () =
   await waitFor(() =>
     expect(
       view.getByText(
-        "That API key is invalid or Bunpro is unavailable right now.",
+        "Bunpro rejected this key. Copy a fresh API key and try again.",
       ),
     ).toBeTruthy(),
   );
@@ -136,7 +142,11 @@ it("removes a saved key and hides the preferences without resetting them", async
   useSettingsStore.getState().setBunproHideFurigana(true);
   const view = render(<BunproReviewSettingsSection />);
   await view.findByLabelText("Hide Bunpro furigana");
+  const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
   fireEvent.press(view.getByLabelText("Remove Bunpro API key"));
+  expect(clearBunproApiToken).not.toHaveBeenCalled();
+  await act(async () => alert.mock.calls[0][2]?.[1].onPress?.());
+  alert.mockRestore();
   await waitFor(() =>
     expect(view.getByText("Bunpro API key removed.")).toBeTruthy(),
   );
@@ -176,4 +186,17 @@ it("does not save a pending key after switching away from Portego", async () => 
   });
   expect(saveBunproApiToken).not.toHaveBeenCalled();
   expect(view.queryByText("Bunpro reviews")).toBeNull();
+});
+
+it("links to Bunpro and distinguishes an interrupted validation from a bad key", async () => {
+  const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  jest.mocked(validateBunproApiToken).mockRejectedValueOnce(new Error("offline"));
+  const view = render(<BunproReviewSettingsSection />);
+  fireEvent.press(await view.findByRole("link"));
+  expect(open).toHaveBeenCalledWith("https://bunpro.jp/settings/api");
+  open.mockRestore();
+  fireEvent.changeText(view.getByLabelText("Bunpro API key"), "new-key");
+  fireEvent.press(view.getByLabelText("Save Bunpro API key"));
+  expect(await view.findByText(/Couldn’t reach Bunpro/)).toBeTruthy();
+  expect(saveBunproApiToken).not.toHaveBeenCalled();
 });

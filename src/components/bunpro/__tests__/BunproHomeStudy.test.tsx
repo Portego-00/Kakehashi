@@ -24,7 +24,7 @@ const snapshot = () => ({
   eligible: true, status: "ready" as const, token: "test", refreshing: false,
   due: { total_due_grammar: 12, total_due_vocab: 8 },
   queue: { data: [{ id: "1", type: "deck_setting", attributes: { id: 1, user_id: 1, deck_id: 5, batch_size: 3, default_srs_level: 0, sorting_order: "default", daily_goal: 10, daily_goal_count_grammar: 2, daily_goal_count_vocab: 0 } }], included: [{ id: "5", type: "deck", attributes: { id: 5, slug: "n5", title: "N5 Grammar", grammar_count: 100, vocab_count: 0 } }] },
-  analytics: null, error: null, refresh: mockRefresh,
+  analytics: null, forecast: null, needsReconnect: false, error: null, refresh: mockRefresh,
 });
 
 beforeEach(() => { jest.clearAllMocks(); jest.mocked(useBunproDashboard).mockReturnValue(snapshot()); });
@@ -141,4 +141,24 @@ it("starts extra batches after the daily goal and displays six completed lessons
   const extras = screen.getAllByTestId("bunpro-extra-lesson-segment");
   expect(extras).toHaveLength(4);
   for (const segment of extras) expect(StyleSheet.flatten(segment.props.style).backgroundColor).toBe("#ff9e00");
+});
+
+it("offers dashboard, search, analytics and settings without switching providers", () => {
+  const view = render(<BunproHomeStudy />);
+  fireEvent.press(view.getByLabelText("Bunpro Analytics"));
+  expect(router.push).toHaveBeenLastCalledWith("/bunpro-analytics");
+  fireEvent.press(view.getByLabelText("Bunpro Search"));
+  expect(router.push).toHaveBeenLastCalledWith("/(app)/(bunpro-tabs)/bunpro-search");
+  fireEvent.press(view.getByLabelText("Bunpro Dashboard"));
+  expect(router.push).toHaveBeenLastCalledWith("/(app)/(bunpro-tabs)");
+  fireEvent.press(view.getByLabelText("Bunpro connection and settings"));
+  expect(router.push).toHaveBeenLastCalledWith({ pathname: "/settings", params: { scrollTo: "bunproReviews" } });
+});
+
+it("replaces study actions with reconnect when the saved key expires", () => {
+  jest.mocked(useBunproDashboard).mockReturnValue({ ...snapshot(), token: null, status: "error", needsReconnect: true });
+  const view = render(<BunproHomeStudy />);
+  expect(view.queryByLabelText("Start Bunpro lessons")).toBeNull();
+  fireEvent.press(view.getByText("Reconnect Bunpro"));
+  expect(router.push).toHaveBeenCalledWith({ pathname: "/settings", params: { scrollTo: "bunproReviews" } });
 });

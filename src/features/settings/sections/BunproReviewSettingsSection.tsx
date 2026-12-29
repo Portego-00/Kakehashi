@@ -6,6 +6,8 @@ import React, { useEffect, useRef, useState } from "react";
 
 import {
   ActivityIndicator,
+  Alert,
+  Linking,
   Switch,
   Text,
   TextInput,
@@ -29,9 +31,7 @@ import { ReviewPromptColorSetting } from "../components/review-prompt-color-sett
 export function BunproReviewSettingsSection() {
   const username = useAuthStore((state) => state.userData?.username);
   const userId = useAuthStore((state) => state.userData?.id);
-  return isPortegoUsername(username) ? (
-    <BunproReviewSettingsContent key={`${userId}:${username}`} />
-  ) : null;
+  return isPortegoUsername(username) ? <BunproReviewSettingsContent key={`${userId}:${username}`} /> : null;
 }
 
 function BunproReviewSettingsContent() {
@@ -39,6 +39,7 @@ function BunproReviewSettingsContent() {
   const settings = useSettingsStore((state) => state);
   const focused = useOptionalScreenIsFocused();
   const [apiKeyInput, setApiKeyInput] = useState("");
+  const [replacing, setReplacing] = useState(false);
   const [hasApiKey, setHasApiKey] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -60,11 +61,21 @@ function BunproReviewSettingsContent() {
     if (!focused) return;
     let active = true;
     setLoading(true);
-    void getStoredBunproApiToken().then((token) => {
-      if (!active) return;
-      setHasApiKey(Boolean(token));
-      setLoading(false);
-    });
+    void getStoredBunproApiToken().then(
+      (token) => {
+        if (!active) return;
+        setHasApiKey(Boolean(token));
+        setLoading(false);
+      },
+      () => {
+        if (!active) return;
+        setLoading(false);
+        setStatus({
+          message: "Couldn’t read your saved key. Unlock your device and try again.",
+          error: true,
+        });
+      },
+    );
     return () => {
       active = false;
     };
@@ -80,26 +91,30 @@ function BunproReviewSettingsContent() {
     mutationInFlight.current = true;
     setSaving(true);
     setStatus({ message: "Validating Bunpro API key…", error: false });
+    let validated = false;
     try {
       const valid = await validateBunproApiToken(apiKey);
       if (!mounted.current) return;
       if (!valid) {
         setStatus({
-          message:
-            "That API key is invalid or Bunpro is unavailable right now.",
+          message: "Bunpro rejected this key. Copy a fresh API key and try again.",
           error: true,
         });
         return;
       }
+      validated = true;
       await saveBunproApiToken(apiKey);
       if (!mounted.current) return;
       setHasApiKey(true);
+      setReplacing(false);
       setApiKeyInput("");
       setStatus({ message: "Bunpro API key saved.", error: false });
     } catch {
       if (mounted.current)
         setStatus({
-          message: "The API key could not be saved. Please try again.",
+          message: validated
+            ? "The API key could not be saved. Please try again."
+            : "Couldn’t reach Bunpro. Check your connection and try again.",
           error: true,
         });
     } finally {
@@ -125,8 +140,12 @@ function BunproReviewSettingsContent() {
         return;
       }
       setHasApiKey(false);
+      setReplacing(false);
       setApiKeyInput("");
       setStatus({ message: "Bunpro API key removed.", error: false });
+    } catch {
+      if (mounted.current)
+        setStatus({ message: "Couldn’t remove your API key. Please try again.", error: true });
     } finally {
       mutationInFlight.current = false;
       if (mounted.current) setSaving(false);
@@ -171,115 +190,134 @@ function BunproReviewSettingsContent() {
     ],
   ] as const;
   const busy = loading || saving;
+  const editing = !hasApiKey || replacing;
+  const actionText = { color: theme.primary, fontSize: 15, fontWeight: "600" } as const;
+  const action = { minHeight: 44, justifyContent: "center" } as const;
+  const confirmRemoval = () =>
+    Alert.alert(
+      "Disconnect Bunpro?",
+      "This removes the saved key from this device. Your Bunpro progress and review preferences stay intact.",
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Disconnect", style: "destructive", onPress: () => void removeApiKey() },
+      ],
+    );
 
   return (
     <SettingsSectionSurface
-      style={[
-        styles.section,
-        { backgroundColor: theme.cardBackground, borderColor: theme.border },
-      ]}
-      onLayout={(event) =>
-        updateSectionOffset("bunproReviews", event.nativeEvent.layout.y)
-      }
+      style={[styles.section, { backgroundColor: theme.cardBackground, borderColor: theme.border }]}
+      onLayout={(event) => updateSectionOffset("bunproReviews", event.nativeEvent.layout.y)}
     >
-      <Text
-        style={[
-          styles.sectionTitle,
-          { color: theme.textColor, borderBottomColor: theme.border },
-        ]}
-      >
+      <Text style={[styles.sectionTitle, { color: theme.textColor, borderBottomColor: theme.border }]}>
         Bunpro reviews
       </Text>
       <View style={styles.settingItemColumn}>
         <View style={[styles.settingRow, { marginBottom: 8 }]}>
-          <Ionicons
-            name="key-outline"
-            size={24}
-            color={theme.primary}
-            style={styles.settingIcon}
-          />
+          <Ionicons name="key-outline" size={24} color={theme.primary} style={styles.settingIcon} />
           <View style={styles.settingTextContainer}>
-            <SettingsLabel
-              style={[styles.settingText, { color: theme.textColor }]}
-            >
+            <SettingsLabel style={[styles.settingText, { color: theme.textColor }]}>
               Bunpro API key
             </SettingsLabel>
-            <Text
-              style={[styles.settingSubtext, { color: theme.textSecondary }]}
-            >
+            <Text style={[styles.settingSubtext, { color: theme.textSecondary }]}>
               {loading
                 ? "Checking saved API key…"
                 : hasApiKey
-                  ? "An API key is saved. Paste a new key to replace it."
-                  : "Add your API key to connect Bunpro."}
+                  ? "A key is saved for this account. Signing out removes it from this device."
+                  : "Copy your key from Bunpro, then paste it below. It stays on this device until you sign out."}
             </Text>
           </View>
         </View>
-        <View style={styles.inputRow}>
-          <TextInput
-            accessibilityLabel="Bunpro API key"
-            value={apiKeyInput}
-            onChangeText={(value) => {
-              setApiKeyInput(value);
-              setStatus(null);
-            }}
-            placeholder="Paste Bunpro API key"
-            placeholderTextColor={theme.textSecondary}
-            autoCapitalize="none"
-            autoCorrect={false}
-            spellCheck={false}
-            secureTextEntry
-            editable={!busy}
-            style={[
-              styles.textInput,
-              {
-                flex: 1,
-                marginTop: 0,
-                borderColor: theme.border,
-                color: theme.textColor,
-              },
-            ]}
-          />
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Save Bunpro API key"
-            disabled={busy}
-            onPress={() => void saveApiKey()}
-            style={[
-              styles.inputIconButton,
-              { backgroundColor: theme.primary },
-              busy && styles.syncButtonDisabled,
-            ]}
-          >
-            {saving ? (
-              <ActivityIndicator size="small" color="#fff" />
-            ) : (
-              <Ionicons name="checkmark" size={24} color="#fff" />
-            )}
-          </TouchableOpacity>
-          {hasApiKey ? (
+        {hasApiKey && !loading ? (
+          <View style={{ flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap" }}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              disabled={busy}
+              style={action}
+              onPress={() => {
+                setReplacing(!replacing);
+                setApiKeyInput("");
+                setStatus(null);
+              }}
+            >
+              <Text style={actionText}>{replacing ? "Cancel" : "Replace API key"}</Text>
+            </TouchableOpacity>
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="Remove Bunpro API key"
               disabled={busy}
-              onPress={() => void removeApiKey()}
-              style={[
-                styles.inputIconButton,
-                { backgroundColor: theme.error },
-                busy && styles.syncButtonDisabled,
-              ]}
+              style={action}
+              onPress={confirmRemoval}
             >
-              <Ionicons name="trash-outline" size={20} color="#fff" />
+              <Text style={[actionText, { color: theme.error }]}>Disconnect</Text>
             </TouchableOpacity>
-          ) : null}
-        </View>
+          </View>
+        ) : null}
+        {editing && !loading ? (
+          <>
+            <TouchableOpacity
+              accessibilityRole="link"
+              style={action}
+              onPress={() => {
+                void Linking.openURL("https://bunpro.jp/settings/api").catch(() =>
+                  setStatus({
+                    message: "Open bunpro.jp/settings/api in your browser to copy your key.",
+                    error: true,
+                  }),
+                );
+              }}
+            >
+              <Text style={actionText}>Get your API key ↗</Text>
+            </TouchableOpacity>
+            <View style={styles.inputRow}>
+              <TextInput
+                accessibilityLabel="Bunpro API key"
+                value={apiKeyInput}
+                onChangeText={(value) => {
+                  setApiKeyInput(value);
+                  setStatus(null);
+                }}
+                placeholder="Paste Bunpro API key"
+                placeholderTextColor={theme.textSecondary}
+                autoCapitalize="none"
+                autoCorrect={false}
+                spellCheck={false}
+                secureTextEntry
+                editable={!busy}
+                style={[
+                  styles.textInput,
+                  {
+                    flex: 1,
+                    marginTop: 0,
+                    borderColor: theme.border,
+                    color: theme.textColor,
+                  },
+                ]}
+              />
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Save Bunpro API key"
+                disabled={busy}
+                onPress={() => void saveApiKey()}
+                style={[
+                  styles.inputIconButton,
+                  { width: 68, minHeight: 44 },
+                  { backgroundColor: theme.primary },
+                  busy && styles.syncButtonDisabled,
+                ]}
+              >
+                {saving ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={{ color: "#fff", fontWeight: "700" }}>Save</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </>
+        ) : null}
         {status ? (
           <Text
             accessibilityLiveRegion="polite"
-            style={[
-              styles.settingSubtext,
-              { color: status.error ? theme.error : theme.textSecondary },
-            ]}
+            style={[styles.settingSubtext, { color: status.error ? theme.error : theme.textSecondary }]}
           >
             {status.message}
           </Text>
@@ -288,25 +326,13 @@ function BunproReviewSettingsContent() {
       {hasApiKey && !loading ? <ReviewPromptColorSetting provider="bunpro" /> : null}
       {hasApiKey && !loading
         ? toggles.map(([label, description, setting, value, onChange]) => (
-            <View
-              key={label}
-              style={[styles.settingItem, { borderBottomColor: theme.border }]}
-            >
+            <View key={label} style={[styles.settingItem, { borderBottomColor: theme.border }]}>
               <SettingsRowIcon setting={setting} color={theme.primary} />
               <View style={styles.settingTextContainer}>
-                <SettingsLabel
-                  style={[styles.settingText, { color: theme.textColor }]}
-                >
+                <SettingsLabel style={[styles.settingText, { color: theme.textColor }]}>
                   {label}
                 </SettingsLabel>
-                <Text
-                  style={[
-                    styles.settingSubtext,
-                    { color: theme.textSecondary },
-                  ]}
-                >
-                  {description}
-                </Text>
+                <Text style={[styles.settingSubtext, { color: theme.textSecondary }]}>{description}</Text>
               </View>
               <Switch
                 accessibilityLabel={label}

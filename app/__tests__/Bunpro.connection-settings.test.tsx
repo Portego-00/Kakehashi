@@ -3,7 +3,7 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import { router } from "expo-router";
 
 import BunproTab from "../(app)/(bunpro-tabs)/index";
-import { getBunproDashboard, getStoredBunproApiToken } from "../../src/utils/bunproApi";
+import { BunproApiError, getBunproDashboard, getStoredBunproApiToken } from "../../src/utils/bunproApi";
 
 let mockFocused = true;
 const mockAuth = { userData: { id: 1, username: "Portego" } };
@@ -13,7 +13,10 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("../../src/utils/store", () => ({ useAuthStore: () => mockAuth }));
 jest.mock("../../src/utils/bunproApi", () => ({
-  BunproApiError: class extends Error {},
+  BunproApiError: class extends Error {
+    status: number;
+    constructor(message: string, code: number) { super(message); this.status = code; }
+  },
   getBunproDashboard: jest.fn(),
   getStoredBunproApiToken: jest.fn(),
 }));
@@ -31,6 +34,11 @@ jest.mock("../../src/components/bunpro/BunproForecastCard", () => () => null);
 jest.mock("../../src/components/bunpro/BunproJlptProgressCard", () => () => null);
 jest.mock("../../src/components/bunpro/BunproProgressCard", () => () => null);
 jest.mock("../../src/components/bunpro/BunproStudyQueueCard", () => () => null);
+jest.mock("../../src/components/bunpro/BunproHomeStudy", () => {
+  const React = jest.requireActual("react");
+  const { View } = jest.requireActual("react-native");
+  return function StudyFallback() { return React.createElement(View, { testID: "study-fallback" }); };
+});
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -53,6 +61,7 @@ it("reads a changed key after returning from Settings and clears the connection 
   jest.mocked(getStoredBunproApiToken).mockResolvedValue("first-key");
   const view = render(<BunproTab />);
   await waitFor(() => expect(getBunproDashboard).toHaveBeenCalledWith(expect.objectContaining({ apiToken: "first-key" })));
+  expect(await view.findByTestId("study-fallback")).toBeTruthy();
   const originalSignal = jest.mocked(getBunproDashboard).mock.calls[0][0]?.signal;
   mockFocused = false;
   view.rerender(<BunproTab />);
@@ -69,6 +78,14 @@ it("reads a changed key after returning from Settings and clears the connection 
   await act(async () => {});
   expect(getBunproDashboard).toHaveBeenCalledTimes(2);
   expect(view.getByText("Add your API key in Settings to connect Bunpro.")).toBeTruthy();
+});
+
+it("offers reconnection instead of loading the study fallback after a rejected key", async () => {
+  jest.mocked(getStoredBunproApiToken).mockResolvedValue("old-key");
+  jest.mocked(getBunproDashboard).mockRejectedValue(new BunproApiError("expired", 401));
+  const view = render(<BunproTab />);
+  expect(await view.findByText("Replace the saved API key to reconnect.")).toBeTruthy();
+  expect(view.queryByTestId("study-fallback")).toBeNull();
 });
 
 it("does not read Bunpro credentials for accounts outside the rollout", async () => {

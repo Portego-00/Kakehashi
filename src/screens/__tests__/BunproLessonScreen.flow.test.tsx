@@ -29,7 +29,9 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn(), push: moc
 jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("../../utils/navigation-focus", () => ({ useOptionalScreenIsFocused: () => true }));
 jest.mock("../../utils/store", () => ({
-  useAuthStore: () => ({ userData: { username: "Portego" } }),
+  useAuthStore: Object.assign(() => ({ userData: { username: "Portego" } }), {
+    getState: () => ({ isAuthenticated: true, userData: { id: "123", username: "Portego" } }),
+  }),
   useSettingsStore: (selector: (state: object) => unknown) => selector(mockReviewSettings),
 }));
 jest.mock("../../utils/theme", () => ({ useTheme: () => ({ theme: { textColor: "#000", textSecondary: "#666", backgroundColor: "#fff", border: "#ccc", error: "#a00" }, isDark: false }) }));

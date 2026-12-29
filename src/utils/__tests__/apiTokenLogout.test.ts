@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import * as SecureStore from "expo-secure-store";
 
 import WaniKaniBackgroundFetch from "../../modules/WaniKaniBackgroundFetch";
@@ -28,7 +29,11 @@ describe("API token logout cleanup", () => {
     await clearApiToken();
 
     expect(global.apiToken).toBeNull();
-    expect(WaniKaniBackgroundFetch?.storeApiToken).toHaveBeenCalledWith("");
+    if (Platform.OS === "ios") {
+      expect(WaniKaniBackgroundFetch?.storeApiToken).toHaveBeenCalledWith("");
+    } else {
+      expect(WaniKaniBackgroundFetch?.storeApiToken).not.toHaveBeenCalled();
+    }
     expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
       "wanikani_api_token",
       "",

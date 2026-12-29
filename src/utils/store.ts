@@ -1,3 +1,4 @@
+import { removeBunproKey } from "./bunpro-credentials";
 import { DEFAULT_STUDY_SHORTCUTS, normalizeStudyShortcuts, type StudyShortcuts } from "./bunpro-study-shortcuts";
 import { normalizeReviewPromptTextColor } from "./review-prompt-color";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -440,8 +441,10 @@ export const useAuthStore = create<AuthState>()(
           await saveApiToken(token);
           set({ apiToken: token, isAuthenticated: true });
         } else {
+          const account = get().userData;
           await clearApiToken();
           set({ apiToken: null, isAuthenticated: false });
+          await removeBunproKey(account).catch(() => {});
         }
       },
 
@@ -491,6 +494,7 @@ export const useAuthStore = create<AuthState>()(
       setLastWrappedLevel: (level) => set({ lastWrappedLevel: level }),
 
       logout: async () => {
+        const account = get().userData;
         // Invalidate synchronously so requests started by the outgoing account
         // cannot recreate its assignment cache after the clear finishes.
         invalidateAssignmentCacheWrites();
@@ -537,6 +541,8 @@ export const useAuthStore = create<AuthState>()(
           learnedKanjiCount: null,
           lastWrappedLevel: null,
         });
+        // Block new account-scoped writes before draining any pending key save.
+        await removeBunproKey(account).catch(() => {});
       },
     }),
     {

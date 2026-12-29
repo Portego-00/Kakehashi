@@ -1,4 +1,5 @@
-import * as SecureStore from "expo-secure-store";
+import { readBunproKey, removeBunproKey, writeBunproKey } from "./bunpro-credentials";
+import { useAuthStore } from "./store";
 import { bunproStage } from "./bunpro-progression";
 import { bunproAnalyticsResources, type BunproAnalyticsData, type BunproAnalyticsResource } from "./bunproAnalytics";
 import {
@@ -29,7 +30,6 @@ import {
 } from "../types/bunpro";
 
 const BUNPRO_FRONTEND_API_BASE_URL = "https://api.bunpro.jp/api/frontend";
-const BUNPRO_API_TOKEN_STORAGE_KEY = "bunpro_frontend_api_token";
 const BUNPRO_AUTH_QUERY_FLAG = "dangerously_authenticate_using_api_token";
 const BUNPRO_AUTH_QUERY_FLAG_VALUE = "true";
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -76,18 +76,18 @@ function buildBunproUrl(
   return url.toString();
 }
 
-export async function getStoredBunproApiToken(): Promise<string | null> {
-  try {
-    const storedToken = await SecureStore.getItemAsync(BUNPRO_API_TOKEN_STORAGE_KEY);
-    return normalizeBunproApiToken(storedToken);
-  } catch {
-    return null;
-  }
+function currentAccount() {
+  const { isAuthenticated, userData } = useAuthStore.getState();
+  return isAuthenticated ? userData : null;
 }
 
-export async function getActiveBunproApiToken(): Promise<string | null> {
-  return getStoredBunproApiToken();
+export async function getStoredBunproApiToken(): Promise<string | null> {
+  const user = currentAccount();
+  const token = await readBunproKey(user);
+  return user?.id === currentAccount()?.id ? token : null;
 }
+
+export const getActiveBunproApiToken = getStoredBunproApiToken;
 
 async function requireBunproApiToken(token?: string | null): Promise<string> {
   const apiToken = normalizeBunproApiToken(token) ?? (await getActiveBunproApiToken());
@@ -97,21 +97,12 @@ async function requireBunproApiToken(token?: string | null): Promise<string> {
   return apiToken;
 }
 
-export async function saveBunproApiToken(apiToken: string): Promise<void> {
-  const normalizedToken = normalizeBunproApiToken(apiToken);
-  if (!normalizedToken) {
-    throw new Error("Bunpro API token cannot be empty.");
-  }
-
-  await SecureStore.setItemAsync(BUNPRO_API_TOKEN_STORAGE_KEY, normalizedToken);
+export function saveBunproApiToken(apiToken: string) {
+  return writeBunproKey(currentAccount(), apiToken);
 }
 
-export async function clearBunproApiToken(): Promise<void> {
-  try {
-    await SecureStore.deleteItemAsync(BUNPRO_API_TOKEN_STORAGE_KEY);
-  } catch {
-    // Best effort only.
-  }
+export function clearBunproApiToken() {
+  return removeBunproKey(currentAccount());
 }
 
 async function parseBunproErrorPayload(
@@ -521,8 +512,9 @@ export async function validateBunproApiToken(apiToken: string): Promise<boolean>
   try {
     await getBunproUser({ apiToken: normalizedToken });
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (error instanceof BunproApiError && [401, 403].includes(error.status)) return false;
+    throw error;
   }
 }
 

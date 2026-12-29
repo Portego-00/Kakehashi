@@ -24,7 +24,9 @@ import { useSubjectColors, withAlpha } from "../utils/subjectColors";
 import { useSettingsStore } from "../utils/store";
 import { useTheme } from "../utils/theme";
 
-type ReviewForecastProps = {
+export type ReviewForecastProps = {
+  sourceSelector?: React.ReactNode;
+  renderStudyForecast?: (period: ChartMode, view: ViewMode) => React.ReactNode;
   forecast: DayForecast[];
   currentReviewCount?: number;
   currentLevel?: number;
@@ -67,6 +69,8 @@ const REVIEW_FORECAST_DEBUG_PREFIX = "[ReviewForecastDebug]";
  */
 export default function ReviewForecast({
   forecast,
+  sourceSelector,
+  renderStudyForecast,
   currentReviewCount = 0,
   currentLevel,
   subjects,
@@ -1646,10 +1650,13 @@ export default function ReviewForecast({
 
   return (
     <>
-      <View style={styles.sectionHeader}>
+      <View
+        style={[styles.sectionHeader, !!sourceSelector && styles.withSource]}
+      >
         <Text style={[styles.sectionTitle, { color: theme.textColor }]}>
           Review Forecast
         </Text>
+        {sourceSelector}
       </View>
 
       <Animated.View
@@ -1665,116 +1672,78 @@ export default function ReviewForecast({
         ]}
       >
         <View style={styles.header}>
-          {/* Main View Mode Toggle (Chart vs List) */}
-          <View
-            style={[
-              styles.viewModeSegment,
-              {
-                backgroundColor: theme.isDark
-                  ? "rgba(255,255,255,0.1)"
-                  : "rgba(0,0,0,0.05)",
-              },
-            ]}
-          >
-            <TouchableOpacity
-              style={[
-                styles.viewModeButton,
-                viewMode === "chart" && styles.viewModeButtonActive,
-                viewMode === "chart" && {
-                  backgroundColor: theme.cardBackground,
-                  shadowColor: "#000",
-                },
-              ]}
-              onPress={() => handleViewModeChange("chart")}
-            >
-              <MaterialCommunityIcons
-                name="chart-bar"
-                size={20}
-                color={
-                  viewMode === "chart" ? theme.primary : theme.textSecondary
-                }
-              />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.viewModeButton,
-                viewMode === "list" && styles.viewModeButtonActive,
-                viewMode === "list" && {
-                  backgroundColor: theme.cardBackground,
-                  shadowColor: "#000",
-                },
-              ]}
-              onPress={() => handleViewModeChange("list")}
-            >
-              <MaterialCommunityIcons
-                name="format-list-bulleted"
-                size={20}
-                color={
-                  viewMode === "list" ? theme.primary : theme.textSecondary
-                }
-              />
-            </TouchableOpacity>
-          </View>
-
-          {/* Chart Settings Toolbar */}
-          {/* Chart Settings Toolbar */}
+          {(viewMode === "chart" || renderStudyForecast) && (
+            <SegmentedControl
+              style={styles.period}
+              values={["Hourly", "Daily"]}
+              selectedIndex={chartMode === "hourly" ? 0 : 1}
+              onChange={({ nativeEvent }) =>
+                setChartMode(
+                  nativeEvent.selectedSegmentIndex === 0 ? "hourly" : "daily",
+                )
+              }
+              appearance={theme.isDark ? "dark" : "light"}
+            />
+          )}
           <View style={styles.chartControls}>
-            {viewMode === "chart" && (
-              <Animated.View
-                entering={FadeInDown.duration(200)}
-                style={{ width: 140, marginRight: 12 }}
+            {!renderStudyForecast && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Forecast breakdown"
+                accessibilityValue={{
+                  text: forecastShowSubjectColors
+                    ? forecastBreakdownMode === "subject"
+                      ? "Subject"
+                      : "SRS stage"
+                    : "Total",
+                }}
+                style={styles.iconButton}
+                onPress={cycleForecastBreakdownMode}
               >
-                <SegmentedControl
-                  values={["Hourly", "Daily"]}
-                  selectedIndex={chartMode === "hourly" ? 0 : 1}
-                  onChange={(event) => {
-                    setChartMode(
-                      event.nativeEvent.selectedSegmentIndex === 0
-                        ? "hourly"
-                        : "daily",
-                    );
-                  }}
-                  appearance={theme.isDark ? "dark" : "light"}
+                <MaterialCommunityIcons
+                  name={
+                    forecastBreakdownMode === "srs" && forecastShowSubjectColors
+                      ? "layers-triple"
+                      : "chart-bar-stacked"
+                  }
+                  size={21}
+                  color={
+                    forecastShowSubjectColors
+                      ? theme.primary
+                      : theme.textSecondary
+                  }
                 />
-              </Animated.View>
+              </TouchableOpacity>
             )}
-
             <TouchableOpacity
-              style={[
-                styles.iconButton,
-                {
-                  backgroundColor: forecastShowSubjectColors
-                    ? theme.primary + "20" // 20% opacity
-                    : "transparent",
-                  borderColor: forecastShowSubjectColors
-                    ? theme.primary
-                    : theme.border,
-                },
-              ]}
-              onPress={cycleForecastBreakdownMode}
+              accessibilityRole="button"
+              accessibilityLabel={
+                viewMode === "chart" ? "Forecast list" : "Forecast chart"
+              }
+              style={styles.iconButton}
+              onPress={() =>
+                handleViewModeChange(viewMode === "chart" ? "list" : "chart")
+              }
             >
               <MaterialCommunityIcons
                 name={
-                  !forecastShowSubjectColors
-                    ? "chart-bar"
-                    : forecastBreakdownMode === "subject"
-                      ? "chart-bar-stacked"
-                      : "layers-triple"
+                  viewMode === "chart" ? "format-list-bulleted" : "chart-bar"
                 }
-                size={20}
-                color={
-                  forecastShowSubjectColors
-                    ? theme.primary
-                    : theme.textSecondary
-                }
+                size={22}
+                color={theme.primary}
               />
             </TouchableOpacity>
           </View>
         </View>
 
-        {renderBreakdownLegend()}
-
-        {viewMode === "chart" ? renderChartView() : renderListView()}
+        {renderStudyForecast ? (
+          renderStudyForecast(chartMode, viewMode)
+        ) : (
+          <>
+            {renderBreakdownLegend()}
+            {viewMode === "chart" ? renderChartView() : renderListView()}
+          </>
+        )}
         {children}
       </Animated.View>
     </>
@@ -1784,6 +1753,14 @@ export default function ReviewForecast({
 const styles = StyleSheet.create({
   sectionHeader: {
     marginBottom: 8,
+  },
+  withSource: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    columnGap: 8,
+    marginBottom: 0,
   },
   sectionTitle: {
     fontSize: 18,
@@ -1801,46 +1778,18 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: 16,
-    minHeight: 36,
+    marginTop: -6,
+    marginBottom: 8,
     flexWrap: "wrap",
-    rowGap: 8,
   },
-  viewModeSegment: {
-    flexDirection: "row",
-    borderRadius: 8,
-    padding: 2,
-    minHeight: 36,
-    alignItems: "center",
-  },
-  viewModeButton: {
-    paddingHorizontal: 12,
-    minHeight: 32,
-    paddingVertical: 6,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 6,
-  },
-  viewModeButtonActive: {
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 1,
-    elevation: 1,
-  },
-  chartControls: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
+  period: { width: 152, maxWidth: "100%" },
+  chartControls: { flexDirection: "row", marginLeft: "auto" },
   iconButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "transparent",
   },
   chartContainer: {
     minHeight: 180,
