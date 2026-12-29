@@ -1,7 +1,9 @@
+import BunproShortcuts from "../../../src/components/bunpro/bunpro-shortcuts";
+import BunproHomeStudy from "../../../src/components/bunpro/BunproHomeStudy";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -74,19 +76,6 @@ const JLPT_LEVELS: ("5" | "4" | "3" | "2" | "1")[] = [
   "2",
   "1",
 ];
-
-function formatBunproError(error: unknown): string {
-  if (error instanceof BunproApiError) {
-    if (error.code) {
-      return `${error.message} (${error.code})`;
-    }
-    return error.message;
-  }
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return "Something went wrong while loading Bunpro data.";
-}
 
 function getStartedJlptCount(levelData: BunproJlptLevelProgress): number {
   return (
@@ -237,6 +226,8 @@ export default function BunproTab() {
   const shouldUseNativeTabsPadding = supportsNativeTabs();
 
   const [hasStoredToken, setHasStoredToken] = useState(false);
+  const [needsReconnect, setNeedsReconnect] = useState(false);
+  const loadedToken = useRef<string | null>(null);
 
   const [dashboardData, setDashboardData] = useState<BunproDashboardPayload | null>(
     null
@@ -248,7 +239,7 @@ export default function BunproTab() {
   const requestRef = useRef<AbortController | null>(null);
   const accountKey = `${userData?.id ?? ""}:${userData?.username ?? ""}`;
   const accountRef = useRef(accountKey);
-  accountRef.current = accountKey;
+  useLayoutEffect(() => { accountRef.current = accountKey; }, [accountKey]);
 
   const [progressMode, setProgressMode] = useState<ReviewableKind>("grammar");
   const [jlptMode, setJlptMode] = useState<ReviewableKind>("grammar");
@@ -288,6 +279,12 @@ export default function BunproTab() {
     try {
       const apiToken = await getStoredBunproApiToken();
       if (!isCurrent()) return;
+      if (loadedToken.current !== apiToken) {
+        loadedToken.current = apiToken;
+        setDashboardData(null);
+        setLastUpdatedAt(null);
+      }
+      setNeedsReconnect(false);
       setHasStoredToken(Boolean(apiToken));
       if (!apiToken) {
         setDashboardData(null);
@@ -301,7 +298,15 @@ export default function BunproTab() {
       setErrorMessage(null);
       setLastUpdatedAt(Date.now());
     } catch (error) {
-      if (isCurrent()) setErrorMessage(formatBunproError(error));
+      if (!isCurrent()) return;
+      if (error instanceof BunproApiError && [401, 403].includes(error.status)) {
+        setDashboardData(null);
+        setLastUpdatedAt(null);
+        setNeedsReconnect(true);
+        setErrorMessage("Bunpro no longer accepts this API key. Replace it in Settings.");
+      } else {
+        setErrorMessage("Couldn’t refresh the Bunpro dashboard. Pull down to try again.");
+      }
     } finally {
       if (isCurrent()) {
         setIsRefreshing(false);
@@ -801,6 +806,7 @@ export default function BunproTab() {
           />
         }
       >
+        {hasStoredToken && !needsReconnect ? <BunproShortcuts dashboard /> : null}
         {errorMessage ? (
           <View
             style={[
@@ -827,6 +833,9 @@ export default function BunproTab() {
           </View>
         ) : null}
 
+        {errorMessage && hasStoredToken && !needsReconnect && !dashboardData && !isLoadingData ? (
+          <BunproHomeStudy dashboardFallback />
+        ) : null}
         {dashboardData && bunproUser && baseStats && srsOverview ? (
           <>
             <BunproStudyQueueCard
@@ -1077,7 +1086,7 @@ export default function BunproTab() {
           </>
         ) : null}
 
-        <View
+        {(!hasStoredToken || needsReconnect) && !isLoadingData ? <View
           style={[
             styles.connectionCard,
             { backgroundColor: panelBackground, borderColor: panelBorder },
@@ -1087,7 +1096,7 @@ export default function BunproTab() {
             <View style={{ flex: 1 }}>
               <Text style={[styles.connectionTitle, { color: theme.textColor }]}>Bunpro Connection</Text>
               <Text style={[styles.connectionSubtitle, { color: softText }]}> 
-                {hasStoredToken ? "Your Bunpro API key is saved." : "Add your API key in Settings to connect Bunpro."}
+                {needsReconnect ? "Replace the saved API key to reconnect." : "Add your API key in Settings to connect Bunpro."}
               </Text>
             </View>
             <TouchableOpacity
@@ -1101,7 +1110,7 @@ export default function BunproTab() {
               </Text>
             </TouchableOpacity>
           </View>
-        </View>
+        </View> : null}
       </ScrollView>
     </View>
   );

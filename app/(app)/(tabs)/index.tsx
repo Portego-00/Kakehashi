@@ -1080,6 +1080,7 @@ export default function StudyTab() {
       widgetElements.push(
         <HomeDashboardWidget
           key={`${widgetId}-${index}`}
+          forecastRefreshKey={manualWidgetRefreshToken}
           widgetId={widgetId}
           dashboardData={pageDashboardData}
           accountAssignments={dashboardData.assignments}

@@ -24,7 +24,9 @@ import { useSubjectColors, withAlpha } from "../utils/subjectColors";
 import { useSettingsStore } from "../utils/store";
 import { useTheme } from "../utils/theme";
 
-type ReviewForecastProps = {
+export type ReviewForecastProps = {
+  sourceSelector?: React.ReactNode;
+  renderStudyForecast?: (period: ChartMode, view: ViewMode) => React.ReactNode;
   forecast: DayForecast[];
   currentReviewCount?: number;
   currentLevel?: number;
@@ -67,6 +69,8 @@ const REVIEW_FORECAST_DEBUG_PREFIX = "[ReviewForecastDebug]";
  */
 export default function ReviewForecast({
   forecast,
+  sourceSelector,
+  renderStudyForecast,
   currentReviewCount = 0,
   currentLevel,
   subjects,
@@ -1664,6 +1668,7 @@ export default function ReviewForecast({
           },
         ]}
       >
+        {sourceSelector}
         <View style={styles.header}>
           {/* Main View Mode Toggle (Chart vs List) */}
           <View
@@ -1685,6 +1690,7 @@ export default function ReviewForecast({
                   shadowColor: "#000",
                 },
               ]}
+              accessibilityRole="button" accessibilityLabel="Forecast chart"
               onPress={() => handleViewModeChange("chart")}
             >
               <MaterialCommunityIcons
@@ -1704,6 +1710,7 @@ export default function ReviewForecast({
                   shadowColor: "#000",
                 },
               ]}
+              accessibilityRole="button" accessibilityLabel="Forecast list"
               onPress={() => handleViewModeChange("list")}
             >
               <MaterialCommunityIcons
@@ -1719,7 +1726,7 @@ export default function ReviewForecast({
           {/* Chart Settings Toolbar */}
           {/* Chart Settings Toolbar */}
           <View style={styles.chartControls}>
-            {viewMode === "chart" && (
+            {(viewMode === "chart" || renderStudyForecast) && (
               <Animated.View
                 entering={FadeInDown.duration(200)}
                 style={{ width: 140, marginRight: 12 }}
@@ -1739,7 +1746,7 @@ export default function ReviewForecast({
               </Animated.View>
             )}
 
-            <TouchableOpacity
+            {!renderStudyForecast && <TouchableOpacity
               style={[
                 styles.iconButton,
                 {
@@ -1768,13 +1775,16 @@ export default function ReviewForecast({
                     : theme.textSecondary
                 }
               />
-            </TouchableOpacity>
+            </TouchableOpacity>}
           </View>
         </View>
 
-        {renderBreakdownLegend()}
-
-        {viewMode === "chart" ? renderChartView() : renderListView()}
+        {renderStudyForecast ? renderStudyForecast(chartMode, viewMode) : (
+          <>
+            {renderBreakdownLegend()}
+            {viewMode === "chart" ? renderChartView() : renderListView()}
+          </>
+        )}
         {children}
       </Animated.View>
     </>

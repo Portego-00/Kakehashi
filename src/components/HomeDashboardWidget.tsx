@@ -17,6 +17,8 @@ import LevelProgress from "./LevelProgress";
 import LevelTimingChart from "./LevelTimingChart";
 import RecentMistakesCard from "./RecentMistakesCard";
 import ReviewForecast from "./ReviewForecast";
+import BunproForecast from "./bunpro/BunproForecast";
+import { isPortegoUsername } from "../utils/portegoAccess";
 import { StudyPacePlanner } from "../features/level-goals/study-pace-planner";
 import ReviewHeatmap from "./ReviewHeatmap";
 import ReviewStatsTable from "./ReviewStatsTable";
@@ -68,6 +70,7 @@ type HomeDashboardWidgetProps = {
   srsBreakdownView?: SrsBreakdownViewMode;
   srsBreakdownGroupStagesScope?: SrsBreakdownGroupStagesScope;
   previewMode?: boolean;
+  forecastRefreshKey?: number;
   // Unfiltered assignments for level progress when dashboardData is a learning page.
   accountAssignments?: any[];
   style?: StyleProp<ViewStyle>;
@@ -98,6 +101,7 @@ export default function HomeDashboardWidget({
   srsBreakdownView,
   srsBreakdownGroupStagesScope,
   previewMode = false,
+  forecastRefreshKey,
   accountAssignments,
   style,
 }: HomeDashboardWidgetProps) {
@@ -275,9 +279,11 @@ export default function HomeDashboardWidget({
           style={style}
         />
       );
-    case "reviewForecast":
+    case "reviewForecast": {
+      const Forecast = interactive && isPortegoUsername(userData?.username) ? BunproForecast : ReviewForecast;
       return (
-        <ReviewForecast
+        <Forecast
+          refreshKey={forecastRefreshKey}
           forecast={dashboardData.forecast}
           currentReviewCount={dashboardData.reviewCount}
           currentLevel={dashboardData.currentLevel}
@@ -299,8 +305,9 @@ export default function HomeDashboardWidget({
               }
             />
           ) : null}
-        </ReviewForecast>
+        </Forecast>
       );
+    }
     case "levelProgress":
       return (
         <LevelProgress

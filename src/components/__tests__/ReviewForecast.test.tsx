@@ -7,6 +7,13 @@ import { ScrollView } from "react-native";
 import ReviewForecast from "../ReviewForecast";
 import type { DayForecast } from "../../types/wanikani";
 
+import BunproForecast from "../bunpro/BunproForecast";
+import { useBunproDashboard } from "../../hooks/useBunproDashboard";
+import { useBunproApiKeyAdded } from "../../hooks/use-bunpro-api-key-added";
+
+jest.mock("../../hooks/useBunproDashboard", () => ({ useBunproDashboard: jest.fn() }));
+jest.mock("../../hooks/use-bunpro-api-key-added", () => ({ useBunproApiKeyAdded: jest.fn() }));
+
 jest.mock("@expo/vector-icons", () => ({
   Ionicons: "Icon",
   MaterialCommunityIcons: "Icon",
@@ -138,4 +145,45 @@ describe("ReviewForecast chart scroll state", () => {
       expect(offset()).toBe(300);
     },
   );
+});
+
+describe("Bunpro forecast switcher", () => {
+  beforeEach(() => {
+    jest.spyOn(console, "log").mockImplementation(() => {});
+    jest.mocked(useBunproApiKeyAdded).mockReturnValue(true);
+    jest.mocked(useBunproDashboard).mockReturnValue({
+      status: "ready", eligible: true, token: null, due: null, queue: null, analytics: null,
+      error: null, needsReconnect: false, refreshing: false, refresh: jest.fn(),
+      forecast: {
+        loadedAt: Date.now(),
+        daily: { grammar: { tomorrow: 2 }, vocab: { tomorrow: 5 } },
+        hourly: { grammar: {}, vocab: {} },
+        due: { total_due_grammar: 3, total_due_vocab: 5 },
+      },
+    });
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  it("preserves the original chart without a connection", () => {
+    jest.mocked(useBunproApiKeyAdded).mockReturnValue(false);
+    const screen = render(<BunproForecast forecast={forecast} />);
+    expect(screen.queryByText("Combined")).toBeNull();
+    expect(useBunproDashboard).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }));
+  });
+
+  it("loads on demand and keeps the selected source and track in a daily list", () => {
+    const screen = render(<BunproForecast forecast={forecast} currentReviewCount={11} />);
+    expect(useBunproDashboard).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false }));
+    fireEvent.press(screen.getByText("Combined"));
+    expect(useBunproDashboard).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: true, scope: "forecast" }));
+    expect(screen.getByText("19")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Forecast list"));
+    fireEvent(screen.UNSAFE_getByType(SegmentedControl), "change", { nativeEvent: { selectedSegmentIndex: 1 } });
+    expect(screen.getByText("Next 7 days")).toBeTruthy();
+    expect(screen.getByText("WaniKani 24 · Grammar 2 · Vocabulary 5")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Grammar" }));
+    expect(screen.getByText("WaniKani 11 · Grammar 3")).toBeTruthy();
+    fireEvent.press(screen.getByRole("tab", { name: "Bunpro" }));
+    expect(screen.getByText("Grammar 3")).toBeTruthy();
+  });
 });

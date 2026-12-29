@@ -13,6 +13,7 @@ import type { MixedReviewBridge } from "../../types/mixedReviews";
 
 const mockReviewSettings = { reviewCharacterFontScale: 1, voiceReviewAnswersEnabled: false, showDetailsOnWrongAnswer: false, autoSwitchKeyboard: false, disableAutoProgressOnCorrect: true, disableAutoProgressOnWrong: true, autoplayVocabularyAudio: false, vocabularyAudioVoice: "female", allowSkippingReviews: false, ankiCardMode: false, ankiCardModeScope: "both", ankiHideAnswerCompletely: false, ankiShowOtherAcceptedAnswersAndUserSynonyms: false, ankiShowReplayAudioButton: false, ankiButtonlessMode: false, ankiGroupQuestions: false, reviewSearchButtonEnabled: false, bunproHideFurigana: false, setBunproHideFurigana: jest.fn() };
 const mockPush = jest.fn();
+let mockScreenFocused = true;
 let mockAnimatedStyleObserver: (() => void) | undefined;
 let mockReviewNativeFrame: { pageY: number; height: number } | null = null;
 function mockCreateSharedValue(initialValue: number) {
@@ -96,7 +97,7 @@ jest.mock("../../hooks/useFeatureFlags", () => ({
   useFeatureFlag: (flagKey: string) =>
     flagKey === "adaptive_duo_review_layout" ? mockAdaptiveDuoReviewLayoutFlag : true,
 }));
-jest.mock("../../utils/navigation-focus", () => ({ useOptionalScreenIsFocused: () => true }));
+jest.mock("../../utils/navigation-focus", () => ({ useOptionalScreenIsFocused: () => mockScreenFocused }));
 jest.mock("../../utils/store", () => ({
   useAuthStore: () => ({ userData: { username: "Portego" } }),
   useSettingsStore: (selector: (state: object) => unknown) => selector(mockReviewSettings),
@@ -141,6 +142,7 @@ function bridge(active = true): MixedReviewBridge {
 }
 
 beforeEach(() => {
+  mockScreenFocused = true;
   Object.assign(mockReviewSettings, {
     jitaiEnabled: false, jitaiCycleAllFonts: false, reviewSearchButtonEnabled: false,
     hideReviewWrapUpButton: false, reviewWrapUpTargetSubjects: 10,
@@ -294,13 +296,19 @@ it("serializes saves, ignores repeated Next taps, and clears feedback and input 
   expect(view.getByLabelText("Check answer")).toBeTruthy();
 });
 
-it("keeps failed answers for explicit retry without retrying POST automatically", async () => {
+it("keeps a failed answer across focus changes and retries only on request", async () => {
   jest.mocked(updateBunproReview).mockRejectedValueOnce(new Error("Offline"));
-  const view = render(<BunproReviewScreen initialQueue={[item("1"), item("2")]} initialReviewSessionId={42} />);
+  const queue = [item("1"), item("2")];
+  const session = () => <BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} />;
+  const view = render(session());
   fireEvent.changeText(view.getByLabelText("Bunpro answer"), "ねこ");
   fireEvent.press(view.getByLabelText("Check answer"));
   fireEvent.press(view.getByLabelText("Next question"));
   await waitFor(() => expect(view.getByText(/Your answer is kept/)).toBeTruthy());
+  mockScreenFocused = false;
+  view.rerender(session());
+  mockScreenFocused = true;
+  view.rerender(session());
   expect(updateBunproReview).toHaveBeenCalledTimes(1);
   expect(view.getByLabelText("Bunpro answer").props.value).toBe("ねこ");
   fireEvent.press(view.getByLabelText("Retry save"));

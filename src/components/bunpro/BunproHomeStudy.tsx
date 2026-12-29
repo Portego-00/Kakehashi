@@ -1,3 +1,4 @@
+import BunproShortcuts from "./bunpro-shortcuts";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
@@ -7,7 +8,7 @@ import { useBunproDashboard } from "../../hooks/useBunproDashboard";
 import { getBunproLessonBatchSize, getBunproLessonProgress, getBunproQueueProgress, selectBunproLessonDeck, summarizeBunproQueue } from "../../utils/bunproQueue";
 import { useTheme } from "../../utils/theme";
 
-type Props = { wanikaniCount?: number; refreshKey?: number };
+type Props = { wanikaniCount?: number; refreshKey?: number; dashboardFallback?: boolean };
 type ReviewMode = "all" | "grammar" | "vocab";
 
 // Match the web study cards in both light and dark themes.
@@ -64,9 +65,9 @@ function CountBadge({ children }: { children: string }) {
 }
 
 /** Mounted only for eligible accounts, beside their normal study queues. */
-export default function BunproHomeStudy({ wanikaniCount, refreshKey }: Props) {
+export default function BunproHomeStudy({ wanikaniCount, refreshKey, dashboardFallback }: Props) {
   const { theme } = useTheme();
-  const { eligible, status, due, queue, error, refreshing, refresh } = useBunproDashboard({ scope: "home", refreshKey });
+  const { eligible, status, due, queue, error, needsReconnect, refreshing, refresh } = useBunproDashboard({ scope: "home", refreshKey });
   const [expanded, setExpanded] = useState<"learn" | "review" | null>(null);
   const [mixedOpen, setMixedOpen] = useState(false);
   const summary = useMemo(() => summarizeBunproQueue(queue), [queue]);
@@ -89,17 +90,15 @@ export default function BunproHomeStudy({ wanikaniCount, refreshKey }: Props) {
       <View style={styles.heading}>
         <Text style={[styles.title, { color: theme.textSecondary }]}>Bunpro</Text>
         {refreshing ? <ActivityIndicator size="small" color={accent} accessibilityLabel="Refreshing Bunpro" /> : null}
-        <Pressable accessibilityRole="button" accessibilityLabel="Bunpro connection and settings" onPress={() => router.push({ pathname: "/settings", params: { scrollTo: "bunproReviews" } })} style={styles.settings}>
-          <Ionicons name="settings-outline" size={19} color={theme.textSecondary} />
-        </Pressable>
       </View>
-      {status === "unconfigured" ? (
+      {status === "unconfigured" || needsReconnect ? (
         <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/settings", params: { scrollTo: "bunproReviews" } })} style={[styles.connect, { borderColor: theme.border }]}>
-          <Text style={[styles.actionTitle, { color: theme.textColor }]}>Connect Bunpro</Text>
-          <Text style={{ color: theme.textSecondary }}>Add your API key to study grammar and vocabulary here.</Text>
+          <Text style={[styles.actionTitle, { color: theme.textColor }]}>{needsReconnect ? "Reconnect Bunpro" : "Connect Bunpro"}</Text>
+          <Text style={{ color: theme.textSecondary }}>{needsReconnect ? "Your saved key is no longer accepted. Replace it in Settings." : "Add your API key to study grammar and vocabulary here."}</Text>
         </Pressable>
       ) : (
         <>
+          {!dashboardFallback ? <BunproShortcuts /> : null}
           <View style={[styles.panel, { backgroundColor: cardColors.learn }]}>
             <View style={styles.topRow}>
               <Pressable accessibilityRole="button" accessibilityLabel="Start Bunpro lessons" onPress={() => startLessons(nextDeck?.deckId)} style={[styles.mainAction, styles.learnAction]}>
@@ -200,7 +199,6 @@ const styles = StyleSheet.create({
   container: { gap: 10, marginTop: 16, marginBottom: 8 },
   heading: { flexDirection: "row", alignItems: "center", gap: 8 },
   title: { flex: 1, fontSize: 14, fontWeight: "700" },
-  settings: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
   disclosure: { overflow: "hidden" },
   disclosureContent: { position: "absolute", width: "100%", top: 0 },
   shadowGutter: { marginHorizontal: -8 },

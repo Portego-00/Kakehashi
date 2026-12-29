@@ -1,7 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import React, { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import Svg, { Polygon } from "react-native-svg";
 import { useBunproDashboard } from "../../hooks/useBunproDashboard";
 import { allocateBunproTiles, BUNPRO_ANALYTICS_STAGES, bunproAnalyticsForecast, bunproAnalyticsSeries, bunproAnalyticsTotal, bunproCalendarDate, bunproReviewAccuracy, bunproReviewCalendar, formatBunproCalendarDate, type BunproAnalyticsData, type BunproAnalyticsKind, type BunproAnalyticsMode } from "../../utils/bunproAnalytics";
@@ -116,7 +116,8 @@ function ReviewCalendar({ data, mode, endKey }: { data: NonNullable<BunproAnalyt
 
 export default function BunproAnalytics() {
   const { theme } = useTheme();
-  const { analytics: data, status, refreshing, error, refresh } = useBunproDashboard({ scope: "analytics" });
+  const { width, fontScale } = useWindowDimensions();
+  const { analytics: data, status, refreshing, error, refresh, needsReconnect } = useBunproDashboard({ scope: "analytics" });
   const [mode, setMode] = useState<BunproAnalyticsMode>("all");
   const visibleKinds = mode === "all" ? kinds : [mode];
   const activity = useMemo(() => bunproAnalyticsSeries(data?.activity ?? null), [data?.activity]);
@@ -124,23 +125,45 @@ export default function BunproAnalytics() {
   if (status === "disabled") return null;
   if (!data && status === "loading") return <View style={styles.empty}><ActivityIndicator color={colors.grammar} /><Text style={[styles.body, { color: theme.textSecondary }]}>Loading Bunpro analytics…</Text></View>;
   if (!data) return <View style={styles.empty}>
-    <Text style={[styles.panelTitle, { color: theme.textColor }]}>{status === "unconfigured" ? "Connect Bunpro" : "Bunpro analytics are unavailable"}</Text><Text style={[styles.body, styles.center, { color: theme.textSecondary }]}>{error ?? "Add your Bunpro API key to see your grammar and vocabulary progress."}</Text>
+    <Text style={[styles.panelTitle, { color: theme.textColor }]}>{needsReconnect ? "Reconnect Bunpro" : status === "unconfigured" ? "Connect Bunpro" : "Bunpro analytics are unavailable"}</Text><Text style={[styles.body, styles.center, { color: theme.textSecondary }]}>{error ?? "Add your Bunpro API key to see your grammar and vocabulary progress."}</Text>
     {status !== "unconfigured" ? <Pressable accessibilityRole="button" onPress={() => void refresh()} disabled={refreshing} style={styles.action}><Text style={[styles.body, { color: colors.grammar }]}>Try again</Text></Pressable> : null}
     <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/settings", params: { scrollTo: "bunproReviews" } })} style={styles.action}><Text style={[styles.body, { color: colors.grammar }]}>Bunpro settings</Text></Pressable>
   </View>;
   const facts = data.facts;
   const studied = facts ? bunproAnalyticsTotal(facts.grammar_studied, facts.vocab_studied, mode) : null;
+  const due = data.due ? bunproAnalyticsTotal(data.due.total_due_grammar, data.due.total_due_vocab, mode) : null;
+  const wide = mode === "all" && width >= 640 && fontScale <= 1.15;
   return <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, supportsNativeTabs() && styles.nativePadding]} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.grammar} colors={[colors.grammar]} />}>
     <View accessibilityRole="tablist" style={[styles.filters, { borderColor: theme.border }]}>{([['all', 'All study'], ['grammar', 'Grammar'], ['vocab', 'Vocabulary']] as const).map(([key, label]) => <Pressable accessibilityRole="tab" accessibilityState={{ selected: mode === key }} onPress={() => setMode(key)} key={key} style={[styles.filter, { borderBottomColor: mode === key ? colors.grammar : "transparent" }]}><Text style={[styles.filterLabel, { color: mode === key ? theme.textColor : theme.textSecondary }]}>{label}</Text></Pressable>)}</View>
     {error || data.unavailable.length ? <View accessibilityRole="alert" style={[styles.notice, { borderColor: theme.border }]}><Text style={[styles.body, { color: theme.textSecondary }]}>{error ? "Refresh failed. Showing your last loaded statistics." : "Some Bunpro statistics are unavailable. Other panels are up to date."}</Text><Pressable accessibilityRole="button" disabled={refreshing} onPress={() => void refresh()} style={styles.action}><Text style={[styles.body, { color: colors.grammar }]}>Retry</Text></Pressable></View> : null}
+    {due !== null ? (
+      <View style={[styles.summary, { backgroundColor: theme.cardBackground, borderColor: theme.border }]}>
+        <View style={styles.grow}>
+          <Text style={[styles.largeNumber, { color: theme.textColor }]}>{number(due)}</Text>
+          <Text style={[styles.body, { color: theme.textSecondary }]}>Ready to review</Text>
+        </View>
+        {due > 0 ? <Pressable accessibilityRole="button" accessibilityLabel="Start Bunpro reviews"
+          onPress={() => router.push({ pathname: "/bunpro-reviews", params: { mode } })}
+          style={styles.start}>
+          <Text style={styles.startText}>Review</Text>
+          <Ionicons name="arrow-forward" size={18} color="#fff" />
+        </Pressable> : null}
+      </View>
+    ) : null}
     {facts ? <Panel title="Study streak">
       <View style={styles.row}><View style={styles.grow}><Text style={[styles.largeNumber, { color: theme.textColor }]}>{number(facts.streak)} <Text style={styles.body}>{facts.streak === 1 ? "day" : "days"}</Text></Text><Text style={[styles.caption, { color: theme.textSecondary }]}>{number(facts.days_studied)} days studied in total</Text></View>{studied != null ? <View style={styles.alignEnd}><Text style={[styles.accuracyValue, { color: theme.textColor }]}>{number(studied)}</Text><Text style={[styles.caption, { color: theme.textSecondary }]}>total studied</Text></View> : null}</View>
       <View style={styles.week}>{facts.weekly_streak.map((day, index) => <View key={`${day.day}-${index}`} style={styles.weekDay} accessible accessibilityLabel={`${formatBunproCalendarDate(day.day)}: ${day.val ? "Studied" : "Not studied"}`}>
         <Text style={[styles.weekLabel, { color: theme.textSecondary }]}>{formatBunproCalendarDate(day.day, { weekday: "short" })}</Text><View style={[styles.streakDay, { backgroundColor: day.val ? colors.grammar : theme.border }]}>{day.val ? <Ionicons name="checkmark" size={18} color="#fff" /> : null}</View><Text style={[styles.weekLabel, { color: theme.textSecondary }]}>{bunproCalendarDate(day.day)?.getUTCDate() ?? ""}</Text>
       </View>)}</View>
     </Panel> : null}
-    {visibleKinds.map(kind => <Knowledge key={kind} data={data} kind={kind} />)}
-    {data.jlpt ? visibleKinds.map(kind => <JlptProgress key={kind} kind={kind} data={data.jlpt!} />) : null}
+    <View style={[styles.tracks, wide && styles.wide]}>
+      {visibleKinds.map(kind => (
+        <View key={kind} style={[styles.tracks, wide && styles.grow]}>
+          <Knowledge data={data} kind={kind} />
+          {data.jlpt ? <JlptProgress kind={kind} data={data.jlpt} /> : null}
+        </View>
+      ))}
+    </View>
     {data.heatmap && Object.keys(data.heatmap.grammar).length + Object.keys(data.heatmap.vocab).length > 0 ? <ReviewCalendar data={data.heatmap} mode={mode} endKey={facts?.weekly_streak.at(-1)?.day} /> : null}
     {data.cram && data.cram.sessions.session_count > 0 ? <Panel title="Extra practice"><Text style={[styles.body, { color: theme.textColor }]}>{number(data.cram.sessions.session_count)} cram sessions · {number(data.cram.items.total)} questions</Text><Text style={[styles.caption, { color: theme.textSecondary }]}>{data.cram.items.accuracy}% correct · {data.cram.sessions.total_time}</Text></Panel> : null}
     <SeriesChart title="Upcoming reviews" rows={forecast} visibleKinds={visibleKinds} forecast />
@@ -149,6 +172,11 @@ export default function BunproAnalytics() {
 }
 
 const styles = StyleSheet.create({
+  tracks: { gap: 16 },
+  wide: { flexDirection: "row", alignItems: "flex-start" },
+  summary: { flexDirection: "row", alignItems: "center", padding: 16, gap: 10, borderWidth: 1, borderRadius: 16 },
+  start: { minHeight: 44, flexDirection: "row", gap: 8, alignItems: "center", backgroundColor: "#b53c44", borderRadius: 12, paddingHorizontal: 16 },
+  startText: { fontSize: 16, color: "#fff", fontWeight: "700" },
   scroll: { flex: 1 }, content: { padding: 16, paddingBottom: 32, gap: 16 }, nativePadding: { paddingBottom: 120 },
   panel: { borderRadius: 12, borderWidth: 1, padding: 16, gap: 12 }, panelTitle: { fontSize: 18, fontWeight: "700" },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }, inline: { flexDirection: "row", alignItems: "center", gap: 6 },
