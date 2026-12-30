@@ -13,7 +13,6 @@ import { useActivityTracking } from "../../src/hooks/useActivityTracking";
 import { BunproResults } from "../../src/components/bunpro/bunpro-results";
 import type { BunproProgression } from "../../src/utils/bunpro-progression";
 import { ReviewSettingsSheet } from "../../src/components/ReviewSettingsSheet";
-import { BunproStageIndicator } from "../../src/components/bunpro/bunpro-stage-indicator";
 import { createBunproReviewSavePolicy } from "../../src/utils/bunproReviewSavePolicy";
 
 const MixedWaniKaniScreen = React.memo(ReviewScreen, (before, after) =>
@@ -160,7 +159,7 @@ export function MixedReviewSession({ mode }: { mode: "all" | "grammar" | "vocab"
             mixedHeader={{
               onOpenSettings: () => setSettingsOpen(true),
               settingsDisabled: isSaving,
-              progression: bunproProgression && <BunproStageIndicator overlay progression={bunproProgression} />,
+              progression: bunproProgression,
             }}
           />
         ) : (

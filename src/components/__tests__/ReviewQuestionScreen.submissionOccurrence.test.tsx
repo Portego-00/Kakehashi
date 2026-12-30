@@ -10,6 +10,7 @@ import ReviewPromptCharacters from "../ReviewPromptCharacters";
 import { Audio } from "../../utils/expoAvCompat";
 import { getStudyMaterials, updateStudyMaterial } from "../../utils/api";
 import { buildReviewQuestionQueue } from "../../utils/reviewOrdering";
+import { resolveReviewOverlayTopAnchor } from "../../utils/safe-area";
 import { setSystemOcclusionOverrideForTesting, type SystemOcclusionSnapshot } from "../../utils/system-occlusion";
 
 let mockFlushedNoteText: string | undefined;
@@ -319,6 +320,7 @@ jest.mock("../../utils/store", () => ({
 }));
 
 jest.mock("../../utils/subjectColors", () => ({
+  getReadableTextColor: () => "#ffffff",
   getSubjectTypeColor: jest.fn(() => "#0066cc"),
 }));
 
@@ -4634,6 +4636,66 @@ it("clamps paused subject details height and hides floating overlays on iPhone D
       }
     },
   );
+});
+
+describe("Bunpro progression on the next WaniKani question", () => {
+  const progression = {
+    id: "1", title: "のなかで〜がいちばん", from: "Adept 3", to: "Seasoned 1",
+    direction: "up" as const, nextReview: "in 1d",
+  };
+  const header = { onOpenSettings: jest.fn(), settingsDisabled: false };
+  const props = {
+    item: radicalItem, questionType: "meaning" as const, onAnswer: jest.fn(),
+    isWrapUpAvailable: true, onWrapUp: jest.fn(), totalItems: 40, remainingSubjectsCount: 40,
+  };
+  const settings = { srsProgressionCardDisplayMode: "normal", reviewSearchButtonEnabled: true };
+
+  it.each([
+    { width: 402, height: 874, insets: { top: 62, right: 0, bottom: 34, left: 0 } },
+    { width: 466, height: 678, insets: DUO_COVER_INSETS },
+  ])("keeps the plain stage just below the divider at $width pt", async (device) => {
+    await withDuoReviewHarness({ ...device, settings }, () => {
+      const view = render(<ReviewQuestionScreen {...props} mixedHeader={header} />);
+      try {
+        const prompt = () => StyleSheet.flatten(view.getByTestId("review-prompt-scroll").props.contentContainerStyle);
+        const idle = prompt();
+        view.rerender(<ReviewQuestionScreen {...props} mixedHeader={{ ...header, progression }} />);
+        const row = view.getByTestId("mixed-stage-row");
+        const position = StyleSheet.flatten(row.props.style);
+        const { headerBottom } = resolveReviewOverlayTopAnchor(device.insets, device.width, device.height);
+        expect(position.top).toBe(headerBottom + 6);
+        expect(position.left).toBeGreaterThan(136);
+        expect(position.right).toBeGreaterThanOrEqual(device.insets.right + 16);
+        const indicator = within(row).getByTestId("bunpro-stage-indicator");
+        expect(StyleSheet.flatten(indicator.props.style)).not.toHaveProperty("backgroundColor");
+        expect(indicator.props.accessibilityLabel).toContain("Adept 3, Seasoned 1, Next review in 1d");
+        if (device.width === 402) {
+          expect(within(row).queryByText(progression.title)).toBeNull();
+          expect(view.getByLabelText("Open search")).toBeTruthy();
+          expect(view.getByLabelText(/Wrap up after/)).toBeTruthy();
+        }
+        expect(prompt()).toEqual(idle);
+        view.rerender(<ReviewQuestionScreen {...props} mixedHeader={header} />);
+        expect(view.queryByTestId("mixed-stage-row")).toBeNull();
+      } finally { view.unmount(); }
+    });
+  });
+
+  it("uses the unfolded header and respects hidden feedback", async () => {
+    await withDuoReviewHarness({ width: 951, height: 669, insets: DUO_COVER_INSETS, settings }, () => {
+      const mixedHeader = { ...header, progression };
+      const view = render(<ReviewQuestionScreen {...props} mixedHeader={mixedHeader} />);
+      try {
+        const stage = within(view.getByTestId("mixed-header-stage"));
+        expect(stage.getByText(progression.title)).toBeTruthy();
+        expect(stage.getByText(progression.to)).toBeTruthy();
+        expect(view.queryByTestId("mixed-stage-row")).toBeNull();
+        mockSettings.srsProgressionCardDisplayMode = "hidden";
+        view.rerender(<ReviewQuestionScreen {...props} mixedHeader={mixedHeader} />);
+        expect(view.queryByTestId("bunpro-stage-indicator")).toBeNull();
+      } finally { view.unmount(); }
+    });
+  });
 });
 
 describe("standard phone reviews", () => {

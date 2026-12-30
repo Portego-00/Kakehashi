@@ -1,4 +1,6 @@
 import { ExtraStudyQuestionBody } from "./ExtraStudyQuestionBody";
+import { BunproStageIndicator } from "./bunpro/bunpro-stage-indicator";
+import type { BunproProgression } from "../utils/bunpro-progression";
 import { ANSWERED_ITEM_BOX_HEIGHT, previousAnswerStyles } from "./previous-answer-styles";
 import { ReviewSettingsSheet } from "./ReviewSettingsSheet";
 import { scheduleIdleTask } from "../utils/scheduleIdleTask";
@@ -72,7 +74,7 @@ import {
   convertRomajiToHiragana,
   getAnswerFeedback,
 } from "../utils/answerChecker";
-import { getSubjectTypeColor } from "../utils/subjectColors";
+import { getReadableTextColor, getSubjectTypeColor } from "../utils/subjectColors";
 import { resolveReadingModeResult } from "../utils/readingAnswerMode";
 import { formatKanjiReadingAnswer } from "../utils/katakanaMadness";
 import {
@@ -168,6 +170,7 @@ import { getNoteVisualEditorRunsSignature } from "./note-visual-editor-model";
 const ANSWER_INPUT_HEIGHT = REVIEW_ANSWER_INPUT_HEIGHT;
 const HEADER_ACTION_WIDTH = 44;
 const HEADER_SIDE_PADDING = 16;
+const MAX_STAT_WIDTH = 90;
 const MIN_INLINE_STAT_WIDTH = 78; // 24pt icon, 5pt gap, and room for 100% or four digits.
 const ANDROID_AUTOFOCUS_DELAY_MS = 200;
 const ANKI_REVEAL_DURATION_MS = 200;
@@ -258,7 +261,7 @@ export interface AnkiReviewSettings {
 export type MixedReviewHeader = {
   onOpenSettings: () => void;
   settingsDisabled: boolean;
-  progression?: React.ReactNode;
+  progression?: BunproProgression | null;
 };
 
 interface ReviewQuestionProps {
@@ -5992,8 +5995,11 @@ export default function ReviewQuestionScreen({
       subject.object === "kana_vocabulary");
   const hasVisiblePreviousAnswerBox =
     !hidePreviousAnswer && Boolean(previousAnswerItem || mixedPrevious);
+  const bunproChange = !answered && !isCurrentQuestionAnkiRevealed && srsProgressionCardDisplayMode !== "hidden"
+    ? mixedHeader?.progression
+    : null;
   const shouldShowSrsProgressionCard =
-    !!srsProgression && srsProgressionCardDisplayMode !== "hidden";
+    !!srsProgression && !bunproChange && srsProgressionCardDisplayMode !== "hidden";
   // Actual VocabularyFrequencyBadge height is 24pt (8pt marginTop + 16pt line height),
   // or 18pt in compact mode (2pt marginTop + 16pt line height) on <=720pt viewports,
   // mode-invariant so "#---" never triggers a resize between Typed and Paused screens.
@@ -6854,6 +6860,27 @@ export default function ReviewQuestionScreen({
     !useCompactTypedLayout &&
     !shouldRenderBelowWordSrsProgressionCard &&
     estimatedPromptTopY < floatingTopPopupOffset + 42;
+  // Use the spare space ahead of the counters, or the first row below the
+  // divider. The previous answer is rendered by the mixed session, outside
+  // this screen, and can be up to 120pt wide after its animation.
+  const headerStageWidth = statsWidth - 3 * MAX_STAT_WIDTH - 16;
+  const stageInHeader = headerStageWidth >= 200;
+  const stageLeft = noteModalInsets.left + HEADER_SIDE_PADDING + 120 + 16;
+  const stageRight = noteModalInsets.right + HEADER_SIDE_PADDING;
+  const firstToolLeft = Math.min(floatingWrapUpLeftX, floatingToolRowLeftX);
+  const stageRightWithTools = isDuoCoverUnderWifiTools || !showFloatingReviewTools
+    ? stageRight
+    : Math.max(stageRight, windowWidth - firstToolLeft + 8);
+  const yieldToolsForStage = !!bunproChange && !stageInHeader &&
+    windowWidth - stageLeft - stageRightWithTools < 96 * normalizedAppTextScale;
+  const stageEndInset = yieldToolsForStage ? stageRight : stageRightWithTools;
+  const bunproIndicator = bunproChange && (
+    <BunproStageIndicator
+      progression={bunproChange}
+      foregroundColor={getReadableTextColor(getBackgroundColor())}
+      compact={!stageInHeader && windowWidth - stageLeft - stageEndInset < 150 * normalizedAppTextScale}
+    />
+  );
   // When single-row top tools occupy the top corridor (Duo Cover 1-LA / Dictation
   // or short <=720pt portrait phones), yield that row briefly while a top SRS or
   // skip toast is visible so the toast never overlaps Wrap Up / [Aa] / [Search].
@@ -6870,6 +6897,7 @@ export default function ReviewQuestionScreen({
   const shouldRenderFloatingReviewTools =
     !extraStudyComplete &&
     showFloatingReviewTools &&
+    !yieldToolsForStage &&
     !hideFloatingToolsForTopToast &&
     !hideFloatingToolsForShortLandscapeKeyboard;
   const promptOverflowsUnifiedBand =
@@ -7596,6 +7624,12 @@ export default function ReviewQuestionScreen({
           )}
         </View>
 
+        {stageInHeader && bunproIndicator ? (
+          <View testID="mixed-header-stage" pointerEvents="none" style={{ maxWidth: headerStageWidth, marginHorizontal: 8 }}>
+            {bunproIndicator}
+          </View>
+        ) : null}
+
         {!isLessonFlow && (
           <View
             style={statItemStyle}
@@ -7901,20 +7935,22 @@ export default function ReviewQuestionScreen({
         </TouchableOpacity>
       )}
 
-      {mixedHeader?.progression && (
+      {!stageInHeader && bunproIndicator ? (
         <View
+          testID="mixed-stage-row"
           pointerEvents="none"
           style={{
             position: "absolute",
-            top: Math.max(reviewHeaderBottom, floatingRow1BottomY, floatingRow2BottomY) + 8,
-            right: HEADER_SIDE_PADDING + noteModalInsets.right,
-            maxWidth: "50%",
+            top: reviewHeaderBottom + 6,
+            left: stageLeft,
+            right: stageEndInset,
+            alignItems: "flex-end",
             zIndex: 20,
           }}
         >
-          {mixedHeader.progression}
+          {bunproIndicator}
         </View>
-      )}
+      ) : null}
 
       {/* Previous Answered Item Box */}
       {!hidePreviousAnswer && (mixedPrevious ? (
@@ -9826,7 +9862,7 @@ const styles = StyleSheet.create({
   flexibleStatItem: {
     flex: 1,
     minWidth: 0,
-    maxWidth: 90,
+    maxWidth: MAX_STAT_WIDTH,
   },
   flexibleStatText: {
     flexShrink: 1,
