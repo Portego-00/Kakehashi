@@ -143,6 +143,7 @@ import {
   resolveReviewPausedDetailsHeight,
   resolveReviewRetryOverlayLayout,
   resolveReviewRightRailReclaim,
+  reviewPromptBottomLeading,
   REVIEW_ANSWER_INPUT_HEIGHT,
   REVIEW_TOP_STATUS_POPUP_OFFSET,
 } from "../utils/review-layout";
@@ -6427,11 +6428,38 @@ export default function ReviewQuestionScreen({
       useCompactTypedLayout ||
       isShortLandscapeReview ||
       shouldRouteTightSrsToTopCorridor);
+  // The locked band budgets for a tall Kana keyboard and a paused answer.
+  // A plain portrait prompt can instead center in the full visible pane when
+  // the space on either side already clears the tools and progression card.
+  const visiblePromptHeight = questionContainerTopPadding + (
+    hideTypedAnswerInput
+      ? unifiedPromptBandHeight
+      : paneHeightKeyboardClosed - liveKeyboardInset - answerBarHeight -
+        estimatedMetadataHeight - estimatedExtraAnswerHeight
+  );
+  const promptLineHeightRatio = isImageRadicalPrompt ? 1.15 : 1.45;
+  const scaledPromptSize = baselinePromptCharacterSize * promptTextScaleMultiplier;
+  const canCenterPrompt =
+    useUnifiedPromptBand &&
+    !isLandscape &&
+    !isCompactVerticalReviewLayout &&
+    duoPosture.kind === "none" &&
+    !isPausedOnAnswer &&
+    !isLessonFlow &&
+    !overridePromptText &&
+    !hasContextHint &&
+    !isVocabularyFrequencyBadgeVisible &&
+    coverWrapUpPromptTopPadding === 0;
+  const centeredPromptClearance = canCenterPrompt
+    ? (visiblePromptHeight - scaledPromptSize * promptLineHeightRatio) / 2 +
+      (isImageRadicalPrompt ? 0 : reviewPromptBottomLeading(scaledPromptSize))
+    : 0;
+  const standardSrsReserve = Math.round(54 * textScaleReserveFactor) + 10;
   const srsBelowWordTier: "micro" | "compact" | "standard" =
     rawBelowWordAfterTopPad < 160 ||
     (windowHeight <= 720 && rawBelowWordNoPad < 180)
       ? "micro"
-      : rawBelowWordAfterTopPad < 260
+      : rawBelowWordAfterTopPad < 260 && centeredPromptClearance < standardSrsReserve
         ? "compact"
         : "standard";
   const shouldRenderBelowWordSrsProgressionCard =
@@ -6453,14 +6481,12 @@ export default function ReviewQuestionScreen({
     !useCompactTypedLayout &&
     !isShortLandscapeReview &&
     !isContextHintVisible
-      ? Math.round(
-          (srsBelowWordTier === "micro"
-            ? 30
-            : srsBelowWordTier === "compact"
-              ? 40
-              : 54) * textScaleReserveFactor,
-        ) + (srsBelowWordTier === "standard" ? 10 : 6)
+      ? srsBelowWordTier === "standard"
+        ? standardSrsReserve
+        : Math.round((srsBelowWordTier === "micro" ? 30 : 40) * textScaleReserveFactor) + 6
       : 0;
+  const centerInVisiblePane =
+    centeredPromptClearance > 0 && centeredPromptClearance >= belowWordSrsReserveHeight;
   const hasAnkiInlineSrsOverlay =
     effectiveAnkiCardMode &&
     shouldShowSrsProgressionCard &&
@@ -6747,21 +6773,14 @@ export default function ReviewQuestionScreen({
     );
   })();
   const renderedPromptGlyphHeight = Math.ceil(
-    effectivePromptCharacterSize *
-      promptTextScaleMultiplier *
-      (isImageRadicalPrompt ? 1.15 : 1.45),
+    effectivePromptCharacterSize * promptTextScaleMultiplier * promptLineHeightRatio,
   );
+  const promptContentHeight = centerInVisiblePane
+    ? visiblePromptHeight
+    : Number.isFinite(availablePromptHeight) ? availablePromptHeight : estimatedPromptHeight;
   const estimatedPromptTopY =
-    promptViewportTopY +
-    coverWrapUpPromptTopPadding +
-    Math.max(
-      0,
-      ((Number.isFinite(availablePromptHeight)
-        ? availablePromptHeight
-        : estimatedPromptHeight) -
-        renderedPromptGlyphHeight) /
-        2,
-    );
+    (centerInVisiblePane ? reviewHeaderBottom : promptViewportTopY + coverWrapUpPromptTopPadding) +
+    Math.max(0, (promptContentHeight - renderedPromptGlyphHeight) / 2);
   const answeredItemLeft = noteModalInsets.left;
   const answeredItemEstimatedHalfWidth = (() => {
     if (mixedPrevious) {
@@ -7094,7 +7113,7 @@ export default function ReviewQuestionScreen({
           >
             <SrsLevelIcon
               level={srsProgression.newLevel}
-              size={isMicro ? 12 : isCompactTier ? 15 : 18}
+              size={isMicro ? 12 : isCompactTier ? 15 : 22}
               color="white"
             />
           </View>
@@ -7113,7 +7132,7 @@ export default function ReviewQuestionScreen({
               </Text>
             </View>
           ) : (
-            <View style={[styles.srsTextContainer, styles.srsTextContainerCentered]}>
+            <View style={isCompactTier ? styles.srsTextContainerCentered : styles.srsTextContainer}>
               <View style={styles.srsArrowAndLevel}>
                 <Ionicons
                   name={srsProgression.isCorrect ? "arrow-up" : "arrow-down"}
@@ -8007,7 +8026,7 @@ export default function ReviewQuestionScreen({
           styles.questionContainer,
           {
             paddingHorizontal: 0,
-            paddingTop: questionContainerTopPadding,
+            paddingTop: centerInVisiblePane ? 0 : questionContainerTopPadding,
           },
           (Platform.OS === "ios" || shouldShowPausedSubjectDetails) && {
             paddingBottom: 0,
@@ -8147,10 +8166,8 @@ export default function ReviewQuestionScreen({
           ]}
           contentContainerStyle={[
             styles.characterWrapper,
-            // Lock the vertical prompt band across Typed, Paused Standalone,
-            // Paused Details (including 320ms reveal handoff), and Multiple Choice
-            // so kanji stays at exact steady-state (y, size) across every transition.
-            useUnifiedPromptBand && {
+            // Keep the fixed band when the prompt needs clearance for overlays.
+            useUnifiedPromptBand && !centerInVisiblePane && {
               flexGrow: 0,
               minHeight: unifiedPromptBandHeight,
             },
@@ -8184,7 +8201,7 @@ export default function ReviewQuestionScreen({
             shouldShowPausedSubjectDetails &&
               !useUnifiedPromptBand &&
               styles.characterWrapperWithDetails,
-            belowWordSrsReserveHeight > 0
+            !centerInVisiblePane && belowWordSrsReserveHeight > 0
               ? { paddingBottom: belowWordSrsReserveHeight }
               : isVocabularyFrequencyBadgeVisible &&
                   !isContextHintVisible &&
@@ -10577,8 +10594,8 @@ const styles = StyleSheet.create({
   },
   srsProgressionCardStandard: {
     width: "auto",
-    minWidth: 148,
-    borderRadius: 22,
+    minWidth: 170,
+    borderRadius: 24,
   },
   srsProgressionCardCompact: {
     width: "auto",
@@ -10591,12 +10608,12 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   srsCardContent: {
-    paddingVertical: 8,
+    paddingVertical: 10,
     paddingHorizontal: 14,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    gap: 10,
   },
   srsCardContentCompact: {
     paddingVertical: 5,
@@ -10609,9 +10626,9 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   srsIconContainer: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: "rgba(255, 255, 255, 0.2)",
     justifyContent: "center",
     alignItems: "center",
@@ -10627,10 +10644,8 @@ const styles = StyleSheet.create({
     borderRadius: 9,
   },
   srsTextContainer: {
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    flex: 0,
+    alignItems: "flex-start",
+    flexGrow: 1,
     flexShrink: 1,
   },
   srsTextContainerCentered: {
@@ -10661,7 +10676,7 @@ const styles = StyleSheet.create({
     color: "rgba(255, 255, 255, 0.92)",
     fontSize: 10,
     fontWeight: "500",
-    marginTop: 1,
+    marginTop: 2,
     textAlign: "center",
   },
   srsNextReviewCompact: {
