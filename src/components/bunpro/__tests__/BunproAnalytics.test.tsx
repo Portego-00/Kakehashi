@@ -24,6 +24,9 @@ describe("mobile Bunpro analytics", () => {
   beforeEach(() => { jest.clearAllMocks(); mockDashboard.analytics = mockData; mockDashboard.status = "ready"; mockDashboard.error = null; });
   it("switches study tracks without mixing counts and keeps the true study streak", () => {
     const screen = render(<BunproAnalytics />);
+    expect(screen.queryByText("Ready to review")).toBeNull();
+    expect(screen.queryByLabelText("Start Bunpro reviews")).toBeNull();
+    expect(screen.getByText("Study streak")).toBeTruthy();
     expect(screen.getByLabelText("Review 4 Bunpro grammar items")).toBeTruthy();
     expect(screen.getByLabelText("Review 8 Bunpro vocabulary items")).toBeTruthy();
     expect(screen.getByText("Tue")).toBeTruthy();

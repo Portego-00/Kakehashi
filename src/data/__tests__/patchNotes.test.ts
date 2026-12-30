@@ -6,7 +6,7 @@ describe("patch notes", () => {
     const change = release?.changes.find(item => item.title === "Bunpro on mobile");
     expect(change?.description).toContain("limited preview");
     expect(change?.image?.source).toBeDefined();
-    expect(change?.image?.alt).toContain("WaniKani");
+    expect(change?.image?.alt).toContain("Bunpro grammar review");
     expect(change?.link).toBeUndefined();
   });
 

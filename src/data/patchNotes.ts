@@ -70,10 +70,10 @@ export const PATCH_NOTES: PatchNote[] = [
         type: "feature",
         title: "Bunpro on mobile",
         description:
-          "We’re testing Bunpro lessons and reviews in a limited preview. Choose Combined in Review Forecast to plan your week across both apps. Tap the Analytics heading to see your Bunpro grammar and vocabulary progress.",
+          "Bunpro lessons and reviews are in limited preview. Fill in the blank, check your answer, then tap Info to revisit the grammar point. Choose Combined in Review Forecast to plan your week, or tap the Analytics heading to see your Bunpro progress.",
         image: {
-          source: require("../../assets/images/patch-notes/combined-forecast.png"),
-          alt: "A seven-day review forecast with each day split into WaniKani, Bunpro grammar and Bunpro vocabulary.",
+          source: require("../../assets/images/patch-notes/bunpro-review.png"),
+          alt: "A Bunpro grammar review marks つもり correct in 来年、日本に行くつもりです。 (I intend to go to Japan next year.)",
         },
       },
     ],

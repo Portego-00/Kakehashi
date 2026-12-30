@@ -132,26 +132,11 @@ export default function BunproAnalytics({ mode = "all" }: { mode?: BunproAnalyti
   </View>;
   const facts = data.facts;
   const studied = facts ? bunproAnalyticsTotal(facts.grammar_studied, facts.vocab_studied, mode) : null;
-  const due = data.due ? bunproAnalyticsTotal(data.due.total_due_grammar, data.due.total_due_vocab, mode) : null;
   // The Duo's side tab bar and split views can leave less room than the window width.
   const columnWidth = (trackWidth - trackGap) / 2;
   const wide = mode === "all" && columnWidth >= 300 && fontScale <= 1.15;
   return <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, supportsNativeTabs() && styles.nativePadding]} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.grammar} colors={[colors.grammar]} />}>
     {error || data.unavailable.length ? <View accessibilityRole="alert" style={[styles.notice, { borderColor: theme.border }]}><Text style={[styles.body, { color: theme.textSecondary }]}>{error ? "Refresh failed. Showing your last loaded statistics." : "Some Bunpro statistics are unavailable. Other panels are up to date."}</Text><Pressable accessibilityRole="button" disabled={refreshing} onPress={() => void refresh()} style={styles.action}><Text style={[styles.body, { color: colors.grammar }]}>Retry</Text></Pressable></View> : null}
-    {due !== null ? (
-      <View style={[styles.summary, { backgroundColor: theme.cardBackground, borderColor: theme.border }]}>
-        <View style={styles.grow}>
-          <Text style={[styles.largeNumber, { color: theme.textColor }]}>{number(due)}</Text>
-          <Text style={[styles.body, { color: theme.textSecondary }]}>Ready to review</Text>
-        </View>
-        {due > 0 ? <Pressable accessibilityRole="button" accessibilityLabel="Start Bunpro reviews"
-          onPress={() => router.push({ pathname: "/bunpro-reviews", params: { mode } })}
-          style={styles.start}>
-          <Text style={styles.startText}>Review</Text>
-          <Ionicons name="arrow-forward" size={18} color="#fff" />
-        </Pressable> : null}
-      </View>
-    ) : null}
     {facts ? <Panel title="Study streak">
       <View style={styles.row}><View style={styles.grow}><Text style={[styles.largeNumber, { color: theme.textColor }]}>{number(facts.streak)} <Text style={styles.body}>{facts.streak === 1 ? "day" : "days"}</Text></Text><Text style={[styles.caption, { color: theme.textSecondary }]}>{number(facts.days_studied)} days studied in total</Text></View>{studied != null ? <View style={styles.alignEnd}><Text style={[styles.accuracyValue, { color: theme.textColor }]}>{number(studied)}</Text><Text style={[styles.caption, { color: theme.textSecondary }]}>total studied</Text></View> : null}</View>
       <View style={styles.week}>{facts.weekly_streak.map((day, index) => <View key={`${day.day}-${index}`} style={styles.weekDay} accessible accessibilityLabel={`${formatBunproCalendarDate(day.day)}: ${day.val ? "Studied" : "Not studied"}`}>
@@ -180,9 +165,6 @@ export default function BunproAnalytics({ mode = "all" }: { mode?: BunproAnalyti
 const styles = StyleSheet.create({
   tracks: { gap: trackGap },
   wide: { flexDirection: "row", alignItems: "flex-start" },
-  summary: { flexDirection: "row", alignItems: "center", padding: 16, gap: 10, borderWidth: 1, borderRadius: 16 },
-  start: { minHeight: 44, flexDirection: "row", gap: 8, alignItems: "center", backgroundColor: "#b53c44", borderRadius: 12, paddingHorizontal: 16 },
-  startText: { fontSize: 16, color: "#fff", fontWeight: "700" },
   scroll: { flex: 1 }, content: { padding: 16, paddingBottom: 32, gap: 16 }, nativePadding: { paddingBottom: 120 },
   panel: { borderRadius: 12, borderWidth: 1, padding: 16, gap: 12 }, panelTitle: { fontSize: 18, fontWeight: "700" },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }, inline: { flexDirection: "row", alignItems: "center", gap: 6 },
