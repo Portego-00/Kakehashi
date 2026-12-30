@@ -10,16 +10,17 @@ type Props = {
   progression?: BunproProgression | null;
   stage?: string;
   level?: string;
-  overlay?: boolean;
+  foregroundColor?: string;
+  compact?: boolean;
 };
 
 /** The saved stage briefly takes the current stage's place, outside the scrolling prompt. */
-export function BunproStageIndicator({ progression, stage, level, overlay }: Props) {
+export function BunproStageIndicator({ progression, stage, level, foregroundColor, compact }: Props) {
   const { theme, isDark } = useTheme();
   const mode = useSettingsStore((state) => state.srsProgressionCardDisplayMode);
   const change = mode !== "hidden" && progression?.to ? progression : null;
   if (!change && !stage && !level) return null;
-  const color =
+  const stageColor =
     change?.direction === "up"
       ? isDark
         ? "#79dfa8"
@@ -27,6 +28,7 @@ export function BunproStageIndicator({ progression, stage, level, overlay }: Pro
       : change?.direction === "down"
         ? theme.error
         : theme.textSecondary;
+  const color = foregroundColor ?? stageColor;
   const description = change
     ? [change.title, change.from, change.to, change.nextReview && `Next review ${change.nextReview}`]
         .filter(Boolean)
@@ -38,12 +40,9 @@ export function BunproStageIndicator({ progression, stage, level, overlay }: Pro
       accessibilityLabel={description}
       accessibilityLiveRegion="polite"
       testID="bunpro-stage-indicator"
-      style={[
-        styles.row,
-        overlay && { backgroundColor: theme.cardBackground, borderRadius: 12, paddingHorizontal: 9 },
-      ]}
+      style={styles.row}
     >
-      {change && mode !== "compact" ? (
+      {change && !compact && mode !== "compact" ? (
         <Text numberOfLines={1} maxFontSizeMultiplier={1.5} style={[styles.caption, { color }]}>
           {change.title}
         </Text>
