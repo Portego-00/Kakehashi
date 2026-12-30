@@ -305,56 +305,6 @@ export function resolveReviewFloatingToolsLayout(
 }
 
 /**
- * Aligns Mixed Reviews' floating settings (⚙) button with ReviewQuestionScreen's
- * floating tools across Duo Cover (0-LA, 1-LA, and cards with/without inline
- * context sentence hints), compact portrait phones (iPhone SE <= 720pt), and
- * standard 2-row layouts without overlapping Wrap Up, Search, Jitai, or
- * hardware cutouts.
- */
-export function resolveMixedReviewSettingsButtonPosition({
-  floatingTools,
-  insets,
-  reviewHeaderBottom,
-  reviewSearchEnabled,
-  jitaiEnabled,
-}: {
-  floatingTools: ReviewFloatingToolsLayout;
-  insets: EdgeInsets;
-  reviewHeaderBottom: number;
-  reviewSearchEnabled: boolean;
-  jitaiEnabled: boolean;
-}): { top: number; right: number } {
-  if (floatingTools.useCompactCoverFloatingTools) {
-    // Always place ⚙ on Row 2 left of the side rail / right margin on Duo Cover
-    // Portrait and compact portrait phones (<= 720pt). ReviewQuestionScreen
-    // dynamically shifts Wrap Up / [Aa] / [Search] from under Wi-Fi onto Row 1
-    // (top = reviewHeaderBottom + 6, right = insets.right + 12) whenever a vocab
-    // card displays a context sentence hint or a Live Activity expands, which
-    // MixedReviewSession does not observe directly.
-    const row1Top = floatingTools.useSingleRowCompactCoverTools
-      ? floatingTools.floatingToolButtonsTop
-      : reviewHeaderBottom + 6;
-    const row1Right = floatingTools.useSingleRowCompactCoverTools
-      ? floatingTools.floatingSearchButtonRight
-      : insets.right >= IPHONE_DUO_METRICS.sideRailInsetThreshold
-        ? insets.right + 12
-        : FLOATING_REVIEW_TOOL_BUTTON_RIGHT + insets.right;
-    return {
-      top: row1Top + floatingTools.floatingToolButtonSize + 6,
-      right: row1Right,
-    };
-  }
-  const slotWidth = floatingTools.floatingToolButtonSize + FLOATING_REVIEW_TOOL_BUTTON_GAP;
-  return {
-    top: floatingTools.floatingToolButtonsTop,
-    right:
-      floatingTools.floatingOverlayRight +
-      (reviewSearchEnabled ? slotWidth : 0) +
-      (jitaiEnabled ? slotWidth : 0),
-  };
-}
-
-/**
  * Caps the Paused Details sheet below BOTH active top-right Live Activity
  * occlusion AND the locked prompt band's content bottom so opening the sheet
  * never shifts or resizes the kanji on any orientation.

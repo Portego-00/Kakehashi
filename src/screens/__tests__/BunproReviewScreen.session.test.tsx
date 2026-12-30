@@ -301,7 +301,7 @@ itOnIOS("remeasures an embedded Bunpro pane when it opens over an already visibl
   expect(updateBunproReview).not.toHaveBeenCalled();
 });
 
-itOnIOS("only avoids the keyboard in the active mixed-review pane and keeps a partial Bunpro answer", () => {
+itOnIOS("keeps the hidden mixed-review pane above the keyboard and preserves a partial Bunpro answer", () => {
   const queue = [item("1")];
   const mixed = bridge();
   const view = render(<BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} mixed={mixed} />);
@@ -310,7 +310,7 @@ itOnIOS("only avoids the keyboard in the active mixed-review pane and keeps a pa
   mockNativeKeyboardHeight.value = 300;
   expect(StyleSheet.flatten(view.getByTestId("bunpro-review-keyboard-pane").props.style).paddingBottom).toBe(300);
   view.rerender(<BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} mixed={{ ...mixed, active: false }} />);
-  expect(StyleSheet.flatten(view.getByTestId("bunpro-review-keyboard-pane", { includeHiddenElements: true }).props.style).paddingBottom).toBe(0);
+  expect(StyleSheet.flatten(view.getByTestId("bunpro-review-keyboard-pane", { includeHiddenElements: true }).props.style).paddingBottom).toBe(300);
   view.rerender(<BunproReviewScreen initialQueue={queue} initialReviewSessionId={42} mixed={mixed} />);
   expect(StyleSheet.flatten(view.getByTestId("bunpro-review-keyboard-pane").props.style).paddingBottom).toBe(300);
   expect(view.getByLabelText("Bunpro answer")).toBe(input);

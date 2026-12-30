@@ -4,7 +4,7 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import type { MixedReviewBridge } from "../../types/mixedReviews";
 import type { BunproReviewSavePolicy } from "../../utils/bunproReviewSavePolicy";
 import { MixedReviewSession } from "../../../app/(app)/mixed-reviews";
-import { Alert } from "react-native";
+import { Alert, Platform, StyleSheet } from "react-native";
 import { router } from "expo-router";
 jest.mock("react-native-reanimated", () => {
   const React = jest.requireActual<typeof import("react")>("react");
@@ -57,6 +57,31 @@ describe("mounted mixed review providers", () => {
     jest.spyOn(Math, "random").mockReturnValue(0);
   });
   afterEach(() => jest.restoreAllMocks());
+
+  it("switches the visible provider in both directions without reordering native input views", async () => {
+    const screen = render(<MixedReviewSession mode="grammar" />);
+    await waitFor(() => expect(mockBridges.wanikani.active).toBe(true));
+    const layer = (lane: string) => screen.getByTestId(`mixed-review-${lane}`, { includeHiddenElements: true });
+    const layers = [layer("wanikani"), layer("grammar")];
+    const order = () => layers.map(view => StyleSheet.flatten(view.props.style).zIndex ?? 0);
+    const initialOrder = order();
+    const check = (active: number) => {
+      expect(order()).toEqual(initialOrder);
+      layers.forEach((view, index) => {
+        expect(StyleSheet.flatten(view.props.style).opacity).toBe(index === active ? 1 : 0);
+        expect(view.props.collapsable).toBe(false);
+        expect(view.props.pointerEvents).toBe(index === active || Platform.OS === "ios" ? "auto" : "none");
+        expect(view.props.accessibilityElementsHidden).toBe(index !== active);
+      });
+    };
+    check(0);
+    jest.mocked(Math.random).mockReturnValue(0.9);
+    fireEvent.press(screen.getByTestId("answer-wanikani"));
+    check(1);
+    jest.mocked(Math.random).mockReturnValue(0);
+    fireEvent.press(screen.getByTestId("answer-grammar"));
+    check(0);
+  });
 
   it("switches questions without remounting a provider or losing progress, then combines results", async () => {
     const screen = render(<MixedReviewSession mode="grammar" />);
@@ -145,7 +170,7 @@ describe("mounted mixed review providers", () => {
   });
 });
 
-it("keeps one previous-answer card and does not rerender an inactive lane for save/progress updates", async () => {
+it("starts a fresh card animation only on a new answer and keeps inactive providers stable during saves", async () => {
   jest.spyOn(Math, "random").mockReturnValue(0);
   try {
     const view = render(<MixedReviewSession mode="grammar" />);
@@ -166,7 +191,9 @@ it("keeps one previous-answer card and does not rerender an inactive lane for sa
     jest.spyOn(Math, "random").mockReturnValue(0);
     fireEvent.press(view.getByTestId("answer-grammar"));
     await waitFor(() => expect(mockBridges.wanikani.active).toBe(true));
-    expect(view.getByTestId("previous-answer-card")).toBe(card);
+    const nextCard = view.getByTestId("previous-answer-card");
+    expect(nextCard).not.toBe(card);
+    expect(nextCard.props.accessibilityLabel).toBe("Previous Bunpro answer: grammar 0, correct");
   } finally { jest.restoreAllMocks(); }
 });
 

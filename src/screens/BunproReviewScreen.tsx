@@ -1078,10 +1078,11 @@ export default function BunproReviewScreen({
   useEffect(() => {
     mixedRef.current?.reportSaving?.(isSubmitting || outboxState.pending > 0);
   }, [isSubmitting, outboxState.pending]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     mixedRef.current?.reportError(outboxState.failure?.message ?? errorMessage ?? questionError);
   }, [errorMessage, questionError, outboxState.failure]);
-  useEffect(() => {
+  // Resolve the handoff before showing another Bunpro question or its feedback.
+  useLayoutEffect(() => {
     if (isLoading || (errorMessage && !queue.length)) return;
     mixedRef.current?.report(currentItem
       ? { id: occurrenceId, retryKey: currentReviewIdString,
@@ -1760,10 +1761,9 @@ export default function BunproReviewScreen({
   return (
     <SafeAreaView
       edges={inlineHeaderPadding ? ["bottom"] : ["top", "bottom"]}
-      pointerEvents={mixed && !isActive ? "none" : "auto"}
       accessibilityElementsHidden={Boolean(mixed && !isActive)}
       importantForAccessibility={mixed && !isActive ? "no-hide-descendants" : "auto"}
-      style={[styles.container, { backgroundColor }, mixed && !isActive && { ...StyleSheet.absoluteFill, opacity: 0 }]}
+      style={[styles.container, { backgroundColor }]}
     >
       {isActive ? <StatusBar style={isDark ? "light" : "dark"} /> : null}
 
@@ -1873,7 +1873,9 @@ export default function BunproReviewScreen({
         testID="bunpro-review-keyboard-pane"
         bottomInset={insets.bottom}
         windowHeight={windowHeight}
-        enabled={isActive && !selfAssessment && (Platform.OS !== "ios" || iosKeyboardAvoidingEnabled)}
+        // Keep the hidden provider laid out above the shared keyboard. Otherwise
+        // its answer controls start behind the keyboard on the first visible frame.
+        enabled={screenFocused && !selfAssessment && (Platform.OS !== "ios" || iosKeyboardAvoidingEnabled)}
         style={[
           styles.content,
           isShortLandscape && !selfAssessment && styles.contentCompactLandscape,

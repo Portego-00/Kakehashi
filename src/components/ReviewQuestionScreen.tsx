@@ -1,4 +1,5 @@
 import { ExtraStudyQuestionBody } from "./ExtraStudyQuestionBody";
+import { ANSWERED_ITEM_BOX_HEIGHT, previousAnswerStyles } from "./previous-answer-styles";
 import { ReviewSettingsSheet } from "./ReviewSettingsSheet";
 import { scheduleIdleTask } from "../utils/scheduleIdleTask";
 import { showStudyMaterialPermissionAlert } from "../utils/study-material-permission-alert";
@@ -175,7 +176,6 @@ const SRS_CARD_SIDE_OFFSET = 18;
 const TOP_STATUS_POPUP_OFFSET = REVIEW_TOP_STATUS_POPUP_OFFSET;
 const PAUSED_SHORTCUT_GUARD_MS = 300;
 const ANSWERED_ITEM_RADICAL_SIZE = 34;
-const ANSWERED_ITEM_BOX_HEIGHT = 65;
 const ANSWERED_ITEM_ESTIMATED_HALF_WIDTH = 48;
 const FALLBACK_REVIEW_KEYBOARD_CONTEXT = React.createContext<ReviewKeyboardInfo | null>(null);
 const BUTTONLESS_TAP_MOVE_TOLERANCE_PX = 14;
@@ -255,6 +255,12 @@ export interface AnkiReviewSettings {
   groupQuestions: boolean;
 }
 
+export type MixedReviewHeader = {
+  onOpenSettings: () => void;
+  settingsDisabled: boolean;
+  progression?: React.ReactNode;
+};
+
 interface ReviewQuestionProps {
   item: ReviewItem;
   questionType: QuestionType;
@@ -272,6 +278,7 @@ interface ReviewQuestionProps {
   onExit?: () => void;
   extraStudyComplete?: boolean;
   reviewActive?: boolean;
+  mixedHeader?: MixedReviewHeader;
   hidePreviousAnswer?: boolean;
   mixedPrevious?: { title: string; correct: boolean; source: "wanikani" | "bunpro" } | null;
   // Custom subjects open their own detail route, not a WaniKani subject ID.
@@ -1012,7 +1019,7 @@ const AnsweredItemCharacterDisplay = React.memo(function AnsweredItemCharacterDi
     return (
       <Text
         key={`${subject.id}-${subject.data.characters}`}
-        style={[styles.answeredItemCharacter, { fontSize: Math.min(windowWidth * 0.07, 30) }]}
+        style={[previousAnswerStyles.character, { fontSize: Math.min(windowWidth * 0.07, 30) }]}
         numberOfLines={1}
         adjustsFontSizeToFit
         minimumFontScale={0.5}
@@ -1083,6 +1090,7 @@ export default function ReviewQuestionScreen({
   extraStudyComplete,
   mixedPrevious,
   reviewActive: activeLane,
+  mixedHeader,
   hidePreviousAnswer = false,
   onViewSubjectDetails,
   showHeader = true,
@@ -1395,8 +1403,7 @@ export default function ReviewQuestionScreen({
   const checkingNoteChangesRef = useRef(false);
   const screenFocused = useOptionalScreenIsFocused();
   const [reviewSettingsOpen, setReviewSettingsOpen] = useState(false);
-  // Mixed sessions already have a shared settings button above both lanes.
-  const showReviewSettings = showHeader && !isLessonFlow && activeLane === undefined;
+  const showReviewSettings = showHeader && !isLessonFlow && (activeLane === undefined || !!mixedHeader);
   const reviewActive = extraStudyComplete || reviewSettingsOpen ? false : activeLane;
   const isScreenFocused = screenFocused && reviewActive !== false;
   const reviewActiveRef = useRef(isScreenFocused);
@@ -7574,13 +7581,14 @@ export default function ReviewQuestionScreen({
           {showReviewSettings && (
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Review settings"
+              accessibilityLabel={mixedHeader ? "Mixed review settings" : "Review settings"}
               style={styles.headerButton}
               hitSlop={{ top: 2, bottom: 2 }}
-              disabled={extraStudyComplete || (answered && !isPausedOnAnswer)}
+              disabled={extraStudyComplete || (answered && !isPausedOnAnswer) || mixedHeader?.settingsDisabled}
               onPress={() => {
                 Keyboard.dismiss();
-                setReviewSettingsOpen(true);
+                if (mixedHeader) mixedHeader.onOpenSettings();
+                else setReviewSettingsOpen(true);
               }}
             >
               <Ionicons name="settings-outline" size={23} color="white" />
@@ -7893,12 +7901,27 @@ export default function ReviewQuestionScreen({
         </TouchableOpacity>
       )}
 
+      {mixedHeader?.progression && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            top: Math.max(reviewHeaderBottom, floatingRow1BottomY, floatingRow2BottomY) + 8,
+            right: HEADER_SIDE_PADDING + noteModalInsets.right,
+            maxWidth: "50%",
+            zIndex: 20,
+          }}
+        >
+          {mixedHeader.progression}
+        </View>
+      )}
+
       {/* Previous Answered Item Box */}
       {!hidePreviousAnswer && (mixedPrevious ? (
         <Animated.View testID="previous-answer-flying-box" style={[styles.answeredItemBox, { top: answeredItemTopMargin, left: answeredItemLeft }, answeredItemBoxStyle]} accessibilityLabel={`Previous ${mixedPrevious.source === "bunpro" ? "Bunpro" : "WaniKani"} answer: ${mixedPrevious.title}, ${mixedPrevious.correct ? "correct" : "incorrect"}`}>
-          <View style={[styles.answeredItemBoxTouchable, { backgroundColor: mixedPrevious.source === "bunpro" ? "#cc5b5d" : theme.primary }]}>
+          <View style={[previousAnswerStyles.card, { backgroundColor: mixedPrevious.source === "bunpro" ? "#cc5b5d" : theme.primary }]}>
             <Text numberOfLines={2} style={{ color: "white", fontSize: 18, textAlign: "center" }}>{mixedPrevious.title}</Text>
-            <View style={[styles.answeredItemStatusIndicator, { backgroundColor: mixedPrevious.correct ? "#4caf50" : "#f44336" }]}>
+            <View style={[previousAnswerStyles.statusIndicator, { backgroundColor: mixedPrevious.correct ? "#4caf50" : "#f44336" }]}>
               <Ionicons name={mixedPrevious.correct ? "checkmark" : "close"} size={20} color="white" />
             </View>
           </View>
@@ -7907,7 +7930,7 @@ export default function ReviewQuestionScreen({
         <Animated.View testID="previous-answer-flying-box" style={[styles.answeredItemBox, { top: answeredItemTopMargin, left: answeredItemLeft }, answeredItemBoxStyle]}>
           <TouchableOpacity
             style={[
-              styles.answeredItemBoxTouchable,
+              previousAnswerStyles.card,
               { backgroundColor: previousAnswerItem.backgroundColor },
               navigatingToDetail && styles.disabledTouchable,
             ]}
@@ -7928,7 +7951,7 @@ export default function ReviewQuestionScreen({
             />
             <View
               style={[
-                styles.answeredItemStatusIndicator,
+                previousAnswerStyles.statusIndicator,
                 {
                   backgroundColor: previousAnswerItem.isCorrect
                     ? "#4caf50"
@@ -9950,38 +9973,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 10,
   },
-  answeredItemBoxTouchable: {
-    minWidth: 80,
-    maxWidth: 200,
-    height: ANSWERED_ITEM_BOX_HEIGHT,
-    borderRadius: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center", // Center the text
-    paddingHorizontal: 12,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.3,
-        shadowRadius: 2,
-      },
-      android: {
-        elevation: 4,
-      },
-    }),
-  },
-  answeredItemCharacter: {
-    color: "white",
-    fontSize: 30,
-    fontWeight: "400",
-    flexShrink: 1,
-    textAlign: "center",
-    fontFamily: "SourceHanSansJP-Regular",
-    // Android-specific: remove extra font padding and center vertically
-    includeFontPadding: false,
-    textAlignVertical: "center",
-  },
   answeredItemCharacterFallback: {
     color: "white",
     fontSize: 16,
@@ -9989,27 +9980,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     textAlign: "center",
     paddingHorizontal: 4,
-  },
-  answeredItemStatusIndicator: {
-    position: "absolute",
-    top: -10,
-    right: -10,
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    alignItems: "center",
-    justifyContent: "center",
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.2,
-        shadowRadius: 1,
-      },
-      android: {
-        elevation: 2,
-      },
-    }),
   },
   inputContainer: {
     width: "100%",

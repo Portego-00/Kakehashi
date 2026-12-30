@@ -1063,9 +1063,9 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
   const renderExampleCard = useCallback(
     (example: BunproExampleItem, includeTranslation = true) => {
       const exampleAudioKey = `example-${example.id}`;
-      const hasAudio =
-        (typeof example.femaleAudioUrl === "string" && example.femaleAudioUrl.trim().length > 0) ||
-        (typeof example.maleAudioUrl === "string" && example.maleAudioUrl.trim().length > 0);
+      const hasAudio = Boolean(example.femaleAudioUrl.trim() || example.maleAudioUrl.trim());
+      const isPlaying = playingAudioKey === exampleAudioKey;
+      const isLoading = loadingAudioKey === exampleAudioKey;
 
       return (
         <View
@@ -1078,13 +1078,31 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
             },
           ]}
         >
-          <JapaneseFuriganaText
-            value={example.japaneseHtml}
-            baseTextStyle={[scaleBunproText(styles.exampleJapanese, bodyScale), { color: theme.textColor }]}
-            readingTextStyle={[scaleBunproText(styles.exampleRubyReading, bodyScale), { color: mutedTextColor }]}
-            strongBaseTextStyle={{ color: accent, fontWeight: "700" }}
-            strongReadingTextStyle={{ color: accent, fontWeight: "600" }}
-          />
+          <View style={hasAudio && styles.exampleWithAudio}>
+            <JapaneseFuriganaText
+              value={example.japaneseHtml}
+              baseTextStyle={[scaleBunproText(styles.exampleJapanese, bodyScale), { color: theme.textColor }]}
+              readingTextStyle={[scaleBunproText(styles.exampleRubyReading, bodyScale), { color: mutedTextColor }]}
+              strongBaseTextStyle={{ color: accent, fontWeight: "700" }}
+              strongReadingTextStyle={{ color: accent, fontWeight: "600" }}
+            />
+          </View>
+          {hasAudio ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={isPlaying || isLoading ? "Stop example audio" : "Play example audio"}
+              accessibilityState={{ busy: isLoading }}
+              hitSlop={6}
+              style={[styles.exampleAudioButton, { backgroundColor: accent + "1A" }]}
+              onPress={() => void playAudio(exampleAudioKey, [example.femaleAudioUrl, example.maleAudioUrl])}
+            >
+              {isLoading ? (
+                <ActivityIndicator size="small" color={accent} />
+              ) : (
+                <Ionicons name={isPlaying ? "stop" : "play"} size={16} color={accent} />
+              )}
+            </TouchableOpacity>
+          ) : null}
 
           {example.translationHtml ? (
             <View
@@ -1111,39 +1129,11 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
             />
           ) : null}
 
-          {(example.level || hasAudio) ? (
-            <View style={styles.exampleFooterRow}>
-              {example.level ? (
-                <View style={[styles.levelPill, { borderColor: panelBorder }]}>
-                  <Text style={[styles.levelPillText, { color: mutedTextColor }]}>
-                    {example.level}
-                  </Text>
-                </View>
-              ) : (
-                <View />
-              )}
-
-              {hasAudio ? (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={playingAudioKey === exampleAudioKey ? "Stop example audio" : "Play example audio"}
-                  style={[styles.playButtonSmall, { borderColor: panelBorder }]}
-                  onPress={() => {
-                    void playAudio(exampleAudioKey, [example.femaleAudioUrl, example.maleAudioUrl]);
-                  }}
-                >
-                  {loadingAudioKey === exampleAudioKey ? (
-                    <ActivityIndicator size="small" color={accent} />
-                  ) : (
-                    <Ionicons
-                      name={playingAudioKey === exampleAudioKey ? "stop" : "play"}
-                      size={15}
-                      color={accent}
-                    />
-                  )}
-                  <Text style={[styles.playButtonSmallText, { color: theme.textColor }]}>{playingAudioKey === exampleAudioKey ? "Stop" : "Play"}</Text>
-                </TouchableOpacity>
-              ) : null}
+          {example.level ? (
+            <View style={[styles.levelPill, { borderColor: panelBorder }]}>
+              <Text style={[styles.levelPillText, { color: mutedTextColor }]}>
+                {example.level}
+              </Text>
             </View>
           ) : null}
         </View>
@@ -1935,14 +1925,21 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
   },
-  exampleFooterRow: {
-    flexWrap: "wrap",
-    flexDirection: "row",
-    justifyContent: "space-between",
+  exampleWithAudio: {
+    paddingRight: 40,
+  },
+  exampleAudioButton: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: "center",
-    gap: 10,
+    justifyContent: "center",
   },
   levelPill: {
+    alignSelf: "flex-start",
     maxWidth: "100%",
     borderWidth: 1,
     borderRadius: 999,
@@ -1951,19 +1948,6 @@ const styles = StyleSheet.create({
   },
   levelPillText: {
     fontSize: 11,
-    fontWeight: "700",
-  },
-  playButtonSmall: {
-    borderWidth: 1,
-    borderRadius: 999,
-    minHeight: 44,
-    paddingHorizontal: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  playButtonSmallText: {
-    fontSize: 12,
     fontWeight: "700",
   },
   wrapRow: {
