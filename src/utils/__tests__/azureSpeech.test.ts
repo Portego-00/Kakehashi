@@ -43,7 +43,7 @@ jest.mock("../../services/azureSpeechKeyService", () => ({
       }),
     ),
     refreshActiveKeyFromServer: jest.fn(),
-    rotateAfterQuotaExceeded: jest.fn(),
+    rotateAfterKeyFailure: jest.fn(),
   },
 }));
 
@@ -92,12 +92,7 @@ describe("Azure Speech cancellation", () => {
     };
     (Audio.Sound.createAsync as jest.Mock).mockResolvedValue({ sound });
     fetchMock.mockResponses("speech-token", "audio-bytes");
-    // Encoding is unrelated to the ownership race; native playback creation,
-    // public speak(), public stop(), and their cleanup ordering stay real.
     const service = new AzureSpeechService();
-    const encoding = jest
-      .spyOn(service as any, "blobToBase64")
-      .mockResolvedValue("YXVkaW8=");
 
     const detailsCleanup = service.stop();
     const nextPrompt = service.speak("ねこ。猫がいます。");
@@ -112,7 +107,6 @@ describe("Azure Speech cancellation", () => {
     } finally {
       await service.stop();
       await nextPrompt;
-      encoding.mockRestore();
     }
   });
 
@@ -135,9 +129,6 @@ describe("Azure Speech cancellation", () => {
       .mockResolvedValueOnce({ sound: nextSound });
     fetchMock.mockResponses("token-1", "audio-1", "token-2", "audio-2");
     const service = new AzureSpeechService();
-    const encoding = jest
-      .spyOn(service as any, "blobToBase64")
-      .mockResolvedValue("YXVkaW8=");
     const oldPrompt = service.speak("すうじ。数字を書いてください。");
     await waitFor(() => expect(oldSound.playAsync).toHaveBeenCalledTimes(1));
     const oldCleanup = service.stop();
@@ -164,7 +155,6 @@ describe("Azure Speech cancellation", () => {
     } finally {
       await service.stop();
       await nextPrompt;
-      encoding.mockRestore();
     }
     expect(nextSound.unloadAsync).toHaveBeenCalledTimes(1);
   });

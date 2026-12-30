@@ -17,6 +17,7 @@ jest.mock("expo-audio", () => ({
 
 jest.mock("expo-speech", () => ({
   maxSpeechInputLength: 4000,
+  getAvailableVoicesAsync: jest.fn(async () => []),
   speak: jest.fn(),
   stop: jest.fn(() => Promise.resolve()),
 }));
@@ -28,6 +29,8 @@ jest.mock("../../modules/AudioSessionManager", () => ({
 
 jest.mock("../../services/azureSpeechKeyService", () => ({
   azureSpeechKeyService: {
+    refreshActiveKeyFromServer: jest.fn(),
+    rotateAfterKeyFailure: jest.fn(),
     getActiveKey: jest.fn(() => Promise.resolve({
       subscriptionKey: "speech-key",
       region: "test-region",
@@ -68,6 +71,127 @@ describe("native speech audio-session integration", () => {
   afterEach(() => {
     Platform.OS = originalPlatform;
     jest.restoreAllMocks();
+  });
+
+  it("uses an installed enhanced Japanese voice after Azure fails on iOS", async () => {
+    fetchMock.mockResponseOnce("Unavailable", { status: 503 });
+    jest.mocked(Speech.getAvailableVoicesAsync).mockResolvedValueOnce([
+      { identifier: "english", name: "English", language: "en-US", quality: "Enhanced" },
+      { identifier: "standard", name: "Kyoko", language: "ja-JP", quality: "Default" },
+      { identifier: "enhanced", name: "Kyoko", language: "ja-JP", quality: "Enhanced" },
+    ] as Speech.Voice[]);
+    await new AzureSpeechService().speak("猫がいます。");
+    expect(Speech.speak).toHaveBeenCalledWith("猫がいます。", expect.objectContaining({
+      voice: "enhanced", language: "ja-JP",
+    }));
+  });
+
+  it("uses the system default if iOS voice enumeration fails", async () => {
+    fetchMock.mockResponseOnce("Unavailable", { status: 503 });
+    jest.mocked(Speech.getAvailableVoicesAsync).mockRejectedValueOnce(new Error("Unavailable"));
+    await new AzureSpeechService().speak("猫がいます。");
+    expect(Speech.speak).toHaveBeenCalledWith("猫がいます。", expect.objectContaining({
+      voice: undefined, language: "ja-JP",
+    }));
+  });
+
+  it("honors a chosen Japanese JLPT voice even when an enhanced voice is available", async () => {
+    jest.mocked(Speech.getAvailableVoicesAsync).mockResolvedValueOnce([
+      { identifier: "enhanced", name: "Kyoko", language: "ja-JP", quality: "Enhanced" },
+      { identifier: "chosen", name: "Otoya", language: "ja-JP", quality: "Default" },
+    ] as Speech.Voice[]);
+    await new AzureSpeechService().speak("学校です。", undefined, undefined, undefined, { systemVoice: "chosen" });
+    expect(Speech.speak).toHaveBeenCalledWith("学校です。", expect.objectContaining({ voice: "chosen" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  const replacement = { subscriptionKey: "replacement", region: "new-region", keyId: "standby", version: 2 };
+  function withMockPlayer() {
+    const service = new AzureSpeechService();
+    jest.spyOn(service as any, "playAudio").mockResolvedValue(undefined);
+    return service;
+  }
+
+  it.each(["ios", "android"] as const)("recovers a stale key on %s without rotating the new active key", async os => {
+    Platform.OS = os;
+    const service = withMockPlayer();
+    jest.mocked(azureSpeechKeyService.refreshActiveKeyFromServer).mockResolvedValueOnce(replacement);
+    fetchMock.mockResponses(["Rejected", { status: 401 }], "fresh-token", "audio");
+    const onStart = jest.fn();
+    const onEnd = jest.fn();
+    await service.speak("学校です。", onStart, onEnd);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[1][0]).toContain("new-region.api.cognitive.microsoft.com");
+    expect(fetchMock.mock.calls[1][1]?.headers).toMatchObject({ "Ocp-Apim-Subscription-Key": "replacement" });
+    expect(fetchMock.mock.calls[2][0]).toContain("new-region.tts.speech.microsoft.com");
+    expect(azureSpeechKeyService.rotateAfterKeyFailure).not.toHaveBeenCalled();
+    expect(onStart).toHaveBeenCalledTimes(1);
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    expect(Speech.speak).not.toHaveBeenCalled();
+  });
+
+  it("tracks background key updates between prompts", async () => {
+    const service = withMockPlayer();
+    await service.initialize();
+    jest.mocked(azureSpeechKeyService.getActiveKey).mockResolvedValueOnce(replacement);
+    fetchMock.mockResponses("fresh-token", "audio");
+    await service.speak("学校です。");
+    expect(fetchMock.mock.calls[0][0]).toContain("new-region.api.cognitive.microsoft.com");
+  });
+
+  it("reissues an expired bearer token without switching subscription keys", async () => {
+    const service = withMockPlayer();
+    const active = await azureSpeechKeyService.getActiveKey();
+    jest.mocked(azureSpeechKeyService.refreshActiveKeyFromServer).mockResolvedValueOnce(active);
+    fetchMock.mockResponses("expired", ["Denied", { status: 401 }], "fresh", "audio");
+    await service.speak("学校です。");
+    expect(fetchMock.mock.calls[3][1]?.headers).toMatchObject({ Authorization: "Bearer fresh" });
+    expect(azureSpeechKeyService.rotateAfterKeyFailure).not.toHaveBeenCalled();
+    expect(Speech.speak).not.toHaveBeenCalled();
+  });
+
+  it("uses native speech without retrying a rejected key when no standby is enabled", async () => {
+    const service = withMockPlayer();
+    const active = await azureSpeechKeyService.getActiveKey();
+    jest.mocked(azureSpeechKeyService.refreshActiveKeyFromServer).mockResolvedValueOnce(active);
+    jest.mocked(azureSpeechKeyService.rotateAfterKeyFailure).mockResolvedValueOnce({ rotated: false, key: active });
+    fetchMock.mockResponses(["Denied", { status: 401 }]);
+    await service.speak("学校です。");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(Speech.speak).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not rotate keys or start speech after stopping during a key refresh", async () => {
+    const service = withMockPlayer();
+    const active = await azureSpeechKeyService.getActiveKey();
+    let finishRefresh!: () => void;
+    jest.mocked(azureSpeechKeyService.refreshActiveKeyFromServer).mockImplementationOnce(
+      () => new Promise(resolve => { finishRefresh = () => resolve(active); })
+    );
+    fetchMock.mockResponses(["Denied", { status: 401 }]);
+    const onEnd = jest.fn();
+    const pending = service.speak("学校です。", undefined, onEnd);
+    await waitFor(() => expect(finishRefresh).toBeDefined());
+    await service.stop();
+    finishRefresh();
+    await pending;
+    expect(azureSpeechKeyService.rotateAfterKeyFailure).not.toHaveBeenCalled();
+    expect(Speech.speak).not.toHaveBeenCalled();
+    expect(onEnd).not.toHaveBeenCalled();
+  });
+
+  it.each([401, 429])("fails over once on %i and falls back to Japanese on Android if the retry fails", async status => {
+    Platform.OS = "android";
+    const service = withMockPlayer();
+    const active = await azureSpeechKeyService.getActiveKey();
+    if (status === 401) jest.mocked(azureSpeechKeyService.refreshActiveKeyFromServer).mockResolvedValueOnce(active);
+    jest.mocked(azureSpeechKeyService.rotateAfterKeyFailure).mockResolvedValueOnce({ rotated: true, key: replacement });
+    fetchMock.mockResponses(["Rejected", { status }], ["Rejected", { status }]);
+    await service.speak("学校です。");
+    expect(azureSpeechKeyService.rotateAfterKeyFailure).toHaveBeenCalledWith(1, "primary");
+    expect(azureSpeechKeyService.rotateAfterKeyFailure).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(Speech.speak).toHaveBeenCalledWith("学校です。", expect.objectContaining({ language: "ja" }));
   });
 
   it("prepares the first context sentence's native fallback before speaking", async () => {

@@ -2,6 +2,7 @@ import { parseImmersionKitFurigana } from "../../shared/immersion-kit-furigana";
 import { TranslatedStudyText } from "../features/translation-packages/TranslatedStudyText";
 import type { ViewInstance } from "react-native";
 import { useLearningDisplay } from "../features/translation-packages/display";
+import { MediaSentenceCard, usePinnedMediaSentence } from "./MediaSentenceCard";
 import { MediaContextSource } from "./MediaContextSource";
 import { ImmersionKitSceneImage } from "./ImmersionKitSceneImage";
 import { SubjectHistoryButton } from "../features/subject-history/SubjectHistory";
@@ -37,8 +38,6 @@ import PagerView from "react-native-pager-view";
 import { SRS_COLORS } from "../constants/srsColors";
 import AudioSessionManager from "../modules/AudioSessionManager";
 import {
-  getCategoryColor,
-  getCategoryDisplayName,
   ImmersionKitSentence,
   searchImmersionKit,
 } from "../services/immersionKitService";
@@ -333,17 +332,17 @@ export default function VocabularyDetails({
   const [playingContextSentence, setPlayingContextSentence] = useState<
     string | null
   >(null);
-  const [mediaSentences, setMediaSentences] = useState<ImmersionKitSentence[]>(
+  const [mediaResults, setMediaResults] = useState<ImmersionKitSentence[]>(
     []
   );
   const [loadingMediaSentences, setLoadingMediaSentences] = useState(false);
   const mediaRequest = useRef(0);
   const [mediaLookupFailed, setMediaLookupFailed] = useState(false);
   const [playingMediaSentence, setPlayingMediaSentence] = useState<
-    number | null
+    string | null
   >(null);
   const [loadingMediaSentence, setLoadingMediaSentence] = useState<
-    number | null
+    string | null
   >(null);
   const [nextDataOffset, setNextDataOffset] = useState(0);
   const [visibleMediaCount, setVisibleMediaCount] = useState(10);
@@ -403,6 +402,13 @@ export default function VocabularyDetails({
     setPlayingMediaSentence(null);
     setLoadingMediaSentence(null);
   };
+  const { sentences: mediaSentences, pinnedId, setPin } = usePinnedMediaSentence(
+    userData?.id,
+    vocabulary.id,
+    mediaResults,
+    playingMediaSentence,
+    stopContextAudio,
+  );
   const pagerRef = useRef<PagerView>(null);
   const [revealedTranslations, setRevealedTranslations] = useState<Set<string>>(
     new Set()
@@ -559,7 +565,7 @@ export default function VocabularyDetails({
       if (request !== mediaRequest.current) return;
       setNextDataOffset(nextOffset);
 
-      setMediaSentences((prev) => {
+      setMediaResults((prev) => {
         if (offset === 0) {
           return results;
         }
@@ -581,7 +587,7 @@ export default function VocabularyDetails({
     mediaRequest.current++;
     setNextDataOffset(0);
     setVisibleMediaCount(10);
-    setMediaSentences([]);
+    setMediaResults([]);
     fetchMediaSentences(0);
   }, [
     vocabulary.characters,
@@ -1129,7 +1135,6 @@ export default function VocabularyDetails({
   // Play media sentence audio (from ImmersionKit or TTS fallback)
   async function playMediaSentence(
     sentence: ImmersionKitSentence,
-    index: number,
     sentenceId: string
   ) {
     const requestId = ++audioPlaybackRequestIdRef.current;
@@ -1140,7 +1145,7 @@ export default function VocabularyDetails({
           : DEFAULT_CONTEXT_AUDIO_SPEED;
 
       // If this sentence is currently playing, stop it
-      if (playingMediaSentence === index) {
+      if (playingMediaSentence === sentence.id) {
         const currentSound = soundRef.current;
         soundRef.current = null;
         if (currentSound) {
@@ -1169,8 +1174,8 @@ export default function VocabularyDetails({
 
       setPlayingAudioId(null);
       setLoadingAudioId(null);
-      setPlayingMediaSentence(index);
-      setLoadingMediaSentence(index);
+      setPlayingMediaSentence(sentence.id);
+      setLoadingMediaSentence(sentence.id);
 
       // If the sentence has audio, play it directly
       if (sentence.audio) {
@@ -2554,8 +2559,9 @@ export default function VocabularyDetails({
                       .map((sentence, index) => {
                         const sentenceId = `media-${sentence.id ?? index}`;
                         return (
-                          <View
-                            key={`${sentence.id}-${index}`}
+                          <MediaSentenceCard
+                            variant="details"
+                            key={sentence.id}
                             style={[
                               styles.mediaSentenceContainer,
                               { borderBottomColor: theme.border },
@@ -2570,80 +2576,20 @@ export default function VocabularyDetails({
                                 paddingBottom: 0,
                               },
                             ]}
-                          >
-                            {/* Header with category, title, and play button */}
-                            <View style={styles.mediaSentenceHeader}>
-                              <View style={styles.mediaSourceInfo}>
-                                <View
-                                  style={[
-                                    styles.categoryBadge,
-                                    {
-                                      backgroundColor: getCategoryColor(
-                                        sentence.category || "anime"
-                                      ),
-                                    },
-                                  ]}
-                                >
-                                  <Text style={styles.categoryBadgeText}>
-                                    {getCategoryDisplayName(
-                                      sentence.category || ""
-                                    )}
-                                  </Text>
-                                </View>
-                                {sentence.title && (
-                                  <Text
-                                    style={[
-                                      styles.sourceName,
-                                      { color: theme.textSecondary },
-                                    ]}
-                                    numberOfLines={1}
-                                  >
-                                    {sentence.title.replace(/_/g, " ")}
-                                  </Text>
-                                )}
-                              </View>
-                              <TouchableOpacity
-                                style={[
-                                  styles.mediaPlayButton,
-                                  (playingMediaSentence === index ||
-                                    loadingMediaSentence === index) &&
-                                    styles.mediaPlayButtonActive,
-                                  !sentence.audio && styles.mediaPlayButtonDisabled,
-                                ]}
-                                onPress={() =>
-                                  playMediaSentence(sentence, index, sentenceId)
-                                }
-                                disabled={
-                                  loadingMediaSentence === index || !sentence.audio
-                                }
-                              >
-                                {loadingMediaSentence === index ? (
-                                  <ActivityIndicator size={16} color="#fff" />
-                                ) : (
-                                  <Ionicons
-                                    name={
-                                      playingMediaSentence === index
-                                        ? "stop"
-                                        : sentence.audio
-                                          ? "play"
-                                          : "volume-mute"
-                                    }
-                                    size={16}
-                                    color={
-                                      playingMediaSentence === index || !sentence.audio
-                                        ? "#fff"
-                                        : subjectColors.vocabulary
-                                    }
-                                  />
-                                )}
-                              </TouchableOpacity>
+                            sentence={sentence}
+                            pinned={pinnedId === sentence.id}
+                            onPinChange={setPin}
+                            playing={playingMediaSentence === sentence.id}
+                            loading={loadingMediaSentence === sentence.id}
+                            onPlay={() => playMediaSentence(sentence, sentenceId)}
+                            headerAction={
                               <AnkiDroidExportButton
                                 japanese={sentence.sentence}
                                 english={sentence.translation}
                                 style={styles.ankiExportAction}
                               />
-                            </View>
-
+                            }
+                          >
                             {/* Horizontal layout: Image on left, text on right */}
                             <View style={styles.mediaContentRow}>
                               {/* Screenshot from the media */}
@@ -2698,7 +2644,7 @@ export default function VocabularyDetails({
                                 )}
                               </View>
                             </View>
-                          </View>
+                          </MediaSentenceCard>
                         );
                       })}
                 </View>
@@ -4381,55 +4327,6 @@ const createStyles = (subjectColors: SubjectColors) =>
     paddingBottom: 16,
     borderBottomWidth: 1,
     borderBottomColor: "#f0f0f0",
-  },
-  mediaSentenceHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 12,
-  },
-  mediaSourceInfo: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    flexWrap: "wrap",
-    marginRight: 8,
-  },
-  categoryBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 4,
-    marginRight: 8,
-    marginBottom: 4,
-  },
-  categoryBadgeText: {
-    color: "white",
-    fontSize: 11,
-    fontWeight: "bold",
-    textTransform: "uppercase",
-  },
-  sourceName: {
-    fontSize: 13,
-    fontWeight: "500",
-    color: "#666",
-    flex: 1,
-    marginBottom: 4,
-    textTransform: "capitalize",
-  },
-  mediaPlayButton: {
-    width: 32,
-    height: 32,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 16,
-    backgroundColor: withAlpha(subjectColors.vocabulary, 0.1),
-  },
-  mediaPlayButtonActive: {
-    backgroundColor: subjectColors.vocabulary,
-    borderRadius: 16,
-  },
-  mediaPlayButtonDisabled: {
-    backgroundColor: withAlpha(subjectColors.vocabulary, 0.35),
   },
   mediaContentRow: {
     flexDirection: "row",
