@@ -115,7 +115,26 @@ const KanaInput = forwardRef<
     const convertReading = enableKanaConversion && !shouldUseNativeJapaneseKeyboard;
     const shouldConvertWithWanakana = convertReading && !convertOnSubmitOnly;
     const requestEnglish = preferEnglishKeyboard && !isIpadOrMacFormFactor && Platform.OS === "ios";
-    const keyboardType = keyboardTypeProp ?? "default";
+    const keyboardType = keyboardTypeProp ??
+      (Platform.OS === "android" && shouldConvertWithWanakana
+        ? "visible-password"
+        : "default");
+    const previousKeyboardType = useRef(keyboardType);
+
+    useLayoutEffect(() => {
+      // React Native on Android resets the input class but keeps the password
+      // variation. Clear it explicitly without replacing the focused field.
+      if (
+        Platform.OS === "android" &&
+        previousKeyboardType.current === "visible-password" &&
+        keyboardType === "default" &&
+        !rest.secureTextEntry
+      ) {
+        inputRef.current?.setNativeProps({ secureTextEntry: false });
+      }
+      previousKeyboardType.current = keyboardType;
+    }, [keyboardType, rest.secureTextEntry]);
+
     const [inputMode, setInputMode] = useState({
       converts: shouldConvertWithWanakana,
       defaultValue: initialValue,
