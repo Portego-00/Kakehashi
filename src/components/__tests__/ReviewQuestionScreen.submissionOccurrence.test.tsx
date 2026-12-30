@@ -551,6 +551,71 @@ describe("ReviewQuestionScreen question occurrences", () => {
       clock.mockRestore();
     });
 
+    describe("Mac hardware keyboard", () => {
+      let platform: jest.SpyInstance;
+
+      beforeEach(() => {
+        platform = jest.spyOn(Platform, "constants", "get").mockReturnValue({
+          ...Platform.constants, interfaceIdiom: "mac",
+        } as typeof Platform.constants);
+      });
+
+      afterEach(() => platform.mockRestore());
+
+      it.each(["x", "a", "c", "d", "s"])(
+        "handles %s after Return without a key-up event",
+        async (key) => {
+          mockUseRealKanaInput = true;
+          mockSettings.disableAutoProgressOnWrong = true;
+          mockSettings.allowSkippingReviews = true;
+          mockSettings.showAddSynonymButton = true;
+          mockAuthState.apiToken = "fixture-token";
+          const material = { id: 77, data: { subject_id: radicalItem.subject.id, meaning_synonyms: [] } };
+          jest.mocked(getStudyMaterials).mockResolvedValue({ data: [material] });
+          jest.mocked(updateStudyMaterial).mockResolvedValue({
+            ...material, data: { ...material.data, meaning_synonyms: ["wrong"] },
+          });
+          const onAnswer = jest.fn();
+          const onSkip = jest.fn();
+          const screen = renderQuestion({ onAnswer, onSkip });
+          const input = screen.getByTestId("answer-input");
+          fireEvent.changeText(input, "wrong");
+          fireEvent(input, "submitEditing", { nativeEvent: { text: "wrong" } });
+          const keyboard = await screen.findByTestId("review-shortcuts");
+          elapsed = 150;
+          fireEvent(keyboard, "keyDownPress", { nativeEvent: { unicodeChar: "x", hasNoModifiers: false } });
+          expect(onAnswer).not.toHaveBeenCalled();
+          fireEvent(keyboard, "keyDownPress", { nativeEvent: { unicodeChar: key, hasNoModifiers: true } });
+
+          if (key === "a") {
+            expect(onSkip).toHaveBeenCalledWith(radicalItem, "meaning");
+          } else if (key === "d") {
+            expect(router.push).toHaveBeenCalledWith(expect.objectContaining({ pathname: "/subject/[id]" }));
+          } else if (key === "s") {
+            await waitFor(() => expect(updateStudyMaterial).toHaveBeenCalledWith("fixture-token", 77, {
+              meaning_synonyms: ["wrong"],
+            }));
+          } else {
+            expect(onAnswer).toHaveBeenCalledWith(radicalItem, "meaning", key === "c", key === "x", false);
+          }
+        },
+      );
+
+      it("does not grade on Space release when the Mac reports the iPad idiom", () => {
+        platform.mockReturnValue({ ...Platform.constants, interfaceIdiom: "pad" });
+        mockSettings.ankiCardMode = true;
+        const onAnswer = jest.fn();
+        const screen = renderQuestion({ onAnswer });
+        const keyboard = screen.getByTestId("review-shortcuts");
+        const space = { nativeEvent: { unicodeChar: " ", hasNoModifiers: true } };
+        fireEvent(keyboard, "keyDownPress", space);
+        expect(screen.getByLabelText("Correct")).toBeTruthy();
+        elapsed = 500;
+        fireEvent(keyboard, "keyUpPress", space);
+        expect(onAnswer).not.toHaveBeenCalled();
+      });
+    });
+
     it.each([["x", false], ["c", true]] as const)(
       "grades with physical shortcut %s immediately after pausing on a wrong answer",
       async (key, correct) => {
