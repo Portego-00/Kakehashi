@@ -68,7 +68,11 @@ import {
 import { useAuthStore, useSettingsStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 import type { MixedReviewBridge } from "../../src/types/mixedReviews";
-import { reorderPendingReviewSession } from "../../src/utils/review-session-ordering";
+import {
+  getPartialReviewIds,
+  partitionReviewWrapUp,
+  reorderPendingReviewSession,
+} from "../../src/utils/review-session-ordering";
 import { trimMixedWaniKaniQueue } from "../../src/utils/mixedReviews";
 import { getEnabledReviewPreset } from "../../src/utils/review-presets";
 import {
@@ -1475,93 +1479,14 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
 
     setIsWrapUpMode(true);
 
-    // Build a list of all remaining questions, excluding the current one
-    const remainingInActive = currentQuestion
-      ? activeQueue.slice(1)
-      : activeQueue.slice();
-    const questionsAfterCurrent = [...remainingInActive, ...masterQueue];
-
-    // Ordered unique subject ids as they appear in the queue
-    const orderedSubjectIds: number[] = [];
-    for (const q of questionsAfterCurrent) {
-      if (!orderedSubjectIds.includes(q.itemId))
-        orderedSubjectIds.push(q.itemId);
-    }
-
-    // Helper to determine if a subject is in a partial state (one part done, other pending)
-    const isSubjectPartial = (subjectId: number): boolean => {
-      const reviewItem = reviewItems.find((item) => item.id === subjectId);
-      if (!reviewItem) return false;
-      if (!hasReadingQuestion(reviewItem)) return false;
-      return (
-        (reviewItem.meaningDone && !reviewItem.readingDone) ||
-        (!reviewItem.meaningDone && reviewItem.readingDone)
-      );
-    };
-
-    // Helper to determine if a subject has not been started
-    const isSubjectNotStarted = (subjectId: number): boolean => {
-      const reviewItem = reviewItems.find((item) => item.id === subjectId);
-      if (!reviewItem) return false;
-      if (!hasReadingQuestion(reviewItem)) {
-        return !reviewItem.meaningDone;
-      }
-      return !reviewItem.meaningDone && !reviewItem.readingDone;
-    };
-
-    // Build the set of target subject ids (max WRAP_UP_TARGET_SUBJECTS)
-    const targetSubjectIds: number[] = [];
-    const pushTarget = (sid: number) => {
-      if (
-        !targetSubjectIds.includes(sid) &&
-        targetSubjectIds.length < WRAP_UP_TARGET_SUBJECTS
-      ) {
-        targetSubjectIds.push(sid);
-      }
-    };
-
-    // Always include the current subject first if present
-    if (currentQuestion) pushTarget(currentQuestion.itemId);
-
-    // Prioritize partially completed subjects in queue order
-    for (const sid of orderedSubjectIds) {
-      if (isSubjectPartial(sid)) pushTarget(sid);
-      if (targetSubjectIds.length >= WRAP_UP_TARGET_SUBJECTS) break;
-    }
-
-    // Fill remaining slots with not-started subjects in queue order
-    for (const sid of orderedSubjectIds) {
-      if (!isSubjectPartial(sid) && isSubjectNotStarted(sid)) pushTarget(sid);
-      if (targetSubjectIds.length >= WRAP_UP_TARGET_SUBJECTS) break;
-    }
-
-    // As a final fallback, include any other pending subjects by queue order
-    for (const sid of orderedSubjectIds) {
-      if (!targetSubjectIds.includes(sid)) pushTarget(sid);
-      if (targetSubjectIds.length >= WRAP_UP_TARGET_SUBJECTS) break;
-    }
-
-    // Filter remaining questions to only include those belonging to the target subjects
-    const filteredRemainingQuestions = questionsAfterCurrent.filter((q) =>
-      targetSubjectIds.includes(q.itemId),
+    const { kept, deferred } = partitionReviewWrapUp(
+      [...activeQueue, ...masterQueue],
+      WRAP_UP_TARGET_SUBJECTS,
+      getPartialReviewIds(reviewItems),
     );
-    wrapUpDeferredQuestionsRef.current = questionsAfterCurrent.filter(
-      (q) => !targetSubjectIds.includes(q.itemId),
-    );
-
-    // Rebuild the queues: keep current question, then only filtered remaining
-    const newActiveQueue = currentQuestion
-      ? [
-          currentQuestion,
-          ...filteredRemainingQuestions.slice(0, ACTIVE_QUEUE_SIZE - 1),
-        ]
-      : filteredRemainingQuestions.slice(0, ACTIVE_QUEUE_SIZE);
-    const newMasterQueue = filteredRemainingQuestions.slice(
-      currentQuestion ? ACTIVE_QUEUE_SIZE - 1 : ACTIVE_QUEUE_SIZE,
-    );
-
-    setActiveQueue(newActiveQueue);
-    setMasterQueue(newMasterQueue);
+    wrapUpDeferredQuestionsRef.current = deferred;
+    setActiveQueue(kept.slice(0, ACTIVE_QUEUE_SIZE));
+    setMasterQueue(kept.slice(ACTIVE_QUEUE_SIZE));
   }, [
     isWrapUpMode,
     activeQueue,

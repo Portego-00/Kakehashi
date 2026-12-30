@@ -20,6 +20,7 @@ import {
   prepareReviewData,
   shuffleArray,
 } from "../../src/utils/reviewUtils";
+import { partitionReviewWrapUp } from "../../src/utils/review-session-ordering";
 import { useAuthStore, useSettingsStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 
@@ -158,110 +159,21 @@ export default function RecentLessonsReview() {
       return;
     }
 
-    console.log("[Recent Lessons Wrap Up] Activating wrap up mode");
     setIsWrapUpMode(true);
-
-    // Build all remaining questions after the current one
-    const remainingQuestions = questions.slice(currentQuestionIndex);
-    const currentQuestion = questions[currentQuestionIndex];
-    const questionsAfterCurrent = currentQuestion
-      ? remainingQuestions.filter((q) => q !== currentQuestion)
-      : remainingQuestions;
-
-    // Ordered unique subject ids as they appear in the remaining queue
-    const orderedSubjectIds: number[] = [];
-    for (const q of questionsAfterCurrent) {
-      if (!orderedSubjectIds.includes(q.itemId))
-        orderedSubjectIds.push(q.itemId);
-    }
-
-    // Helper to check partial completion for a subject
-    const isSubjectPartial = (subjectId: number): boolean => {
-      const parts = answeredParts[subjectId];
-      const subjectItem = reviewItems.find((item) => item.id === subjectId);
-      if (!subjectItem) return false;
-      const isRadical = !subjectItem.readingQuestion; // radicals are single-part
-      if (isRadical) return false;
-      return Boolean(parts) && parts.meaning !== parts.reading;
-    };
-
-    // Helper to check not-started for a subject
-    const isSubjectNotStarted = (subjectId: number): boolean => {
-      const parts = answeredParts[subjectId];
-      const subjectItem = reviewItems.find((item) => item.id === subjectId);
-      if (!subjectItem) return false;
-      const isRadical = !subjectItem.readingQuestion;
-      if (isRadical) {
-        return !parts?.meaning;
+    const partialIds = new Set<number>();
+    for (const item of reviewItems) {
+      const parts = answeredParts[item.id];
+      if (item.readingQuestion && parts && parts.meaning !== parts.reading) {
+        partialIds.add(item.id);
       }
-      return !parts?.meaning && !parts?.reading;
-    };
-
-    // Build the set of target subject ids (max WRAP_UP_TARGET_SUBJECTS)
-    const targetSubjectIds: number[] = [];
-    const pushTarget = (sid: number) => {
-      if (
-        !targetSubjectIds.includes(sid) &&
-        targetSubjectIds.length < WRAP_UP_TARGET_SUBJECTS
-      ) {
-        targetSubjectIds.push(sid);
-      }
-    };
-
-    // Always include the current subject first if present
-    if (currentQuestion) pushTarget(currentQuestion.itemId);
-
-    // Prioritize partially completed subjects in queue order
-    for (const sid of orderedSubjectIds) {
-      if (isSubjectPartial(sid)) pushTarget(sid);
-      if (targetSubjectIds.length >= WRAP_UP_TARGET_SUBJECTS) break;
     }
-
-    // Fill remaining slots with not-started subjects in queue order
-    for (const sid of orderedSubjectIds) {
-      if (!isSubjectPartial(sid) && isSubjectNotStarted(sid)) pushTarget(sid);
-      if (targetSubjectIds.length >= WRAP_UP_TARGET_SUBJECTS) break;
-    }
-
-    // As a final fallback, include any other pending subjects by queue order
-    for (const sid of orderedSubjectIds) {
-      if (!targetSubjectIds.includes(sid)) pushTarget(sid);
-      if (targetSubjectIds.length >= WRAP_UP_TARGET_SUBJECTS) break;
-    }
-
-    console.log(
-      `[Recent Lessons Wrap Up] Target subjects (${targetSubjectIds.length}):`,
-      targetSubjectIds
+    const { kept, deferred } = partitionReviewWrapUp(
+      questions.slice(currentQuestionIndex),
+      WRAP_UP_TARGET_SUBJECTS,
+      partialIds,
     );
-
-    // Filter remaining questions to only include those belonging to the target subjects
-    const filteredRemaining = questionsAfterCurrent.filter((q) =>
-      targetSubjectIds.includes(q.itemId)
-    );
-    wrapUpDeferredQuestionsRef.current = questionsAfterCurrent.filter(
-      (q) => !targetSubjectIds.includes(q.itemId)
-    );
-
-    console.log(
-      `[Recent Lessons Wrap Up] Filtered questions: ${
-        filteredRemaining.length
-      } questions for ${
-        new Set(filteredRemaining.map((q) => q.itemId)).size
-      } subjects`
-    );
-
-    // New questions: keep everything up to and including current, then filtered remainder only
-    const newQuestions = [
-      ...questions.slice(0, currentQuestionIndex + 1),
-      ...filteredRemaining,
-    ];
-
-    setQuestions(newQuestions);
-
-    console.log(
-      `[Recent Lessons Wrap Up] Current question preserved at index ${currentQuestionIndex}:`,
-      questions[currentQuestionIndex]
-    );
+    wrapUpDeferredQuestionsRef.current = deferred;
+    setQuestions([...questions.slice(0, currentQuestionIndex), ...kept]);
   }, [
     isWrapUpMode,
     questions,

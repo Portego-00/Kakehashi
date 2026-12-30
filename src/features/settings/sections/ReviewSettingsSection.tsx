@@ -462,8 +462,8 @@ export function ReviewSettingsSection() {
                       { color: theme.textSecondary },
                     ]}
                   >
-                    Subjects left after tapping Wrap Up (5-20). Paired questions
-                    stay within {effectiveReviewWrapUpQuestionGap} questions.
+                    Wrap Up can exceed the target to finish half-answered subjects.
+                    Paired questions start at most {effectiveReviewWrapUpQuestionGap} questions apart.
                   </Text>
                 </View>
                 <View style={styles.batchSizeSelector}>

@@ -328,7 +328,7 @@ describe('RecentLessonsReview Screen', () => {
     });
   });
 
-  it('should toggle recent lesson wrap up back to the full queue', async () => {
+  function renderTwelveReviews() {
     const subjects = Array.from({ length: 12 }, (_, index) => ({
       id: 1001 + index,
       object: 'kanji',
@@ -365,7 +365,11 @@ describe('RecentLessonsReview Screen', () => {
       },
     });
 
-    const { getByText } = render(<RecentLessonsReview />);
+    return render(<RecentLessonsReview />);
+  }
+
+  it('should toggle recent lesson wrap up back to the full queue', async () => {
+    const { getByText } = renderTwelveReviews();
 
     await waitFor(() => {
       expect(getByText('Wrap Up (12 left)')).toBeTruthy();
@@ -382,6 +386,25 @@ describe('RecentLessonsReview Screen', () => {
     await waitFor(() => {
       expect(getByText('Wrap Up (12 left)')).toBeTruthy();
     });
+  });
+
+  it('keeps ten pending readings plus the current subject when wrapping up', async () => {
+    const screen = renderTwelveReviews();
+    await screen.findByText('Wrap Up (12 left)');
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0.99);
+    try {
+      // Send every missed reading to the back of the queue.
+      for (let i = 0; i < 10; i++) {
+        act(() => mockReviewProps.onAnswer(mockReviewProps.item, 'meaning', true, false, false));
+        act(() => mockReviewProps.onAnswer(mockReviewProps.item, 'reading', false, true, false));
+      }
+      const current = mockReviewProps.item.id;
+      fireEvent.press(screen.getByText('Wrap Up (12 left)'));
+      expect(screen.getByText('Wrapping Up (11 left)')).toBeTruthy();
+      expect(mockReviewProps.item.id).toBe(current);
+    } finally {
+      random.mockRestore();
+    }
   });
   it('restores a grouped final recent-lesson card and its first-attempt statistics', async () => {
     (useSettingsStore as unknown as jest.Mock).mockReturnValue({

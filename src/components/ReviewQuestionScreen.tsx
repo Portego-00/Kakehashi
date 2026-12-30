@@ -7688,7 +7688,7 @@ export default function ReviewQuestionScreen({
             { top: floatingWrapUpTop, right: floatingOverlayRight },
           ]}
           onPress={onWrapUp}
-          accessibilityLabel={`Wrap up after ${wrapUpTargetSubjects} more subjects. ${remainingSubjectsCount} subjects remaining.`}
+          accessibilityLabel={`Wrap up after at least ${wrapUpTargetSubjects} more subjects. ${remainingSubjectsCount} subjects remaining.`}
         >
           <View style={styles.floatingWrapUpButtonInner} />
           <Ionicons
