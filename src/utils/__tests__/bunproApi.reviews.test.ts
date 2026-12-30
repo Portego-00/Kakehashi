@@ -4,7 +4,7 @@ import { updateBunproReview, getBunproCoverage, saveBunproCoverage } from "../bu
 import type { BunproReviewUpdateRequest } from "../../types/bunpro";
 
 jest.mock("../store", () => ({
-  useAuthStore: { getState: () => ({ isAuthenticated: true, userData: { username: "Portego", id: "123" } }) },
+  useAuthStore: { getState: () => ({ isAuthenticated: true, userData: { username: "Learner", id: "123" } }) },
 }));
 
 const payload: BunproReviewUpdateRequest = {

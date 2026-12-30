@@ -31,7 +31,7 @@ jest.mock("react-native-reanimated", () => ({
   default: { View: jest.requireActual("react-native").View },
   useReducedMotion: () => false,
 }));
-jest.mock("../../utils/store", () => ({ useSettingsStore: (selector: (state: { bunproHideExampleTranslations: boolean }) => boolean) => selector({ bunproHideExampleTranslations: mockHideTranslations }), useAuthStore: () => ({ userData: { username: "Portego" } }) }));
+jest.mock("../../utils/store", () => ({ useSettingsStore: (selector: (state: { bunproHideExampleTranslations: boolean }) => boolean) => selector({ bunproHideExampleTranslations: mockHideTranslations }), useAuthStore: () => ({ userData: { username: "Learner" } }) }));
 jest.mock("../../utils/theme", () => ({ useTheme: () => ({ theme: { textColor: "black", textSecondary: "gray", headerText: "white", headerBackground: "black", backgroundColor: "white", cardBackground: "white", border: "gray" }, isDark: false }) }));
 jest.mock("../../utils/bunproApi", () => ({ BunproApiError: class extends Error {}, getBunproReviewableDetails: jest.fn() }));
 jest.mock("../../hooks/useBunproAudio", () => ({ useBunproAudio: () => ({ stop: mockStop, play: mockPlay, playingKey: mockPlayingKey, loadingKey: null, error: null }) }));

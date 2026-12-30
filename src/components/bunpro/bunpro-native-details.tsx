@@ -24,8 +24,7 @@ import { parseFuriganaRuns } from "../../utils/bunpro-furigana";
 import { useBunproAudio } from "../../hooks/useBunproAudio";
 import { useOptionalScreenIsFocused } from "../../utils/navigation-focus";
 import { stripFuriganaAndTags } from "../../utils/japaneseHtmlNormalization";
-import { isPortegoUsername } from "../../utils/portegoAccess";
-import { useAuthStore, useSettingsStore } from "../../utils/store";
+import { useSettingsStore } from "../../utils/store";
 import { getBestContrastTextColor } from "../../utils/subjectColors";
 import { useTheme } from "../../utils/theme";
 
@@ -728,7 +727,6 @@ function DetailField({ label, value, color, mutedColor }: DetailFieldProps) {
 /** Native presentation shared by Bunpro information pages and lesson batches. */
 export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content, initialTab: requestedTab = "Meaning", lessonSubtitle, lessonDirection, advanceLesson, deckId, footer, onBack }: BunproNativeDetailsProps) {
   const { theme, isDark } = useTheme();
-  const { userData } = useAuthStore();
   const insets = useSafeAreaInsets();
   const focused = useOptionalScreenIsFocused();
   const { width, height } = useWindowDimensions();
@@ -737,7 +735,6 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
   const [panelHeight, setPanelHeight] = useState(0);
   const pageInsets = panelHeight < systemOcclusion.topRightRailOcclusionBottom ? insets : bodyHorizontalInsets;
 
-  const isPortegoUser = isPortegoUsername(userData?.username);
 
   const tabs: readonly BunproDetailsTab[] = kindParam === "vocab" ? ["Meaning", "Examples", "Context"] : TAB_TITLES;
   const initialTab = Math.max(0, tabs.indexOf(requestedTab));
@@ -777,10 +774,6 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
   useEffect(() => { if (!focused) void stopActiveSound(); }, [focused, stopActiveSound]);
 
   const loadDetails = useCallback(async () => {
-    if (!isPortegoUser) {
-      return;
-    }
-
     if (content) {
       setDetails(content);
       setErrorMessage(null);
@@ -820,7 +813,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
     } finally {
       if (generation === loadGeneration.current) setIsLoading(false);
     }
-  }, [isPortegoUser, kindParam, slugParam, content]);
+  }, [kindParam, slugParam, content]);
 
   useEffect(() => {
     void loadDetails();
@@ -1193,18 +1186,6 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
       ) : null}
     </View>
   );
-
-  if (!isPortegoUser) {
-    return (
-      <View style={[styles.gatedContainer, { backgroundColor: theme.backgroundColor }]}>
-        <StatusBar style={theme.statusBarStyle} />
-        {navigationBar}
-        <Ionicons name="lock-closed-outline" size={24} color={theme.textSecondary} />
-        <Text style={[styles.gatedTitle, { color: theme.textColor }]}>Bunpro Beta Is Portego-Only</Text>
-        <Text style={[styles.gatedSubtitle, { color: theme.textSecondary }]}>This page is currently enabled only for the Portego account.</Text>
-      </View>
-    );
-  }
 
   if (isLoading && !details) {
     return (
@@ -2017,23 +1998,5 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 14,
     fontWeight: "700",
-  },
-  gatedContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 28,
-    gap: 8,
-  },
-  gatedTitle: {
-    marginTop: 8,
-    fontSize: 18,
-    fontWeight: "700",
-    textAlign: "center",
-  },
-  gatedSubtitle: {
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: "center",
   },
 });

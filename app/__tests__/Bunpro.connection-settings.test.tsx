@@ -6,7 +6,7 @@ import BunproHomeStudy from "../../src/components/bunpro/BunproHomeStudy";
 import { BunproApiError, getActiveBunproApiToken, getBunproDue, getBunproQueue } from "../../src/utils/bunproApi";
 
 let mockFocused = true;
-const mockAuth = { userData: { id: 1, username: "Portego" }, apiToken: "wk-fixture" };
+const mockAuth = { userData: { id: 1, username: "Learner" }, apiToken: "wk-fixture" };
 jest.mock("expo-router", () => ({
   router: { push: jest.fn() },
   useFocusEffect: (callback: () => (() => void) | undefined) => jest.requireActual<typeof import("react")>("react").useEffect(() => mockFocused ? callback() : undefined, [callback, mockFocused]),
@@ -35,18 +35,19 @@ jest.mock("react-native-reanimated", () => ({
 beforeEach(() => {
   jest.clearAllMocks();
   mockFocused = true;
-  mockAuth.userData.username = "Portego";
+  mockAuth.userData = { id: 1, username: "Learner" };
   jest.mocked(getActiveBunproApiToken).mockResolvedValue(null);
   jest.mocked(getBunproDue).mockResolvedValue({ total_due_grammar: 3, total_due_vocab: 2 });
   jest.mocked(getBunproQueue).mockResolvedValue({ data: [] });
 });
 
-it("routes connection setup to Settings without a duplicate key editor", async () => {
+it("leaves Home unchanged while checking storage and when there is no key", async () => {
   const view = render(<BunproHomeStudy />);
-  fireEvent.press(await view.findByText("Connect Bunpro"));
+  expect(view.queryByTestId("bunpro-home-study")).toBeNull();
+  await act(async () => {});
+  expect(view.queryByTestId("bunpro-home-study")).toBeNull();
   expect(getBunproDue).not.toHaveBeenCalled();
-  expect(view.queryByPlaceholderText("Paste Bunpro API token")).toBeNull();
-  expect(router.push).toHaveBeenCalledWith({ pathname: "/settings", params: { scrollTo: "bunproReviews" } });
+  expect(getBunproQueue).not.toHaveBeenCalled();
 });
 
 it("reads a changed key after returning from Settings and clears the connection after removal", async () => {
@@ -67,7 +68,8 @@ it("reads a changed key after returning from Settings and clears the connection 
   jest.mocked(getActiveBunproApiToken).mockResolvedValue(null);
   mockFocused = true;
   view.rerender(<BunproHomeStudy />);
-  expect(await view.findByText("Connect Bunpro")).toBeTruthy();
+  await act(async () => {});
+  expect(view.queryByTestId("bunpro-home-study")).toBeNull();
   expect(getBunproDue).toHaveBeenCalledTimes(2);
   expect(view.queryByLabelText("Start Bunpro lessons")).toBeNull();
 });
@@ -76,15 +78,19 @@ it("offers reconnection instead of starting study after a rejected key", async (
   jest.mocked(getActiveBunproApiToken).mockResolvedValue("old-key");
   jest.mocked(getBunproDue).mockRejectedValue(new BunproApiError("expired", 401));
   const view = render(<BunproHomeStudy />);
-  expect(await view.findByText("Reconnect Bunpro")).toBeTruthy();
+  fireEvent.press(await view.findByText("Reconnect Bunpro"));
+  expect(router.push).toHaveBeenCalledWith({ pathname: "/settings", params: { scrollTo: "bunproReviews" } });
   expect(view.queryByLabelText("Start Bunpro lessons")).toBeNull();
 });
 
-it("does not read Bunpro credentials for accounts outside the rollout", async () => {
-  mockAuth.userData.username = "SomeoneElse";
+it("hides the previous account's reviews immediately when switching to an unconnected learner", async () => {
+  jest.mocked(getActiveBunproApiToken).mockResolvedValueOnce("saved");
   const view = render(<BunproHomeStudy />);
+  await view.findByLabelText("Start Bunpro lessons");
+  mockAuth.userData = { id: 2, username: "SomeoneElse" };
+  view.rerender(<BunproHomeStudy />);
+  expect(view.queryByTestId("bunpro-home-study")).toBeNull();
   await act(async () => {});
   expect(view.queryByTestId("bunpro-home-study")).toBeNull();
-  expect(getActiveBunproApiToken).not.toHaveBeenCalled();
-  expect(getBunproDue).not.toHaveBeenCalled();
+  expect(getBunproDue).toHaveBeenCalledTimes(1);
 });

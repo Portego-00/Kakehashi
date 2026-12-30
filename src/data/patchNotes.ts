@@ -70,7 +70,8 @@ export const PATCH_NOTES: PatchNote[] = [
         type: "feature",
         title: "Bunpro on mobile",
         description:
-          "Bunpro lessons and reviews are in limited preview. Fill in the blank, check your answer, then tap Info to revisit the grammar point. Choose Combined in Review Forecast to plan your week, or tap the Analytics heading to see your Bunpro progress.",
+          "Add your API key in Settings → Bunpro to bring lessons and reviews to Home. Study grammar and vocabulary on their own or mix reviews with WaniKani. Choose Combined in Review Forecast to plan your week, then tap the Analytics heading to see your Bunpro progress.",
+        link: { route: "/settings", params: { category: "bunpro" }, label: "Open Bunpro settings" },
         image: {
           source: require("../../assets/images/patch-notes/bunpro-review.png"),
           alt: "A Bunpro grammar review marks つもり correct in 来年、日本に行くつもりです。 (I intend to go to Japan next year.)",

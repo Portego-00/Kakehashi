@@ -7,8 +7,7 @@ import { ReviewPreviousAnswerCard } from "../../src/components/ReviewPreviousAns
 import BunproReviewScreen from "../../src/screens/BunproReviewScreen";
 import type { MixedReviewAccuracy, MixedReviewAnswer, MixedReviewBridge, MixedReviewLane, MixedReviewProgress } from "../../src/types/mixedReviews";
 import { createMixedReviewState, mixedWrapUpLimits, reportMixedReviewError, reportMixedReviewHead, recordMixedReviewAnswer } from "../../src/utils/mixedReviews";
-import { isPortegoUsername } from "../../src/utils/portegoAccess";
-import { useAuthStore, useSettingsStore } from "../../src/utils/store";
+import { useSettingsStore } from "../../src/utils/store";
 import { useTheme } from "../../src/utils/theme";
 import { useActivityTracking } from "../../src/hooks/useActivityTracking";
 import { BunproResults } from "../../src/components/bunpro/bunpro-results";
@@ -25,16 +24,8 @@ const MixedBunproScreen = React.memo(BunproReviewScreen, (before, after) =>
   before.mixed?.wrapUpRequest?.id === after.mixed?.wrapUpRequest?.id && before.savePolicy === after.savePolicy);
 
 export default function MixedReviewsRoute() {
-  const username = useAuthStore((state) => state.userData?.username);
   const params = useLocalSearchParams<{ mode?: string }>();
   const mode = params.mode === "grammar" || params.mode === "vocab" ? params.mode : "all";
-  const { theme } = useTheme();
-  if (!isPortegoUsername(username)) {
-    return <SafeAreaView style={[styles.center, { backgroundColor: theme.backgroundColor }]}>
-      <Text style={{ color: theme.textColor }}>Mixed reviews are not available for this account.</Text>
-      <TouchableOpacity accessibilityRole="button" onPress={() => router.back()} style={styles.button}><Text style={{ color: theme.primary }}>Back</Text></TouchableOpacity>
-    </SafeAreaView>;
-  }
   return <MixedReviewSession key={mode} mode={mode} />;
 }
 

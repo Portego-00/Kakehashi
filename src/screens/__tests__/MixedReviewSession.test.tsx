@@ -21,7 +21,7 @@ jest.mock("react-native-safe-area-context", () => ({ SafeAreaView: jest.requireA
 jest.mock("../../hooks/useBunproAudio", () => ({ useBunproAudio: () => ({ stop: jest.fn(), play: jest.fn() }), bunproAudioUrls: () => [] }));
 jest.mock("../../hooks/useActivityTracking", () => ({ useActivityTracking: jest.fn() }));
 jest.mock("../../utils/theme", () => ({ useTheme: () => ({ theme: { backgroundColor: "white", textColor: "black", textSecondary: "gray", primary: "blue", border: "gray" } }) }));
-jest.mock("../../utils/store", () => ({ useSettingsStore: (selector: (value: object) => unknown) => selector({ reviewWrapUpTargetSubjects: 10 }), useAuthStore: (selector: (value: object) => unknown) => selector({ userData: { username: "Portego" } }) }));
+jest.mock("../../utils/store", () => ({ useSettingsStore: (selector: (value: object) => unknown) => selector({ reviewWrapUpTargetSubjects: 10 }), useAuthStore: (selector: (value: object) => unknown) => selector({ userData: { username: "Learner" } }) }));
 
 function MockProvider({ lane, bridge }: { lane: string; bridge: MixedReviewBridge }) {
   const React = jest.requireActual<typeof import("react")>("react");

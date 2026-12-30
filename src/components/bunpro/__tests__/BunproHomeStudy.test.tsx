@@ -69,17 +69,16 @@ it("does not present missing counts as zero and supports retry", () => {
   expect(mockRefresh).toHaveBeenCalledTimes(1);
 });
 
-it("hides all Bunpro controls for another account", () => {
-  jest.mocked(useBunproDashboard).mockReturnValue({ ...snapshot(), eligible: false, status: "disabled" });
+it("hides all Bunpro controls when disabled", () => {
+  jest.mocked(useBunproDashboard).mockReturnValue({ ...snapshot(), eligible: false, status: "disabled", token: null });
   const screen = render(<BunproHomeStudy />);
   expect(screen.queryByTestId("bunpro-home-study")).toBeNull();
 });
 
-it("offers connection setup without starting a queue when disconnected", () => {
+it("renders no heading, setup card or actions when disconnected", () => {
   jest.mocked(useBunproDashboard).mockReturnValue({ ...snapshot(), status: "unconfigured", token: null, due: null, queue: null });
   const screen = render(<BunproHomeStudy />);
-  fireEvent.press(screen.getByText("Connect Bunpro"));
-  expect(router.push).toHaveBeenLastCalledWith({ pathname: "/settings", params: { scrollTo: "bunproReviews" } });
+  expect(screen.toJSON()).toBeNull();
   expect(screen.queryByLabelText("Start Bunpro lessons")).toBeNull();
 });
 

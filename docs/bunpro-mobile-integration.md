@@ -1,6 +1,6 @@
 # Bunpro on mobile
 
-Bunpro home widgets, mixed reviews, and analytics are restricted to the WaniKani username `Portego` through `isPortegoUsername`. Other accounts retain their existing home and analytics screens.
+All signed-in learners can connect an API key in **Settings → Bunpro**. Without a saved key, Home, Review Forecast and both Analytics views show only WaniKani. Disconnecting in Settings restores that layout. A rejected saved key shows a reconnect action.
 
 ## Entry points
 
@@ -9,7 +9,7 @@ Bunpro home widgets, mixed reviews, and analytics are restricted to the WaniKani
 - Learn, Review, and mixed disclosures animate their measured height, opacity, and chevrons (240 ms open / 180 ms close). They support interrupted toggles and changing content heights, honor system reduced motion, and immediately remove closing actions from touch and accessibility navigation.
 - `/mixed-reviews?mode=all|grammar|vocab` keeps WaniKani and Bunpro provider queues mounted. Only the active provider accepts input or plays audio.
 - Both the default **Level → Analytics** segment and the optional standalone Analytics tab expose WaniKani/Bunpro source selection.
-- The existing alternate Bunpro page remains the connection/settings entry point. Credentials use the existing secure storage; none are included in the implementation or test fixtures.
+- The app stores keys in secure storage under the WaniKani account ID. It ignores old device-wide keys because they have no verified owner. If you only have a device-wide key, connect again in Settings.
 
 ## Session behavior
 

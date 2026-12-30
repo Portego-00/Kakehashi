@@ -2,7 +2,7 @@ import * as SecureStore from "expo-secure-store";
 import { readBunproKey, removeBunproKey, writeBunproKey } from "../bunpro-credentials";
 
 const saved = new Map<string, string>();
-const user = { id: "wk-1", username: "Portego" };
+const user = { id: "wk-1", username: "Learner" };
 const legacy = "bunpro_frontend_api_token";
 
 beforeEach(() => {
@@ -16,15 +16,22 @@ beforeEach(() => {
   });
 });
 
-it("limits migration to Portego, then reads only the account's own key", async () => {
+it("never assigns an unscoped legacy key to a signed-in account", async () => {
   saved.set(legacy, "old");
   expect(await readBunproKey(null)).toBeNull();
-  expect(await readBunproKey({ ...user, username: "Other" })).toBeNull();
-  expect(await readBunproKey(user)).toBe("old");
-  expect(saved.has(legacy)).toBe(false);
-  expect(await readBunproKey({ ...user, id: "wk-2" })).toBeNull();
-  await writeBunproKey(user, " replacement ");
-  expect(await readBunproKey(user)).toBe("replacement");
+  expect(await readBunproKey(user)).toBeNull();
+  expect(await readBunproKey({ ...user, username: "Portego" })).toBeNull();
+});
+
+it("isolates credentials by account ID across saves, renames and disconnects", async () => {
+  const other = { ...user, id: "wk-2" };
+  await writeBunproKey(user, " first ");
+  expect(await readBunproKey(other)).toBeNull();
+  await writeBunproKey(other, "second");
+  expect(await readBunproKey({ ...user, username: "Renamed" })).toBe("first");
+  await removeBunproKey(other);
+  expect(await readBunproKey(other)).toBeNull();
+  expect(await readBunproKey(user)).toBe("first");
 });
 
 it("finishes an outstanding save before logout and tolerates a failed delete", async () => {
@@ -34,7 +41,9 @@ it("finishes an outstanding save before logout and tolerates a failed delete", a
   expect(Array.from(saved.values())).not.toContain("new");
 });
 
-it("rejects saving outside the private beta", async () => {
-  await expect(writeBunproKey({ ...user, username: "Other" }, "key")).rejects.toThrow();
+it("rejects saves without a valid account ID or token", async () => {
+  await expect(writeBunproKey(null, "key")).rejects.toThrow();
+  await expect(writeBunproKey({ ...user, id: "bad/id" }, "key")).rejects.toThrow();
+  await expect(writeBunproKey(user, "  ")).rejects.toThrow();
   expect(saved.size).toBe(0);
 });

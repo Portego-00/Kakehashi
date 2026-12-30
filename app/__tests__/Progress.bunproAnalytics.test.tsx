@@ -9,7 +9,10 @@ function selectSource(screen: ReturnType<typeof render>, event: string) {
   fireEvent(screen.getByTestId("analytics-source-menu"), "pressAction", { nativeEvent: { event } });
 }
 
-const mockAuth = { userData: { username: "Portego", level: 7 } };
+const mockAuth = { userData: { id: "1", username: "Learner", level: 7 } };
+jest.mock("../../src/utils/bunproApi", () => ({
+  getStoredBunproApiToken: async () => mockAuth.userData.id === "1" ? "local-key" : null,
+}));
 const mockSettings = { customTabOrder: ["home", "progress", "news"], homeSrsBreakdownDisplayMode: "combined" };
 jest.mock("../../src/utils/store", () => ({
   useAuthStore: (selector?: (state: typeof mockAuth) => unknown) => selector ? selector(mockAuth) : mockAuth,
@@ -62,7 +65,7 @@ jest.mock("../../src/components/bunpro/BunproAnalytics", () => {
   return function MockBunproAnalytics({ mode }: { mode: string }) { return React.createElement(jest.requireActual("react-native").Text, {}, "Bunpro analytics " + mode); };
 });
 
-beforeEach(() => { mockAuth.userData.username = "Portego"; mockSettings.customTabOrder = ["home", "progress", "news"]; });
+beforeEach(() => { mockAuth.userData = { id: "1", username: "Learner", level: 7 }; mockSettings.customTabOrder = ["home", "progress", "news"]; });
 
 it("exposes Bunpro in the default Level > Analytics navigation and restores WaniKani", async () => {
   const screen = render(<ProgressTab />);
@@ -85,8 +88,8 @@ it("exposes Bunpro in the default Level > Analytics navigation and restores Wani
   expect(screen.getByText("WaniKani review heatmap")).toBeTruthy();
 });
 
-it("keeps the default analytics segment unchanged for accounts outside the rollout", async () => {
-  mockAuth.userData.username = "SomeoneElse";
+it("keeps the default analytics segment unchanged without a Bunpro key", async () => {
+  mockAuth.userData = { id: "2", username: "SomeoneElse", level: 7 };
   const screen = render(<ProgressTab />);
   await act(async () => {});
   fireEvent.press(screen.getByText("Analytics"));
@@ -100,14 +103,14 @@ it("removes Bunpro analytics immediately when the signed-in account changes", as
   await act(async () => {});
   fireEvent.press(screen.getByText("Analytics"));
   selectSource(screen, "all");
-  mockAuth.userData.username = "SomeoneElse";
+  mockAuth.userData = { id: "2", username: "SomeoneElse", level: 7 };
   screen.rerender(<ProgressTab />);
   expect(screen.queryByText("Bunpro analytics all")).toBeNull();
   expect(screen.getByText("WaniKani review heatmap")).toBeTruthy();
 });
 
 it.each(["SomeoneElse", ""])("keeps standalone analytics available without Bunpro access for %s", async (username) => {
-  mockAuth.userData.username = username;
+  mockAuth.userData = { id: username ? "2" : "", username, level: 7 };
   const screen = render(<AnalyticsTab />);
   await act(async () => {});
   expect(screen.queryByTestId("analytics-source-menu")).toBeNull();
@@ -137,12 +140,12 @@ it("offers Bunpro in the dedicated Analytics tab without a duplicate Level segme
   expect(analytics.getByText("WaniKani review heatmap")).toBeTruthy();
 });
 
-it("restores standalone WaniKani analytics when switching away from Portego", async () => {
+it("restores standalone WaniKani analytics when switching to an unconnected learner", async () => {
   const screen = render(<AnalyticsTab />);
   await act(async () => {});
   selectSource(screen, "all");
   expect(screen.getByText("Bunpro analytics all")).toBeTruthy();
-  mockAuth.userData.username = "SomeoneElse";
+  mockAuth.userData = { id: "2", username: "SomeoneElse", level: 7 };
   screen.rerender(<AnalyticsTab />);
   await act(async () => {});
   expect(screen.queryByTestId("analytics-source-menu")).toBeNull();

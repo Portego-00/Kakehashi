@@ -1,13 +1,14 @@
 import { PATCH_NOTES, getCurrentPatchNotesVersion } from "../patchNotes";
 
 describe("patch notes", () => {
-  it("illustrates the limited Bunpro preview without linking to a restricted screen", () => {
+  it("links the Bunpro launch to its connection settings", () => {
     const release = PATCH_NOTES.find(note => note.version === "1.6.10");
     const change = release?.changes.find(item => item.title === "Bunpro on mobile");
-    expect(change?.description).toContain("limited preview");
+    expect(change?.description).toContain("Settings → Bunpro");
+    expect(change?.description).not.toMatch(/preview|beta/i);
     expect(change?.image?.source).toBeDefined();
     expect(change?.image?.alt).toContain("Bunpro grammar review");
-    expect(change?.link).toBeUndefined();
+    expect(change?.link).toMatchObject({ route: "/settings", params: { category: "bunpro" } });
   });
 
   it("announces level goals and the optional pace planner on October 5", () => {

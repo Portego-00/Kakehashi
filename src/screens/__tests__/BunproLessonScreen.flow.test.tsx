@@ -29,8 +29,8 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn(), push: moc
 jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("../../utils/navigation-focus", () => ({ useOptionalScreenIsFocused: () => true }));
 jest.mock("../../utils/store", () => ({
-  useAuthStore: Object.assign(() => ({ userData: { username: "Portego" } }), {
-    getState: () => ({ isAuthenticated: true, userData: { id: "123", username: "Portego" } }),
+  useAuthStore: Object.assign(() => ({ userData: { username: "Learner" } }), {
+    getState: () => ({ isAuthenticated: true, userData: { id: "123", username: "Learner" } }),
   }),
   useSettingsStore: (selector: (state: object) => unknown) => selector(mockReviewSettings),
 }));

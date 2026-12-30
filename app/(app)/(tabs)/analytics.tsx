@@ -33,8 +33,7 @@ import StudyTimeCard from "../../../src/components/StudyTimeCard";
 import TodayStudyActivityCard from "../../../src/components/TodayStudyActivityCard";
 import BunproAnalytics from "../../../src/components/bunpro/BunproAnalytics";
 import AnalyticsSourceMenu, { type AnalyticsSource } from "../../../src/components/bunpro/AnalyticsSourceMenu";
-import { isPortegoUsername } from "../../../src/utils/portegoAccess";
-import { useAuthStore } from "../../../src/utils/store";
+import { useBunproApiKeyAdded } from "../../../src/hooks/use-bunpro-api-key-added";
 import { useDashboardData } from "../../../src/hooks/useDashboardData";
 import {
   AllProgressData,
@@ -61,10 +60,9 @@ export default function AnalyticsTab() {
     height,
   );
   const headerIconColor = getHeaderGlassIconColor(theme);
-  const username = useAuthStore(state => state.userData?.username);
-  const eligible = isPortegoUsername(username);
+  const connected = useBunproApiKeyAdded();
   const [source, setSource] = useState<AnalyticsSource>("wanikani");
-  const activeSource = eligible ? source : "wanikani";
+  const activeSource = connected ? source : "wanikani";
   return <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
       <StatusBar style={theme.statusBarStyle} />
       <View style={[styles.header, {
@@ -74,7 +72,7 @@ export default function AnalyticsTab() {
       }]}>
         <View style={styles.headerOverlay} />
         <View style={styles.headerContent}>
-          {eligible ? (
+          {connected ? (
             <AnalyticsSourceMenu source={activeSource} onChange={setSource} />
           ) : (
             <>

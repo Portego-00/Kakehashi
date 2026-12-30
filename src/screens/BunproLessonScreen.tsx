@@ -7,8 +7,6 @@ import { StatusBar } from "expo-status-bar";
 import type { BunproLearnContentItem, BunproReviewQuizIndexResponse } from "../types/bunpro";
 import { getBunproLearnIndex, getBunproLearnQuiz, getBunproQueue } from "../utils/bunproApi";
 import { getBunproLessonBatchSize, selectBunproLessonDeck, summarizeBunproQueue } from "../utils/bunproQueue";
-import { isPortegoUsername } from "../utils/portegoAccess";
-import { useAuthStore } from "../utils/store";
 import { useDetailsHeroLayout } from "../utils/safe-area";
 import { useTheme } from "../utils/theme";
 import { BunproNativeDetails } from "../components/bunpro/bunpro-native-details";
@@ -25,11 +23,9 @@ export default function BunproLessonScreen() {
   const accent = isDark ? "#ff9699" : "#ad3940";
   const insets = useSafeAreaInsets();
   const { bodyHorizontalInsets } = useDetailsHeroLayout(insets, width, height);
-  const { userData } = useAuthStore();
   const router = useRouter();
   const params = useLocalSearchParams<{ deckId?: string }>();
   const requestedDeck = Number(params.deckId) || undefined;
-  const allowed = isPortegoUsername(userData?.username);
   const [phase, setPhase] = useState<"loading" | "details" | "quiz-loading" | "quiz" | "done" | "error">("loading");
   const [error, setError] = useState("");
   const [pool, setPool] = useState<BunproLearnContentItem[]>([]);
@@ -49,7 +45,6 @@ export default function BunproLessonScreen() {
   const goHome = () => router.replace({ pathname: "/", params: { refreshLessonsReviews: "true" } });
 
   const load = useCallback(async (preferredDeck?: number) => {
-    if (!allowed) return;
     const token = ++generation.current;
     controller.current?.abort();
     const request = new AbortController(); controller.current = request;
@@ -73,7 +68,7 @@ export default function BunproLessonScreen() {
     } catch (cause) {
       if (token === generation.current && !request.signal.aborted) { setError(cause instanceof Error ? cause.message : "Could not load lessons."); setPhase("error"); }
     }
-  }, [allowed]);
+  }, []);
 
   useEffect(() => { const requestGeneration = generation; void load(requestedDeck); return () => { requestGeneration.current++; controller.current?.abort(); }; }, [load, requestedDeck]);
   async function startQuiz() {
@@ -107,7 +102,6 @@ export default function BunproLessonScreen() {
   const compact = width - bodyHorizontalInsets.left - bodyHorizontalInsets.right < 300 * fontScale;
   const nextLabel = hasNext ? "Next" : "Start Quiz";
   const button = (label: string, onPress: () => void, disabled = false) => <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} style={{ minHeight: 48, padding: 12, flexShrink: 1, justifyContent: "center", opacity: disabled ? .4 : 1 }}><Text style={{ color: theme.textColor, fontWeight: "600" }}>{label}</Text></Pressable>;
-  if (!allowed) return <SafeAreaView style={{ flex: 1, padding: 24, backgroundColor: theme.backgroundColor }}><Text style={{ color: theme.textColor }}>Lessons are currently enabled only for the Portego account.</Text></SafeAreaView>;
   if (phase === "quiz" && quiz) return <BunproReviewScreen key={quiz.review_session_id} initialQueue={quizQueue} initialReviewSessionId={quiz.review_session_id} initialMode="all" submissionContext="learn" completeTitle="Lesson quiz complete" completeButtonLabel="Continue lessons" onComplete={nextBatch} onBack={() => router.back()} />;
   if (phase === "details" && current) return <BunproNativeDetails
     key={`${current.data.type}:${current.data.id}`}

@@ -38,7 +38,7 @@ import SrsBreakdown from "../../../src/components/SrsBreakdown";
 import StudyTimeCard from "../../../src/components/StudyTimeCard";
 import BunproAnalytics from "../../../src/components/bunpro/BunproAnalytics";
 import AnalyticsSourceMenu, { type AnalyticsSource } from "../../../src/components/bunpro/AnalyticsSourceMenu";
-import { isPortegoUsername } from "../../../src/utils/portegoAccess";
+import { useBunproApiKeyAdded } from "../../../src/hooks/use-bunpro-api-key-added";
 import {
     BurnedItems,
     CriticalItems,
@@ -101,8 +101,8 @@ export default function ProgressTab() {
 
   const [activeSegment, setActiveSegment] = useState<TabSegment>('level');
   const [analyticsSource, setAnalyticsSource] = useState<AnalyticsSource>("wanikani");
-  const canAccessBunpro = isPortegoUsername(userData?.username);
-  const showSourceMenu = activeSegment === "analytics" && canAccessBunpro;
+  const connected = useBunproApiKeyAdded();
+  const showSourceMenu = activeSegment === "analytics" && connected;
   const showingBunpro = showSourceMenu && analyticsSource !== "wanikani";
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);

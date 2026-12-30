@@ -99,7 +99,7 @@ jest.mock("../../hooks/useFeatureFlags", () => ({
 }));
 jest.mock("../../utils/navigation-focus", () => ({ useOptionalScreenIsFocused: () => mockScreenFocused }));
 jest.mock("../../utils/store", () => ({
-  useAuthStore: () => ({ userData: { username: "Portego" } }),
+  useAuthStore: (select: (state: object) => unknown) => select({ userData: { id: "wk-1", username: "Learner" } }),
   useSettingsStore: (selector: (state: object) => unknown) => selector(mockReviewSettings),
 }));
 jest.mock("../../utils/theme", () => ({ useTheme: () => ({ theme: { textColor: "#000", textSecondary: "#666", backgroundColor: "#fff", border: "#ccc", error: "#a00" }, isDark: false }) }));

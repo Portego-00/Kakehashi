@@ -18,7 +18,6 @@ import LevelTimingChart from "./LevelTimingChart";
 import RecentMistakesCard from "./RecentMistakesCard";
 import ReviewForecast from "./ReviewForecast";
 import BunproForecast from "./bunpro/BunproForecast";
-import { isPortegoUsername } from "../utils/portegoAccess";
 import { StudyPacePlanner } from "../features/level-goals/study-pace-planner";
 import ReviewHeatmap from "./ReviewHeatmap";
 import ReviewStatsTable from "./ReviewStatsTable";
@@ -280,7 +279,7 @@ export default function HomeDashboardWidget({
         />
       );
     case "reviewForecast": {
-      const Forecast = interactive && isPortegoUsername(userData?.username) ? BunproForecast : ReviewForecast;
+      const Forecast = interactive ? BunproForecast : ReviewForecast;
       return (
         <Forecast
           refreshKey={forecastRefreshKey}
