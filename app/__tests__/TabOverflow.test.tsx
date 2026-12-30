@@ -9,6 +9,11 @@ let mockInitialOrder = ['home', 'progress', 'news', 'songs'];
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn() } }));
 jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
 jest.mock('../../src/utils/nativeTabs', () => ({ supportsNativeTabs: () => true }));
+// Exercise Analytics overflow with the four slots used by native tabs.
+jest.mock('../../src/utils/tabNavigation', () => ({
+  ...jest.requireActual('../../src/utils/tabNavigation'),
+  getMaxTabsForDevice: () => 4,
+}));
 jest.mock('../../src/hooks/useFeatureFlags', () => ({ useFeatureFlag: () => true }));
 jest.mock('../../src/utils/store', () => ({
   useAuthStore: () => ({ userData: { username: 'ordinary-user' } }),

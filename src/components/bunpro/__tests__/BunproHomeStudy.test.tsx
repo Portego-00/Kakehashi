@@ -143,16 +143,14 @@ it("starts extra batches after the daily goal and displays six completed lessons
   for (const segment of extras) expect(StyleSheet.flatten(segment.props.style).backgroundColor).toBe("#ff9e00");
 });
 
-it("offers dashboard, search, analytics and settings without switching providers", () => {
+it("keeps the connected Home section focused on studying", () => {
   const view = render(<BunproHomeStudy />);
-  fireEvent.press(view.getByLabelText("Bunpro Analytics"));
-  expect(router.push).toHaveBeenLastCalledWith("/bunpro-analytics");
-  fireEvent.press(view.getByLabelText("Bunpro Search"));
-  expect(router.push).toHaveBeenLastCalledWith("/(app)/(bunpro-tabs)/bunpro-search");
-  fireEvent.press(view.getByLabelText("Bunpro Dashboard"));
-  expect(router.push).toHaveBeenLastCalledWith("/(app)/(bunpro-tabs)");
-  fireEvent.press(view.getByLabelText("Bunpro connection and settings"));
-  expect(router.push).toHaveBeenLastCalledWith({ pathname: "/settings", params: { scrollTo: "bunproReviews" } });
+  expect(view.getByLabelText("Start Bunpro lessons")).toBeTruthy();
+  expect(view.getByLabelText("Bunpro reviews: grammar and vocabulary, 20 due")).toBeTruthy();
+  expect(view.getByLabelText("Mix with WaniKani reviews")).toBeTruthy();
+  for (const label of ["Dashboard", "Search", "Analytics", "Settings"]) {
+    expect(view.queryByText(label)).toBeNull();
+  }
 });
 
 it("replaces study actions with reconnect when the saved key expires", () => {

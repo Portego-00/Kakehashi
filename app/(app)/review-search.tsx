@@ -46,7 +46,7 @@ export default function ReviewSearchScreen() {
         }}
       />
       {isBunpro ? (
-        <BunproSearchScreen inReview />
+        <BunproSearchScreen />
       ) : (
         <SubjectSearchScreen
           forceInlineSearchBar={!showNativeSearchBar}

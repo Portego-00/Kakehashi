@@ -4,7 +4,6 @@ import { bunproStage } from "./bunpro-progression";
 import { bunproAnalyticsResources, type BunproAnalyticsData, type BunproAnalyticsResource } from "./bunproAnalytics";
 import {
   BunproBaseStatsResponse,
-  BunproDashboardPayload,
   BunproDueResponse,
   BunproForecastDailyResponse,
   BunproForecastHourlyResponse,
@@ -517,47 +516,6 @@ export async function validateBunproApiToken(apiToken: string): Promise<boolean>
     throw error;
   }
 }
-
-export async function getBunproDashboard(options?: {
-  apiToken?: string | null;
-  signal?: AbortSignal;
-}): Promise<BunproDashboardPayload> {
-  const [
-    user,
-    baseStats,
-    jlptProgressMixed,
-    forecastDaily,
-    forecastHourly,
-    srsLevelOverview,
-    reviewActivity,
-    due,
-    queue,
-  ] =
-    await Promise.all([
-      getBunproUser(options),
-      getBunproBaseStats(options),
-      getBunproJlptProgressMixed(options),
-      getBunproForecastDaily(options),
-      getBunproForecastHourly(options),
-      getBunproSrsLevelOverview(options),
-      getBunproReviewActivity(options),
-      getBunproDue(options),
-      getBunproQueue(options),
-    ]);
-
-  return {
-    user,
-    baseStats,
-    jlptProgressMixed,
-    forecastDaily,
-    forecastHourly,
-    srsLevelOverview,
-    reviewActivity,
-    due,
-    queue,
-  };
-}
-
 
 export async function getBunproCoverage(ids: number[], signal?: AbortSignal) {
   const valid = [...new Set(ids)].filter(id => Number.isInteger(id) && id > 0);

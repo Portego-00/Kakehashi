@@ -13,7 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { resolveFixedHeaderTopPadding, useOptionalSafeAreaInsets } from "../utils/safe-area";
+import { useOptionalSafeAreaInsets } from "../utils/safe-area";
 import {
   BunproGrammarPointAttributes,
   BunproReviewablesSearchResponse,
@@ -174,7 +174,7 @@ function toVocabItem(attributes: BunproVocabAttributes, id: string): BunproSearc
   };
 }
 
-export default function BunproSearchScreen({ inReview = false }: { inReview?: boolean }) {
+export default function BunproSearchScreen() {
   const { theme } = useTheme();
   const router = useRouter();
   const insets = useOptionalSafeAreaInsets();
@@ -307,7 +307,7 @@ export default function BunproSearchScreen({ inReview = false }: { inReview?: bo
       <View style={[styles.gatedContainer, { backgroundColor: theme.backgroundColor }]}> 
         <Ionicons name="lock-closed-outline" size={24} color={theme.textSecondary} />
         <Text style={[styles.gatedTitle, { color: theme.textColor }]}>Bunpro Beta Is Portego-Only</Text>
-        <Text style={[styles.gatedSubtitle, { color: theme.textSecondary }]}>This tab is currently enabled only for the Portego account.</Text>
+        <Text style={[styles.gatedSubtitle, { color: theme.textSecondary }]}>Bunpro search is currently enabled only for the Portego account.</Text>
       </View>
     );
   }
@@ -318,7 +318,7 @@ export default function BunproSearchScreen({ inReview = false }: { inReview?: bo
         styles.container,
         {
           backgroundColor: theme.backgroundColor,
-          paddingTop: inReview ? 12 : resolveFixedHeaderTopPadding(insets.top),
+          paddingTop: 12,
           paddingLeft: insets.left,
           paddingRight: insets.right,
         },
@@ -361,10 +361,6 @@ export default function BunproSearchScreen({ inReview = false }: { inReview?: bo
             />
           </View>
         </View>
-      ) : !inReview ? (
-        <View style={styles.nativeHeaderRow}>
-          <Text style={[styles.nativeHeaderTitle, { color: theme.textColor }]}>Bunpro Search</Text>
-        </View>
       ) : null}
 
       {debouncedQuery.length === 0 ? (
@@ -372,12 +368,7 @@ export default function BunproSearchScreen({ inReview = false }: { inReview?: bo
           style={{ flex: 1 }}
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
-          <View
-            style={[
-              styles.centerContent,
-              usesNativeSearch && !inReview && { paddingBottom: 88 },
-            ]}
-          >
+          <View style={styles.centerContent}>
             <Ionicons name="search-outline" size={48} color={theme.textSecondary} />
             <Text style={[styles.emptyTitle, { color: theme.textColor }]}>Search Bunpro</Text>
             <Text style={[styles.emptySubtitle, { color: theme.textSecondary }]}>Look up grammar points and vocabulary across your Bunpro reviewables.</Text>
@@ -411,7 +402,7 @@ export default function BunproSearchScreen({ inReview = false }: { inReview?: bo
           automaticallyAdjustKeyboardInsets
           sections={sections}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={[styles.listContent, inReview && { paddingBottom: insets.bottom + 16 }]}
+          contentContainerStyle={[styles.listContent, { paddingBottom: insets.bottom + 16 }]}
           stickySectionHeadersEnabled={false}
           renderSectionHeader={({ section }) => {
             if (section.count === 0) {
@@ -583,14 +574,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     height: 48,
-  },
-  nativeHeaderRow: {
-    paddingHorizontal: 16,
-    paddingBottom: 14,
-  },
-  nativeHeaderTitle: {
-    fontSize: 30,
-    fontWeight: "700",
   },
   centerContent: {
     flex: 1,
