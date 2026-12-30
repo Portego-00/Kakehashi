@@ -112,6 +112,67 @@ describe("native speech audio-session integration", () => {
     return service;
   }
 
+  it("plays a cached JLPT clip at the requested rate without a speech request", async () => {
+    const service = withMockPlayer();
+    const onEnd = jest.fn();
+    await service.speak("学校です。", undefined, onEnd, undefined, {
+      resolveRecording: async () => "file:///recording.mp3", speedMultiplier: 0.82,
+    });
+    expect((service as any).playAudio).toHaveBeenCalledWith("file:///recording.mp3", expect.any(Number), expect.anything(), 0.82, undefined);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(azureSpeechKeyService.getActiveKey).not.toHaveBeenCalled();
+    expect(onEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["missing", "offline", "corrupt", "pause"])("continues to Azure for %s recordings within the same play", async reason => {
+    const service = withMockPlayer();
+    const resolveRecording = jest.fn(async () => {
+      if (reason === "offline") throw new Error("offline");
+      return reason === "missing" ? null : "file:///clip.mp3";
+    });
+    if (reason === "corrupt") (service as any).playAudio.mockRejectedValueOnce(new Error("corrupt file"));
+    fetchMock.mockResponses("token", "mp3");
+    const start = jest.fn(), end = jest.fn(), error = jest.fn();
+    await service.speak("学校です。", start, end, error, {
+      resolveRecording, sentencePauseMs: reason === "pause" ? 1500 : 0,
+    });
+    expect(resolveRecording).toHaveBeenCalledTimes(reason === "pause" ? 0 : 1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("uses the system default when both network sources and the enhanced voice fail", async () => {
+    fetchMock.mockResponseOnce("unavailable", { status: 503 });
+    jest.mocked(Speech.getAvailableVoicesAsync).mockResolvedValueOnce([
+      { language: "ja-JP", identifier: "enhanced", quality: "Enhanced" },
+    ] as Speech.Voice[]);
+    jest.mocked(Speech.speak).mockImplementationOnce((_text, options) => options?.onError?.(new Error("voice")));
+    const end = jest.fn(), error = jest.fn();
+    await new AzureSpeechService().speak("学校です。", undefined, end, error, {
+      resolveRecording: async () => { throw new Error("offline"); },
+    });
+    expect(Speech.speak).toHaveBeenCalledTimes(2);
+    expect(Speech.speak).toHaveBeenLastCalledWith("学校です。", expect.objectContaining({ voice: undefined }));
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it("does not speak a late recording after leaving the question", async () => {
+    const service = withMockPlayer();
+    let finish!: (uri: string) => void;
+    const resolveRecording = jest.fn(() => new Promise<string>(resolve => { finish = resolve; }));
+    const play = service.speak("学校です。", undefined, undefined, undefined, { resolveRecording });
+    await waitFor(() => expect(resolveRecording).toHaveBeenCalled());
+    await service.stop();
+    finish("file:///old.mp3");
+    await play;
+    expect((service as any).playAudio).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(Speech.speak).not.toHaveBeenCalled();
+  });
+
   it.each(["ios", "android"] as const)("recovers a stale key on %s without rotating the new active key", async os => {
     Platform.OS = os;
     const service = withMockPlayer();

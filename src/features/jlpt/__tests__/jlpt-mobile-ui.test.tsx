@@ -425,7 +425,7 @@ describe("JLPT mobile UI", () => {
     expect(strict.queryByTestId("practice-japanese-inspector")).toBeNull();
   });
 
-  it("uses the context-sentence Azure voice and enforces two practice plays", async () => {
+  it("uses the listening playback chain and enforces two practice plays", async () => {
     const active = createJlptSession({
       level: "N5",
       mode: "quick",
@@ -449,7 +449,7 @@ describe("JLPT mobile UI", () => {
       expect.any(Function),
       expect.any(Function),
       expect.any(Function),
-      { speedMultiplier: 0.82 },
+      { speedMultiplier: 0.82, resolveRecording: expect.any(Function), onRecordingStart: expect.any(Function) },
     );
   });
 
@@ -487,7 +487,7 @@ describe("JLPT mobile UI", () => {
       expect.any(Function),
       expect.any(Function),
       expect.any(Function),
-      { speedMultiplier: 0.82 },
+      { speedMultiplier: 0.82, resolveRecording: expect.any(Function), onRecordingStart: expect.any(Function) },
     );
   });
 

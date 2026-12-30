@@ -60,6 +60,7 @@ import {
 import { InspectableJapaneseText } from "./inspectable-japanese-text";
 import { JlptResults } from "./jlpt-results";
 import { JlptVerbalScene } from "./jlpt-verbal-scene";
+import { resolveJlptRecording } from "./listening-recordings";
 import {
   clearNativeJlptSession,
   loadNativeJlptHistory,
@@ -123,6 +124,7 @@ export function JlptSessionScreen() {
   const [compositionOrder, setCompositionOrder] = useState<string[]>([]);
   const [nowMs, setNowMs] = useState(Date.now());
   const [audioState, setAudioState] = useState<AudioState>("idle");
+  const [recordedQuestion, setRecordedQuestion] = useState<string>();
   const initialized = useRef(false);
 
   useActivityTracking("jlpt", {
@@ -377,8 +379,9 @@ export function JlptSessionScreen() {
     const next = recordJlptListeningPlay(current, question);
     persistSession(next);
     setAudioState("loading");
+    const script = listeningPlaybackScript(question);
     void azureSpeechService.speak(
-      listeningPlaybackScript(question),
+      script,
       () => setAudioState("playing"),
       () => setAudioState("idle"),
       () => {
@@ -390,6 +393,8 @@ export function JlptSessionScreen() {
       },
       {
         speedMultiplier: question.listening.rate,
+        resolveRecording: () => resolveJlptRecording(script),
+        onRecordingStart: () => setRecordedQuestion(question.id),
         ...(sentencePauseMs ? { sentencePauseMs } : {}),
         ...(systemVoice ? { systemVoice } : {}),
       },
@@ -876,7 +881,7 @@ export function JlptSessionScreen() {
                 <Text
                   style={[styles.listeningTitle, { color: theme.textColor }]}
                 >
-                  Listening audio
+                  Listening audio{recordedQuestion === question.id ? " · elevenlabs.io" : ""}
                 </Text>
                 <Text
                   style={[

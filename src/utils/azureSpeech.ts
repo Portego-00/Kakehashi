@@ -72,6 +72,8 @@ export interface AzureSpeechOptions {
   speedMultiplier?: number;
   sentencePauseMs?: number;
   systemVoice?: string;
+  resolveRecording?: () => Promise<string | null>;
+  onRecordingStart?: () => void;
 }
 
 function sentenceParts(text: string, options?: AzureSpeechOptions) {
@@ -343,6 +345,11 @@ export class AzureSpeechService {
     const synthesisController = new AbortController();
     this.activeSynthesisController = synthesisController;
     const { signal } = synthesisController;
+    const startPlayback = () => {
+      if (!hasStartedPlayback) onStart?.();
+      hasStartedPlayback = true;
+      this.isSpeaking = true;
+    };
 
     try {
       if (options?.systemVoice) {
@@ -351,13 +358,36 @@ export class AzureSpeechService {
         if (voices.some(v => v.identifier === options.systemVoice && v.language.startsWith('ja'))) {
           await prepareNativeSpeech();
           this.assertPlaybackCurrent(playbackGeneration, signal);
-          onStart?.();
-          hasStartedPlayback = true;
-          this.isSpeaking = true;
+          startPlayback();
           await this.speakWithExpoFallback(text, options, signal, options.systemVoice);
           this.assertPlaybackCurrent(playbackGeneration, signal);
           playbackCompleted = true;
           return;
+        }
+      }
+      // Recordings have fixed pauses. An explicit voice or pause setting wins.
+      if (options?.resolveRecording && !options.systemVoice && !options.sentencePauseMs) {
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const uri = await Promise.race([
+            options.resolveRecording(),
+            new Promise<null>(resolve => { timeout = setTimeout(() => resolve(null), 4500); }),
+          ]);
+          this.assertPlaybackCurrent(playbackGeneration, signal);
+          if (uri) {
+            startPlayback();
+            await this.playAudio(uri, playbackGeneration, signal, options.speedMultiplier, options.onRecordingStart);
+            this.assertPlaybackCurrent(playbackGeneration, signal);
+            playbackCompleted = true;
+            return;
+          }
+        } catch {
+          // A timeout or corrupt file is recoverable. A cancelled question is not.
+          this.assertPlaybackCurrent(playbackGeneration, signal);
+          if (this.currentSound) await this.stopPlaybackResources();
+          this.assertPlaybackCurrent(playbackGeneration, signal);
+        } finally {
+          clearTimeout(timeout);
         }
       }
       const key = await this.loadSpeechConfig();
@@ -367,9 +397,7 @@ export class AzureSpeechService {
         `Azure Speech: Starting playback with voice ${this.config.selectedVoice}`
       );
 
-      onStart?.();
-      hasStartedPlayback = true;
-      this.isSpeaking = true;
+      startPlayback();
 
       await this.synthesizeWithRotationRetry(
         key,
@@ -395,17 +423,18 @@ export class AzureSpeechService {
         await this.stopPlaybackResources();
         this.assertPlaybackCurrent(playbackGeneration, signal);
 
-        if (!hasStartedPlayback) {
-          onStart?.();
-          hasStartedPlayback = true;
-        }
-
-        this.isSpeaking = true;
+        startPlayback();
         await prepareNativeSpeech();
         this.assertPlaybackCurrent(playbackGeneration, signal);
         const voice = await this.getEnhancedFallbackVoice(options?.systemVoice);
         this.assertPlaybackCurrent(playbackGeneration, signal);
-        await this.speakWithExpoFallback(text, options, signal, voice);
+        try {
+          await this.speakWithExpoFallback(text, options, signal, voice);
+        } catch (voiceError) {
+          this.assertPlaybackCurrent(playbackGeneration, signal);
+          if (!voice) throw voiceError;
+          await this.speakWithExpoFallback(text, options, signal);
+        }
         this.assertPlaybackCurrent(playbackGeneration, signal);
         playbackCompleted = true;
       } catch (fallbackError) {
@@ -540,7 +569,7 @@ export class AzureSpeechService {
     const audio = await response.arrayBuffer();
     this.assertPlaybackCurrent(playbackGeneration, signal);
     if (!audio.byteLength) throw new Error('Azure Speech returned empty audio.');
-    await this.playAudio(Buffer.from(audio).toString('base64'), playbackGeneration, signal);
+    await this.playAudio(`data:audio/mp3;base64,${Buffer.from(audio).toString('base64')}`, playbackGeneration, signal);
   }
 
   private getClampedSpeechRate(options?: AzureSpeechOptions): number {
@@ -647,9 +676,11 @@ export class AzureSpeechService {
   }
 
   private async playAudio(
-    base64Audio: string,
+    uri: string,
     playbackGeneration: number,
     signal: AbortSignal,
+    rate = 1,
+    onPlaying?: () => void,
   ): Promise<void> {
     let createdSound: any = null;
 
@@ -681,8 +712,8 @@ export class AzureSpeechService {
       this.assertPlaybackCurrent(playbackGeneration, signal);
 
       const { sound } = await Audio.Sound.createAsync(
-        { uri: `data:audio/mp3;base64,${base64Audio}` },
-        { shouldPlay: false }
+        { uri },
+        { shouldPlay: false, ...(rate !== 1 ? { rate, shouldCorrectPitch: true } : {}) }
       );
       createdSound = sound;
       this.assertPlaybackCurrent(playbackGeneration, signal);
@@ -694,11 +725,15 @@ export class AzureSpeechService {
 
       await new Promise<void>((resolve, reject) => {
         let settled = false;
+        const startup = setTimeout(() => {
+          settle(() => reject(new Error('Audio playback did not start.')));
+        }, 5000);
         const settle = (operation: () => void) => {
           if (settled) {
             return;
           }
           settled = true;
+          clearTimeout(startup);
           signal.removeEventListener('abort', handleAbort);
           operation();
         };
@@ -710,7 +745,13 @@ export class AzureSpeechService {
           return;
         }
         sound.setOnPlaybackStatusUpdate((status) => {
+          if (settled) return;
           if (status.isLoaded) {
+            if (status.isPlaying || status.positionMillis > 0) {
+              clearTimeout(startup);
+              onPlaying?.();
+              onPlaying = undefined;
+            }
             if (status.didJustFinish) {
               console.log('Azure Speech: Audio playback finished');
               settle(resolve);
