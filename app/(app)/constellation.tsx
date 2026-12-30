@@ -34,9 +34,12 @@ import { useDashboardData } from "../../src/hooks/useDashboardData";
 import { Subject } from "../../src/types/wanikani";
 import { getSubjects } from "../../src/utils/api";
 import {
-  getUniqueKanjiReadingCandidates,
-  groupGalaxyVocabulary,
-} from "../../src/utils/kanji-reading-examples";
+  buildConstellationLayout,
+  constellationNodeSize,
+  fitReadingClusters,
+  NODE_PULSE_SCALE,
+  type ConstellationNodePosition,
+} from "../../src/utils/constellationLayout";
 import { pickBestImage, useRemoteSvg } from "../../src/utils/radicalSvg";
 import { getSubjectTypeColor } from "../../src/utils/subjectColors";
 import { useTheme } from "../../src/utils/theme";
@@ -50,42 +53,6 @@ const MAX_VISUAL_ZOOM = Platform.OS === "android" ? 2.5 : 2;
 const MIN_ZOOM_SCALE = MIN_VISUAL_ZOOM / SUPERSAMPLE;
 const MAX_ZOOM_SCALE = MAX_VISUAL_ZOOM / SUPERSAMPLE;
 const BASE_CONNECTION_OPACITY = SUPERSAMPLE > 1 ? 0.45 : 0.2;
-
-// Constants for layout
-const INNER_ORBIT_RADIUS = 100 * SUPERSAMPLE;
-const OUTER_ORBIT_RADIUS = 180 * SUPERSAMPLE;
-const READING_ANCHOR_RADIUS = 210 * SUPERSAMPLE;
-const MAX_AMALGAMATIONS = 12;
-const MAX_AMALGAMATIONS_PER_READING = 12;
-const CLUSTER_NODE_SPACING = 84 * SUPERSAMPLE;
-const CLUSTER_RING_BASE_RADIUS = 86 * SUPERSAMPLE;
-const CLUSTER_RING_GAP = 90 * SUPERSAMPLE;
-const CLUSTER_ARC_SPAN = Math.PI * 1.2;
-
-interface Node {
-  id: number;
-  x: number;
-  y: number;
-  type: "center" | "component" | "amalgamation";
-  data: Subject;
-}
-
-interface ConnectionLine {
-  key: string;
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
-  opacity?: number;
-  width?: number;
-}
-
-interface ReadingAnchor {
-  reading: string;
-  x: number;
-  y: number;
-  angle: number;
-}
 
 export default function ConstellationScreen() {
   const { id, rootId, constellationDepth } = useLocalSearchParams();
@@ -141,25 +108,29 @@ export default function ConstellationScreen() {
     [allSubjects, subjectId]
   );
 
+  const layout = useMemo(
+    () => buildConstellationLayout(subject, allSubjects, centerX, centerY, SUPERSAMPLE),
+    [subject, allSubjects, centerX, centerY]
+  );
+  const { nodes, connections, readingAnchors } = layout;
+  const controlsHeight = Math.max(topControlsOffset + 44, insets.bottom + 64);
+  const { zoom: initialZoom, x: initialX, y: initialY } = fitReadingClusters(
+    layout,
+    safeWidth,
+    height - 2 * controlsHeight,
+    SUPERSAMPLE,
+    MIN_ZOOM_SCALE,
+    heightBasedInitialZoom
+  );
+
   // Animation values
   const introScale = useSharedValue(0);
   const opacity = useSharedValue(0);
-
-  // Position for panning
-  const translateX = useSharedValue(0);
-  const translateY = useSharedValue(0);
+  const translateX = useSharedValue(initialX);
+  const translateY = useSharedValue(initialY);
   const panStartX = useSharedValue(0);
   const panStartY = useSharedValue(0);
-  // A third (irregular) cluster places examples to both sides of the
-  // center. Start with the first ring in view even on narrow or short screens.
-  const widthBasedInitialZoom = subject?.object === "kanji" && (subject.data.readings?.length ?? 0) > 1
-    ? Math.max(MIN_ZOOM_SCALE, Math.min(DEFAULT_ZOOM, safeWidth / (2 * (READING_ANCHOR_RADIUS + CLUSTER_RING_BASE_RADIUS + 46 * SUPERSAMPLE))))
-    : DEFAULT_ZOOM;
-  const initialZoom = Math.min(heightBasedInitialZoom, widthBasedInitialZoom);
   const zoomScale = useSharedValue(initialZoom);
-  useEffect(() => {
-    zoomScale.value = initialZoom;
-  }, [initialZoom, zoomScale]);
   const pinchStartScale = useSharedValue(initialZoom);
   const pinchStartTranslateX = useSharedValue(0);
   const pinchStartTranslateY = useSharedValue(0);
@@ -220,6 +191,12 @@ export default function ConstellationScreen() {
     });
 
   const constellationGesture = Gesture.Simultaneous(panGesture, pinchGesture);
+
+  useEffect(() => {
+    zoomScale.value = initialZoom;
+    translateX.value = initialX;
+    translateY.value = initialY;
+  }, [initialZoom, initialX, initialY, zoomScale, translateX, translateY]);
 
   useEffect(() => {
     introScale.value = withSpring(1);
@@ -295,197 +272,6 @@ export default function ConstellationScreen() {
       isMounted = false;
     };
   }, [subjectId, allSubjects, apiToken, subject]);
-
-  // Calculate nodes and connections
-  const { nodes, connections, readingAnchors } = useMemo(() => {
-    if (!subject) return { nodes: [], connections: [], readingAnchors: [] };
-
-    const nodes: Node[] = [];
-    const connections: ConnectionLine[] = [];
-    const readingAnchors: ReadingAnchor[] = [];
-
-    // Center Node (Current Subject)
-    const centerNode: Node = {
-      id: subject.id,
-      x: centerX,
-      y: centerY,
-      type: "center",
-      data: subject,
-    };
-    nodes.push(centerNode);
-
-    // Components (Inner Orbit)
-    const componentIds = subject.data.component_subject_ids || [];
-    // Now using allSubjects instead of dashboardData.subjects
-    const components = allSubjects.filter((s) => componentIds.includes(s.id));
-
-    components.forEach((comp, index) => {
-      const angle = (index / components.length) * 2 * Math.PI;
-      const x = centerX + INNER_ORBIT_RADIUS * Math.cos(angle);
-      const y = centerY + INNER_ORBIT_RADIUS * Math.sin(angle);
-
-      const node: Node = {
-        id: comp.id,
-        x,
-        y,
-        type: "component",
-        data: comp,
-      };
-      nodes.push(node);
-      connections.push({
-        key: `center-component-${node.id}`,
-        x1: centerNode.x,
-        y1: centerNode.y,
-        x2: node.x,
-        y2: node.y,
-      });
-    });
-
-    // Amalgamations (Outer Orbit)
-    const amalgamationIds = subject.data.amalgamation_subject_ids || [];
-    const allAmalgamations = allSubjects.filter((s) =>
-      amalgamationIds.includes(s.id)
-    );
-    // Keep a global cap for non-clustered views only.
-    const nonClusteredAmalgamations = allAmalgamations.slice(
-      0,
-      MAX_AMALGAMATIONS
-    );
-
-    const uniqueKanjiReadings = getUniqueKanjiReadingCandidates(
-      subject.data.readings ?? []
-    );
-    const shouldClusterByReading =
-      subject.object === "kanji" &&
-      uniqueKanjiReadings.length > 1 &&
-      allAmalgamations.length > 0;
-
-    if (!shouldClusterByReading) {
-      nonClusteredAmalgamations.forEach((amal, index) => {
-        const angle =
-          (index / Math.max(nonClusteredAmalgamations.length, 1)) * 2 * Math.PI +
-          Math.PI / 4;
-        const x = centerX + OUTER_ORBIT_RADIUS * Math.cos(angle);
-        const y = centerY + OUTER_ORBIT_RADIUS * Math.sin(angle);
-
-        const node: Node = {
-          id: amal.id,
-          x,
-          y,
-          type: "amalgamation",
-          data: amal,
-        };
-        nodes.push(node);
-        connections.push({
-          key: `center-amalgamation-${node.id}`,
-          x1: centerNode.x,
-          y1: centerNode.y,
-          x2: node.x,
-          y2: node.y,
-        });
-      });
-
-      return { nodes, connections, readingAnchors };
-    }
-
-    const groupedAmalgamations = groupGalaxyVocabulary(
-      subject.data.characters ?? "",
-      subject.data.readings ?? [],
-      allAmalgamations,
-    );
-    const readingGroups: { reading: string; normalizedReading: string }[] = [...uniqueKanjiReadings];
-    if (groupedAmalgamations.has("unmatched")) {
-      readingGroups.push({ reading: "Irregular", normalizedReading: "unmatched" });
-    }
-
-    const maxClusteredAmalgamations = Math.min(
-      allAmalgamations.length,
-      readingGroups.length * MAX_AMALGAMATIONS_PER_READING
-    );
-    const readingAnchorsByReading = new Map<string, ReadingAnchor>();
-    const dynamicAnchorRadius =
-      READING_ANCHOR_RADIUS +
-      Math.max(0, readingGroups.length - 2) * 10 +
-      Math.max(0, maxClusteredAmalgamations - 8) * 4;
-
-    readingGroups.forEach((readingEntry, index) => {
-      const angle =
-        (index / Math.max(readingGroups.length, 1)) * 2 * Math.PI -
-        Math.PI / 2;
-      const anchor: ReadingAnchor = {
-        reading: readingEntry.reading,
-        angle,
-        x: centerX + dynamicAnchorRadius * Math.cos(angle),
-        y: centerY + dynamicAnchorRadius * Math.sin(angle),
-      };
-      readingAnchors.push(anchor);
-      readingAnchorsByReading.set(readingEntry.normalizedReading, anchor);
-      connections.push({
-        key: `center-reading-${readingEntry.normalizedReading}-${index}`,
-        x1: centerNode.x,
-        y1: centerNode.y,
-        x2: anchor.x,
-        y2: anchor.y,
-        opacity: 0.18,
-        width: 1.6,
-      });
-    });
-
-    readingGroups.forEach((readingEntry) => {
-      const anchor = readingAnchorsByReading.get(readingEntry.normalizedReading);
-      const group = (
-        groupedAmalgamations.get(readingEntry.normalizedReading) ?? []
-      ).slice(0, MAX_AMALGAMATIONS_PER_READING);
-      if (!anchor || group.length === 0) return;
-
-      let placed = 0;
-      let ringIndex = 0;
-
-      while (placed < group.length) {
-        const ringRadius = CLUSTER_RING_BASE_RADIUS + ringIndex * CLUSTER_RING_GAP;
-        const ringCapacity = Math.max(
-          1,
-          Math.floor((CLUSTER_ARC_SPAN * ringRadius) / CLUSTER_NODE_SPACING)
-        );
-        const remaining = group.length - placed;
-        const itemsInRing = Math.min(ringCapacity, remaining);
-        const arcStart = anchor.angle - CLUSTER_ARC_SPAN / 2;
-
-        for (let i = 0; i < itemsInRing; i += 1) {
-          const angle =
-            itemsInRing === 1
-              ? anchor.angle
-              : arcStart + ((i + 0.5) / itemsInRing) * CLUSTER_ARC_SPAN;
-          const amalgamation = group[placed + i];
-          const x = anchor.x + ringRadius * Math.cos(angle);
-          const y = anchor.y + ringRadius * Math.sin(angle);
-
-          nodes.push({
-            id: amalgamation.id,
-            x,
-            y,
-            type: "amalgamation",
-            data: amalgamation,
-          });
-
-          connections.push({
-            key: `reading-amalgamation-${readingEntry.normalizedReading}-${amalgamation.id}`,
-            x1: anchor.x,
-            y1: anchor.y,
-            x2: x,
-            y2: y,
-            opacity: 0.16,
-            width: 1.4,
-          });
-        }
-
-        placed += itemsInRing;
-        ringIndex += 1;
-      }
-    });
-
-    return { nodes, connections, readingAnchors };
-  }, [subject, allSubjects, centerX, centerY]); // Updated dependency
 
   const animatedContainerStyle = useAnimatedStyle(() => ({
     opacity: opacity.value,
@@ -679,7 +465,8 @@ export default function ConstellationScreen() {
                   style={[
                     styles.readingAnchor,
                     {
-                      left: anchor.x - 24 * SUPERSAMPLE,
+                      left: anchor.x,
+                      transform: [{ translateX: "-50%" }],
                       top: anchor.y - 12 * SUPERSAMPLE,
                     },
                   ]}
@@ -731,7 +518,7 @@ function ConstellationNode({
   onPress,
   onLongPress,
 }: {
-  node: Node;
+  node: ConstellationNodePosition;
   onPress: () => void;
   onLongPress: () => void;
 }) {
@@ -742,7 +529,7 @@ function ConstellationNode({
   useEffect(() => {
     scale.value = withRepeat(
       withSequence(
-        withTiming(1.1, { duration: 1500 + Math.random() * 1000 }),
+        withTiming(NODE_PULSE_SCALE, { duration: 1500 + Math.random() * 1000 }),
         withTiming(1, { duration: 1500 + Math.random() * 1000 })
       ),
       -1,
@@ -785,12 +572,7 @@ function ConstellationNode({
 
   // Dynamic sizing based on content length
   const charLength = node.data.data.characters?.length || 1;
-  let baseSize = (isCenter ? 80 : 60) * SUPERSAMPLE;
-
-  // Adjust size for long words to fit text
-  if (charLength > 2) {
-    baseSize = (isCenter ? 100 : 70) * SUPERSAMPLE;
-  }
+  const baseSize = constellationNodeSize(isCenter, charLength) * SUPERSAMPLE;
 
   const fontSize =
     (isCenter ? (charLength > 2 ? 22 : 32) : charLength > 2 ? 10 : 18) *
