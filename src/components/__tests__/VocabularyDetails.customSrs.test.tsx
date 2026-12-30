@@ -9,6 +9,7 @@ import { searchImmersionKit } from "../../services/immersionKitService";
 import { CustomContextSentencesSection } from "../CustomContextSentencesSection";
 import VocabularyDetails from "../VocabularyDetails";
 import { Audio } from "../../utils/expoAvCompat";
+import { permanentStorage } from "../../utils/permanentStorage";
 import { resolveCustomVocabularyAudioForPlayback } from "../../features/custom-srs/audio-cache";
 import { getWaniKaniVocabularyPatterns } from "../../utils/wanikaniVocabularyPatterns";
 import pilotContent from "../../../tests/fixtures/translation-packages/tr-learning-pilot.json";
@@ -106,6 +107,7 @@ const vocabulary = {
 };
 
 beforeEach(() => {
+  permanentStorage.delete("anime-example:reader:-2026");
   mockSettings.showYouGlishContext = false;
   packageManager.state.setState({packet: parseTranslationPackage(pilotContent), hydrated: true});
   jest.clearAllMocks();
@@ -357,7 +359,7 @@ it("fetches anime context using the word rather than its synthetic subject ID", 
   expect(screen.getByText("Fixture anime")).toBeTruthy();
 });
 
-it("keeps one anime quote per word and follows its audio when the order changes", async () => {
+it("keeps multiple anime examples newest first and follows their audio across reordering", async () => {
   const first = { id: "a", sentence: "やっぱり。", translation: "As expected.", title: "First", audio: "https://example.test/a.mp3" };
   const second = { id: "b", sentence: "やっぱりね。", translation: "I knew it.", title: "Second", audio: "https://example.test/b.mp3" };
   const sound = { setOnPlaybackStatusUpdate: jest.fn(), stopAsync: jest.fn(), unloadAsync: jest.fn(async () => {}) };
@@ -379,23 +381,48 @@ it("keeps one anime quote per word and follows its audio when the order changes"
   fireEvent.press(screen.getByLabelText("Stop example from Second"));
   await waitFor(() => expect(sound.stopAsync).toHaveBeenCalled());
   fireEvent(screen.getByTestId("media-menu-a"), "pressAction", { nativeEvent: { event: "pin" } });
-  expect(screen.queryByLabelText("Pinned example from Second")).toBeNull();
+  expect(screen.getAllByLabelText(/^Pinned example from/).map(node => node.props.children)).toEqual(["First", "Second"]);
   screen.unmount();
 
   // The chosen scene is still playable if it drops out of the search results.
   jest.mocked(searchImmersionKit).mockResolvedValue({ results: [second], nextOffset: 1 });
   const reopened = open();
-  await reopened.findByText("Second");
+  await reopened.findByLabelText("Pinned example from Second");
+  expect(reopened.getAllByText(/^(First|Second)$/).map(node => node.props.children)).toEqual(["First", "Second"]);
   fireEvent.press(reopened.getByLabelText("Play example from First"));
   await waitFor(() => expect(Audio.Sound.createAsync).toHaveBeenLastCalledWith(
     { uri: first.audio }, expect.objectContaining({ shouldPlay: true })
   ));
   sound.unloadAsync.mockClear();
+  fireEvent(reopened.getByTestId("media-menu-b"), "pressAction", { nativeEvent: { event: "unpin" } });
+  expect(reopened.getByLabelText("Pinned example from First")).toBeTruthy();
+  expect(reopened.getByLabelText("Stop example from First")).toBeTruthy();
+  expect(reopened.getByLabelText("Second")).toBeTruthy();
+  expect(sound.unloadAsync).not.toHaveBeenCalled();
   const firstMenu = reopened.getByTestId("media-menu-a");
   expect(firstMenu.props.actions).toEqual([{ id: "unpin", title: "Unpin example", image: "pin.slash" }]);
   fireEvent(firstMenu, "pressAction", { nativeEvent: { event: "unpin" } });
   expect(reopened.queryByText("First")).toBeNull();
   expect(sound.unloadAsync).toHaveBeenCalledTimes(1);
+});
+
+it("keeps an existing single pin when adding more than a page of examples", async () => {
+  const legacy = { id: "legacy", title: "Original", sentence: "やっぱり。", translation: "As expected." };
+  permanentStorage.set("anime-example:reader:-2026", JSON.stringify(legacy));
+  const results = Array.from({ length: 11 }, (_, i) => ({ ...legacy, id: String(i), title: `Scene ${i}` }));
+  jest.mocked(searchImmersionKit).mockResolvedValue({ results, nextOffset: 11 });
+  const open = () => render(<VocabularyDetails vocabulary={vocabulary} progressionStatus="success" initialTab="context" />);
+  const screen = open();
+  await screen.findByText("Scene 0");
+  expect(screen.getByLabelText("Pinned example from Original")).toBeTruthy();
+  for (const scene of results) {
+    fireEvent(screen.getByTestId(`media-menu-${scene.id}`), "pressAction", { nativeEvent: { event: "pin" } });
+  }
+  screen.unmount();
+  const reopened = open();
+  await reopened.findByLabelText("Pinned example from Original");
+  expect(reopened.getAllByLabelText(/^Pinned example from/)).toHaveLength(12);
+  expect(reopened.getAllByText(/^Scene /)).toHaveLength(11);
 });
 
 it("keeps the vocabulary example when its screenshot fails twice", async () => {

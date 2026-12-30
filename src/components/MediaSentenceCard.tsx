@@ -22,41 +22,68 @@ import { selectionAsync } from "../utils/haptics";
 import { useSubjectColors, withAlpha } from "../utils/subjectColors";
 import { useTheme } from "../utils/theme";
 
-export function usePinnedMediaSentence(
+// Older installs stored one scene under the same account and word key.
+type StoredPins = ImmersionKitSentence | ImmersionKitSentence[];
+
+function readPins(stored: StoredPins | undefined) {
+  if (!stored) return [];
+  return Array.isArray(stored) ? stored : [stored];
+}
+
+export function usePinnedMediaSentences(
   userId: string | undefined,
   subjectId: number,
   results: ImmersionKitSentence[],
+  visibleResultCount: number,
   playingId: string | null,
   stopPlayback: () => void,
 ) {
-  // Save the example, including its media URLs, since the next search may
-  // return different scenes. Prefer fresh URLs when the same scene returns.
-  const [pin, setPin] = useMMKVObject<ImmersionKitSentence>(
+  const [stored, savePins] = useMMKVObject<StoredPins>(
     `anime-example:${userId}:${subjectId}`,
     permanentStorage,
   );
-  const sentences = useMemo(() => {
-    if (!pin) return results;
-    const match = results.find(item => item.id === pin.id);
-    return [match ?? pin, ...results.filter(item => item.id !== pin.id)];
-  }, [pin, results]);
-  function changePin(next: ImmersionKitSentence | undefined) {
-    // A saved scene can be the only copy of an active player's stop button.
-    if (pin && playingId === pin.id && !results.some(item => item.id === pin.id)) {
-      stopPlayback();
+  const { sentences, pinnedIds } = useMemo(() => {
+    const pins = readPins(stored);
+    const pinnedIds = new Set(pins.map(item => item.id));
+    if (!pins.length) return { sentences: results, pinnedIds };
+    // Keep saved scenes available even when search changes, preferring fresh media URLs.
+    const byId = new Map(results.map(item => [item.id, item]));
+    const sentences = [
+      ...pins.map(pin => byId.get(pin.id) ?? pin),
+      ...results.filter(item => !pinnedIds.has(item.id)),
+    ];
+    return { sentences, pinnedIds };
+  }, [stored, results]);
+
+  function changePin(sentence: ImmersionKitSentence, shouldPin: boolean) {
+    if (!shouldPin && playingId === sentence.id) {
+      // Stop only if the playing card will disappear or move beyond the current page.
+      const index = results
+        .filter(item => item.id === playingId || !pinnedIds.has(item.id))
+        .findIndex(item => item.id === playingId);
+      if (index < 0 || index >= visibleResultCount) stopPlayback();
     }
-    setPin(next);
+    savePins(current => {
+      const remaining = readPins(current).filter(item => item.id !== sentence.id);
+      if (shouldPin) return [sentence, ...remaining];
+      return remaining.length ? remaining : undefined;
+    });
     void selectionAsync().catch(() => {});
-    AccessibilityInfo.announceForAccessibility(next ? "Example pinned to the top" : "Example unpinned");
+    AccessibilityInfo.announceForAccessibility(shouldPin ? "Example pinned to the top" : "Example unpinned");
   }
-  return { sentences, pinnedId: pin?.id, setPin: userId ? changePin : undefined };
+  return {
+    sentences,
+    pinnedIds,
+    visibleMediaCount: visibleResultCount + pinnedIds.size,
+    setPin: userId ? changePin : undefined,
+  };
 }
 
 interface MediaSentenceCardProps {
   variant: "details" | "lesson";
   sentence: ImmersionKitSentence;
   pinned: boolean;
-  onPinChange?: (sentence: ImmersionKitSentence | undefined) => void;
+  onPinChange?: (sentence: ImmersionKitSentence, pinned: boolean) => void;
   playing: boolean;
   loading: boolean;
   onPlay: () => void;
@@ -77,7 +104,7 @@ export function MediaSentenceCard({
   const backgroundColor = StyleSheet.flatten(style)?.backgroundColor ?? theme.cardBackground;
   const action = pinned ? "unpin" : "pin";
   const label = pinned ? "Unpin example" : "Pin example";
-  const togglePin = () => onPinChange?.(pinned ? undefined : sentence);
+  const togglePin = () => onPinChange?.(sentence, !pinned);
 
   const content = (
     <View style={[styles.preview, { width, backgroundColor }]}>

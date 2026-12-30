@@ -63,6 +63,18 @@ export const getCurrentPatchNotesVersion = (): string => {
 // Patch notes data - add new entries at the TOP of this array
 export const PATCH_NOTES: PatchNote[] = [
   {
+    version: "1.6.11",
+    date: "2026-12-31",
+    changes: [
+      {
+        type: "feature",
+        title: "Pin anime examples",
+        description:
+          "Press and hold a card, then tap “Pin example” to keep it at the top. You can pin several per word.",
+      },
+    ],
+  },
+  {
     version: "1.6.10",
     date: "2026-12-30",
     changes: [

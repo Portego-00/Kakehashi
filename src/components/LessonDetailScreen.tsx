@@ -112,7 +112,7 @@ import {
   withAlpha,
 } from "../utils/subjectColors";
 import { useAuthStore, useSettingsStore } from "../utils/store";
-import { MediaSentenceCard, usePinnedMediaSentence } from "./MediaSentenceCard";
+import { MediaSentenceCard, usePinnedMediaSentences } from "./MediaSentenceCard";
 import { MediaContextSource } from "./MediaContextSource";
 import { ImmersionKitSceneImage } from "./ImmersionKitSceneImage";
 import { useTheme } from "../utils/theme";
@@ -505,7 +505,7 @@ const SubjectContent = ({
     string | null
   >(null);
   const [nextDataOffset, setNextDataOffset] = useState(0);
-  const [visibleMediaCount, setVisibleMediaCount] = useState(10);
+  const [visibleResultCount, setVisibleResultCount] = useState(10);
   const [revealedTranslations, setRevealedTranslations] = useState<Set<string>>(
     new Set()
   );
@@ -644,10 +644,11 @@ const SubjectContent = ({
     showAllSections || (subject.object === "vocabulary" && tabIndex === 0);
   const shouldLoadMediaContextSentences =
     showMediaContextSentences && isVocabularySubject && isVocabularyContextTab;
-  const { sentences: mediaSentences, pinnedId, setPin } = usePinnedMediaSentence(
+  const { sentences: mediaSentences, pinnedIds, visibleMediaCount, setPin } = usePinnedMediaSentences(
     userData?.id,
     subject.id,
     mediaResults,
+    visibleResultCount,
     playingMediaSentence,
     stopContextAudio,
   );
@@ -1490,13 +1491,13 @@ const SubjectContent = ({
         setLoadingMediaSentences(false);
         setMediaResults([]);
         setNextDataOffset(0);
-        setVisibleMediaCount(10);
+        setVisibleResultCount(10);
       });
     }
 
     return deferStateUpdate(() => {
       setNextDataOffset(0);
-      setVisibleMediaCount(10);
+      setVisibleResultCount(10);
       setMediaResults([]);
       fetchMediaSentences(0);
     });
@@ -1504,7 +1505,7 @@ const SubjectContent = ({
 
   const loadMoreMediaSentences = () => {
     const newVisibleCount = visibleMediaCount + 10;
-    setVisibleMediaCount(newVisibleCount);
+    setVisibleResultCount(count => count + 10);
 
     // If we're nearing the end of our buffer, fetch more in the background
     // (e.g., if we have less than 10 unseen items left)
@@ -2556,7 +2557,7 @@ const SubjectContent = ({
                     key={sentence.id || idx}
                     style={styles.mediaSentenceContainer}
                     sentence={sentence}
-                    pinned={pinnedId === sentence.id}
+                    pinned={pinnedIds.has(sentence.id)}
                     onPinChange={setPin}
                     playing={playingMediaSentence === sentence.id}
                     loading={loadingMediaSentence === sentence.id}
@@ -3975,7 +3976,7 @@ const SubjectContent = ({
                                   key={sentence.id || index}
                                   style={styles.mediaSentenceContainer}
                                   sentence={sentence}
-                                  pinned={pinnedId === sentence.id}
+                                  pinned={pinnedIds.has(sentence.id)}
                                   onPinChange={setPin}
                                   playing={playingMediaSentence === sentence.id}
                                   loading={loadingMediaSentence === sentence.id}
@@ -4327,7 +4328,7 @@ const SubjectContent = ({
                                   key={sentence.id || index}
                                   style={styles.mediaSentenceContainer}
                                   sentence={sentence}
-                                  pinned={pinnedId === sentence.id}
+                                  pinned={pinnedIds.has(sentence.id)}
                                   onPinChange={setPin}
                                   playing={playingMediaSentence === sentence.id}
                                   loading={loadingMediaSentence === sentence.id}

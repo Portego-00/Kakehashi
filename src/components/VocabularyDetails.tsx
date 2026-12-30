@@ -2,7 +2,7 @@ import { parseImmersionKitFurigana } from "../../shared/immersion-kit-furigana";
 import { TranslatedStudyText } from "../features/translation-packages/TranslatedStudyText";
 import type { ViewInstance } from "react-native";
 import { useLearningDisplay } from "../features/translation-packages/display";
-import { MediaSentenceCard, usePinnedMediaSentence } from "./MediaSentenceCard";
+import { MediaSentenceCard, usePinnedMediaSentences } from "./MediaSentenceCard";
 import { MediaContextSource } from "./MediaContextSource";
 import { ImmersionKitSceneImage } from "./ImmersionKitSceneImage";
 import { SubjectHistoryButton } from "../features/subject-history/SubjectHistory";
@@ -345,7 +345,7 @@ export default function VocabularyDetails({
     string | null
   >(null);
   const [nextDataOffset, setNextDataOffset] = useState(0);
-  const [visibleMediaCount, setVisibleMediaCount] = useState(10);
+  const [visibleResultCount, setVisibleResultCount] = useState(10);
   const [cachedVocabularySubjects, setCachedVocabularySubjects] = useState<
     Subject[]
   >([]);
@@ -402,10 +402,11 @@ export default function VocabularyDetails({
     setPlayingMediaSentence(null);
     setLoadingMediaSentence(null);
   };
-  const { sentences: mediaSentences, pinnedId, setPin } = usePinnedMediaSentence(
+  const { sentences: mediaSentences, pinnedIds, visibleMediaCount, setPin } = usePinnedMediaSentences(
     userData?.id,
     vocabulary.id,
     mediaResults,
+    visibleResultCount,
     playingMediaSentence,
     stopContextAudio,
   );
@@ -586,7 +587,7 @@ export default function VocabularyDetails({
   useEffect(() => {
     mediaRequest.current++;
     setNextDataOffset(0);
-    setVisibleMediaCount(10);
+    setVisibleResultCount(10);
     setMediaResults([]);
     fetchMediaSentences(0);
   }, [
@@ -614,7 +615,7 @@ export default function VocabularyDetails({
 
   const loadMoreMediaSentences = () => {
     const newVisibleCount = visibleMediaCount + 10;
-    setVisibleMediaCount(newVisibleCount);
+    setVisibleResultCount(count => count + 10);
 
     // If we're nearing the end of our buffer, fetch more in the background
     // (e.g., if we have less than 10 unseen items left)
@@ -2577,7 +2578,7 @@ export default function VocabularyDetails({
                               },
                             ]}
                             sentence={sentence}
-                            pinned={pinnedId === sentence.id}
+                            pinned={pinnedIds.has(sentence.id)}
                             onPinChange={setPin}
                             playing={playingMediaSentence === sentence.id}
                             loading={loadingMediaSentence === sentence.id}
