@@ -124,7 +124,6 @@ export function JlptSessionScreen() {
   const [compositionOrder, setCompositionOrder] = useState<string[]>([]);
   const [nowMs, setNowMs] = useState(Date.now());
   const [audioState, setAudioState] = useState<AudioState>("idle");
-  const [recordedQuestion, setRecordedQuestion] = useState<string>();
   const initialized = useRef(false);
 
   useActivityTracking("jlpt", {
@@ -394,7 +393,6 @@ export function JlptSessionScreen() {
       {
         speedMultiplier: question.listening.rate,
         resolveRecording: () => resolveJlptRecording(script),
-        onRecordingStart: () => setRecordedQuestion(question.id),
         ...(sentencePauseMs ? { sentencePauseMs } : {}),
         ...(systemVoice ? { systemVoice } : {}),
       },
@@ -881,7 +879,7 @@ export function JlptSessionScreen() {
                 <Text
                   style={[styles.listeningTitle, { color: theme.textColor }]}
                 >
-                  Listening audio{recordedQuestion === question.id ? " · elevenlabs.io" : ""}
+                  Listening audio
                 </Text>
                 <Text
                   style={[

@@ -118,7 +118,7 @@ describe("native speech audio-session integration", () => {
     await service.speak("学校です。", undefined, onEnd, undefined, {
       resolveRecording: async () => "file:///recording.mp3", speedMultiplier: 0.82,
     });
-    expect((service as any).playAudio).toHaveBeenCalledWith("file:///recording.mp3", expect.any(Number), expect.anything(), 0.82, undefined);
+    expect((service as any).playAudio).toHaveBeenCalledWith("file:///recording.mp3", expect.any(Number), expect.anything(), 0.82);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(azureSpeechKeyService.getActiveKey).not.toHaveBeenCalled();
     expect(onEnd).toHaveBeenCalledTimes(1);

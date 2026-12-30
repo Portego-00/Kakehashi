@@ -73,7 +73,6 @@ export interface AzureSpeechOptions {
   sentencePauseMs?: number;
   systemVoice?: string;
   resolveRecording?: () => Promise<string | null>;
-  onRecordingStart?: () => void;
 }
 
 function sentenceParts(text: string, options?: AzureSpeechOptions) {
@@ -376,7 +375,7 @@ export class AzureSpeechService {
           this.assertPlaybackCurrent(playbackGeneration, signal);
           if (uri) {
             startPlayback();
-            await this.playAudio(uri, playbackGeneration, signal, options.speedMultiplier, options.onRecordingStart);
+            await this.playAudio(uri, playbackGeneration, signal, options.speedMultiplier);
             this.assertPlaybackCurrent(playbackGeneration, signal);
             playbackCompleted = true;
             return;
@@ -680,7 +679,6 @@ export class AzureSpeechService {
     playbackGeneration: number,
     signal: AbortSignal,
     rate = 1,
-    onPlaying?: () => void,
   ): Promise<void> {
     let createdSound: any = null;
 
@@ -749,8 +747,6 @@ export class AzureSpeechService {
           if (status.isLoaded) {
             if (status.isPlaying || status.positionMillis > 0) {
               clearTimeout(startup);
-              onPlaying?.();
-              onPlaying = undefined;
             }
             if (status.didJustFinish) {
               console.log('Azure Speech: Audio playback finished');
