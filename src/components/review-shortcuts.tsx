@@ -5,6 +5,7 @@ import {
   type KeyboardExtendedViewType,
   type OnKeyPress,
 } from "react-native-external-keyboard";
+import { isIosIpadOrMacFormFactor } from "../utils/foldable-posture";
 
 function shortcutKey({ nativeEvent: key }: OnKeyPress) {
   if (!key.hasNoModifiers) return "";
@@ -39,6 +40,16 @@ export function ReviewShortcuts({ enabled, questionKey, onKey }: {
     return () => clearTimeout(timer);
   }, [enabled, questionKey]);
 
+  // UIKit on Mac can deliver plain letters only on key-down, even with focus.
+  // The iPad app on Mac can report the pad idiom. Listen on just one edge so
+  // releasing a held reveal key can't also grade the card.
+  const useKeyDown = isIosIpadOrMacFormFactor();
+  const handleKey = (event: OnKeyPress) => {
+    if (!enabled) return;
+    const key = shortcutKey(event);
+    if (key) onKey(key);
+  };
+
   return (
     <KeyboardExtendedBaseView
       testID="review-shortcuts"
@@ -52,11 +63,8 @@ export function ReviewShortcuts({ enabled, questionKey, onKey }: {
       haloEffect={false}
       accessible={false}
       style={{ width: 1, height: 1, position: "absolute" }}
-      onKeyUpPress={(event) => {
-        if (!enabled) return;
-        const key = shortcutKey(event);
-        if (key) onKey(key);
-      }}
+      onKeyDownPress={useKeyDown ? handleKey : undefined}
+      onKeyUpPress={useKeyDown ? undefined : handleKey}
     />
   );
 }
