@@ -12,6 +12,12 @@ export const FLOATING_REVIEW_TOOL_BUTTON_TOP_WITHOUT_WRAP_UP = 140;
 export const FLOATING_REVIEW_TOOL_BUTTON_GAP = 8;
 export const FLOATING_REVIEW_TOOL_BUTTON_RIGHT = 16;
 
+// Japanese text has empty space below the strokes inside React Native's line
+// box. Progression cards and retry messages can both use this space.
+export function reviewPromptBottomLeading(scaledFontSize: number): number {
+  return Math.round(scaledFontSize * 0.14);
+}
+
 /**
  * Word-aware wrapped line estimator calibrated against iOS SF Pro Semibold
  * (~0.56× fontSize per Latin char, ~1.0× per CJK char) so floating retry pills
@@ -859,12 +865,9 @@ export function resolveReviewRetryOverlayLayout({
     ? measureRetryPillHeight(retryFeedbackConstrainedPillMaxWidth)
     : retryFeedbackFullPillEstimatedHeight;
 
-  // CJK glyphs sit higher inside React Native's 1.45x line box than Latin descenders
-  // (~14% empty bottom leading), so discount that leading when testing whether the
-  // floating retry pill would collide with actual inked kanji strokes.
   const promptGlyphBottomLineBoxPadding =
     !overridePromptText && !isImageRadicalPrompt
-      ? Math.round(effectivePromptCharacterSize * normalizedAppTextScale * 0.14)
+      ? reviewPromptBottomLeading(effectivePromptCharacterSize * normalizedAppTextScale)
       : 0;
   const promptContentBottomYForRetry =
     estimatedPromptTopY +

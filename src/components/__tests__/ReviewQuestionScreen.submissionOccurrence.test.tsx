@@ -4564,6 +4564,86 @@ it("clamps paused subject details height and hides floating overlays on iPhone D
   );
 });
 
+describe("standard phone reviews", () => {
+  const phone = {
+    width: 402,
+    height: 874,
+    insets: { top: 62, right: 0, bottom: 34, left: 0 },
+    settings: { srsProgressionCardDisplayMode: "normal" },
+  };
+  const props = {
+    item: makeReviewTestItem({ id: 881, object: "kanji", characters: "橋", meaning: "Bridge", reading: "はし" }),
+    questionType: "meaning" as const,
+    onAnswer: jest.fn(),
+  };
+  const guru = { show: true, isCorrect: true, newStage: 5, newLevel: "Guru I", nextReviewInterval: "1 week" };
+
+  it.each([
+    { keyboard: 308, showReviewItemLevelAndSrsStage: false },
+    { keyboard: 308, showReviewItemLevelAndSrsStage: true },
+    { keyboard: 345, showReviewItemLevelAndSrsStage: true },
+  ])("centers kanji through Guru feedback (keyboard: $keyboard, details: $showReviewItemLevelAndSrsStage)", async ({ keyboard, showReviewItemLevelAndSrsStage }) => {
+    await withDuoReviewHarness(
+      { ...phone, settings: { ...phone.settings, showReviewItemLevelAndSrsStage } },
+      ({ emitKeyboard }) => {
+        const view = render(<ReviewQuestionScreen {...props} />);
+        const promptStyle = () => StyleSheet.flatten(view.getByTestId("review-prompt-scroll").props.contentContainerStyle);
+        try {
+          emitKeyboard("keyboardDidShow", { height: keyboard, width: phone.width, screenX: 0, screenY: phone.height - keyboard });
+          const idle = promptStyle();
+          expect(idle.paddingBottom ?? 0).toBe(idle.paddingTop ?? 0);
+          expect(idle.flexGrow).toBe(1);
+
+          view.rerender(<ReviewQuestionScreen {...props} srsProgression={guru} />);
+          expect(promptStyle()).toEqual(idle);
+          const card = view.getByTestId("srs-progression-card-standard");
+          expect(StyleSheet.flatten(card.props.style).minWidth).toBe(170);
+          expect(within(card).getByText("Next: 1 week")).toBeTruthy();
+
+          view.rerender(<ReviewQuestionScreen {...props} />);
+          expect(promptStyle()).toEqual(idle);
+          emitKeyboard("keyboardDidChangeFrame", { height: 0, width: phone.width, screenX: 0, screenY: phone.height });
+          expect(promptStyle().flexGrow).toBe(1);
+        } finally {
+          view.unmount();
+        }
+      },
+    );
+  });
+
+  it("keeps space below the prompt on a short phone with a docked keyboard", async () => {
+    await withDuoReviewHarness(
+      { width: 375, height: 667, insets: { top: 20, right: 0, bottom: 0, left: 0 }, settings: phone.settings },
+      ({ emitKeyboard }) => {
+        const view = render(<ReviewQuestionScreen {...props} srsProgression={guru} />);
+        try {
+          emitKeyboard("keyboardDidShow", { height: 260, width: 375, screenX: 0, screenY: 407 });
+          expect(view.getByTestId("srs-progression-card-compact")).toBeTruthy();
+          const content = StyleSheet.flatten(view.getByTestId("review-prompt-scroll").props.contentContainerStyle);
+          expect(content.paddingBottom).toBeGreaterThan(0);
+        } finally {
+          view.unmount();
+        }
+      },
+    );
+  });
+
+  it("keeps the compact card above the prompt when explicitly selected", async () => {
+    await withDuoReviewHarness(
+      { ...phone, settings: { srsProgressionCardDisplayMode: "compact" } },
+      () => {
+        const view = render(<ReviewQuestionScreen {...props} srsProgression={guru} />);
+        try {
+          expect(view.getByTestId("srs-progression-card-topCompact")).toBeTruthy();
+          expect(view.queryByTestId("srs-below-word-popup-container")).toBeNull();
+        } finally {
+          view.unmount();
+        }
+      },
+    );
+  });
+});
+
 it("keeps standard iPhone portrait review layout and kanji sizing unchanged", async () => {
   await withDuoReviewHarness(
     {

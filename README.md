@@ -187,6 +187,10 @@ app text keep their own sizes. On the web, you can also change **Question text
 size** from the review session's settings button, including on a phone with the
 keyboard open.
 
+On mobile, **SRS progression display → Full** keeps the prompt centered when
+there is room for the progression card below it. On short screens or with a
+tall keyboard, the card can shrink to keep the prompt and answer visible.
+
 ## Multiple choice controls
 
 Turn **Multiple choice** on or off in Settings. Anki questions keep their
