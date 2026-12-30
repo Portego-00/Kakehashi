@@ -13,8 +13,7 @@ All paths below are GET requests under `https://api.bunpro.jp/api/frontend`.
 | `/user_stats/base_stats` | Days studied, streak, weekly dates, grammar/vocab studied, last session and badges | Live key verified; overview and weekly calendar |
 | `/user_stats/activity_daily` | Grammar/vocab daily review counts, returned date range | Live verified; review activity chart |
 | `/user_stats/activity_hourly` | Hourly activity | Found in official dashboard client |
-| `/user_stats/forecast_daily` | Later today, tomorrow, and dated grammar/vocab counts | Live verified; solid bar chart |
-| `/user_stats/forecast_hourly` | Hourly scheduled workload | Official dashboard and mobile client |
+| `/user_stats/dashboard_combined` | `forecast_daily` and `forecast_hourly` for grammar and vocabulary | Verified December 30, 2026. The individual forecast endpoints now return 404. |
 | `/user_stats/srs_level_overview` | Five stages plus ghosts/self-study, separately for grammar/vocab | Live verified; two honeycomb cards and exact counts |
 | `/user_stats/jlpt_progress_mixed` | Separate grammar/vocab N5–N1 stage counts and available totals | Live verified; separate JLPT cards |
 | `/user_stats/total_review_stats` | Per-domain, per-JLPT total/correct/incorrect/accuracy/global average | Live verified; domain accuracy weighted by answer counts |

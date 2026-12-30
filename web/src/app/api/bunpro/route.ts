@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { BUNPRO_CREDENTIAL_HEADER } from "@/features/bunpro/credential";
 import { BUNPRO_COOKIE, BunproError, bunproIdentity, bunproRequest, bunproToken } from "@/lib/server/bunpro";
-import { loadBunproAnalytics } from "@/lib/server/bunpro-analytics";
+import { loadBunproAnalytics, loadBunproForecast } from "@/lib/server/bunpro-analytics";
 import { loadBunproPracticeCatalog } from "@/lib/server/bunpro-practice-catalog";
 import { sealToken } from "@/lib/server/session-crypto";
 import { WANIKANI_SESSION_COOKIE } from "@/lib/server/wanikani-session";
@@ -58,10 +58,7 @@ export async function GET(request: NextRequest) {
       if (!deck.success) throw new BunproError("Invalid lesson deck.", 400);
       return NextResponse.json(await bunproRequest(token, `/learn?deck_id=${deck.data}`), { headers });
     }
-    if (action === "forecast") {
-      const [hourly, daily, due] = await Promise.all([bunproRequest(token, "/user_stats/forecast_hourly"), bunproRequest(token, "/user_stats/forecast_daily"), bunproRequest(token, "/user/due")]);
-      return NextResponse.json({ hourly, daily, due }, { headers });
-    }
+    if (action === "forecast") return NextResponse.json(await loadBunproForecast(token), { headers });
     if (action === "due") return NextResponse.json(await bunproRequest(token, "/user/due"), { headers });
     if (action === "queue") {
       const mode = modeSchema.safeParse(request.nextUrl.searchParams.get("mode") ?? "all");

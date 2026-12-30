@@ -5,6 +5,19 @@ import type { BunproAnalytics } from '@/features/bunpro/analytics';
 
 const count = z.number().finite().nonnegative();
 const series = z.object({ grammar: z.record(z.string(), count), vocab: z.record(z.string(), count) });
+const dashboardPath = '/user_stats/dashboard_combined';
+const dailyForecast = z.object({ forecast_daily: series });
+const forecast = dailyForecast.extend({ forecast_hourly: series });
+
+export async function loadBunproForecast(token: string) {
+  const [dashboard, due] = await Promise.all([
+    bunproRequest(token, dashboardPath),
+    bunproRequest(token, '/user/due'),
+  ]);
+  const { forecast_hourly, forecast_daily } = forecast.parse(dashboard);
+  return { hourly: forecast_hourly, daily: forecast_daily, due };
+}
+
 const reviewLevel = z.object({ total: count, correct: count, incorrect: count, accuracy: count.max(100) });
 const reviewLevels = z.record(z.string(), reviewLevel);
 const stages = z.object({ beginner: count, adept: count, seasoned: count, expert: count, master: count });
@@ -17,7 +30,7 @@ export async function loadBunproAnalytics(token: string): Promise<BunproAnalytic
   const resources = [
     ['facts', '/user_stats/base_stats', z.object({ facts }).transform(value => value.facts)],
     ['activity', '/user_stats/activity_daily', series],
-    ['forecast', '/user_stats/forecast_daily', series],
+    ['forecast', dashboardPath, dailyForecast.transform(value => value.forecast_daily)],
     ['srs', '/user_stats/srs_level_overview', z.object({ grammar: overview, vocab: overview })],
     ['jlpt', '/user_stats/jlpt_progress_mixed', z.object({ grammar: jlptBucket, vocab: jlptBucket })],
     ['reviewTotals', '/user_stats/total_review_stats', z.object({ grammar: reviewLevels, vocab: reviewLevels })],

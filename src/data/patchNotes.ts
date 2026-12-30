@@ -7,6 +7,10 @@ export type PatchNoteChange = {
   type: PatchNoteChangeType;
   title: string;
   description?: string;
+  image?: {
+    source: number;
+    alt: string;
+  };
   link?: {
     route: string;
     params?: Record<string, string>;
@@ -58,6 +62,22 @@ export const getCurrentPatchNotesVersion = (): string => {
 
 // Patch notes data - add new entries at the TOP of this array
 export const PATCH_NOTES: PatchNote[] = [
+  {
+    version: "1.6.10",
+    date: "2026-12-30",
+    changes: [
+      {
+        type: "feature",
+        title: "Bunpro on mobile",
+        description:
+          "We’re testing Bunpro lessons and reviews in a limited preview. Choose Combined in Review Forecast to plan your week across both apps. Tap the Analytics heading to see your Bunpro grammar and vocabulary progress.",
+        image: {
+          source: require("../../assets/images/patch-notes/combined-forecast.png"),
+          alt: "A seven-day review forecast with each day split into WaniKani, Bunpro grammar and Bunpro vocabulary.",
+        },
+      },
+    ],
+  },
   {
     version: "1.6.9",
     date: "2026-12-27",

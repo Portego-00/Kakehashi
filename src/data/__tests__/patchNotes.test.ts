@@ -1,6 +1,15 @@
 import { PATCH_NOTES, getCurrentPatchNotesVersion } from "../patchNotes";
 
 describe("patch notes", () => {
+  it("illustrates the limited Bunpro preview without linking to a restricted screen", () => {
+    const release = PATCH_NOTES.find(note => note.version === "1.6.10");
+    const change = release?.changes.find(item => item.title === "Bunpro on mobile");
+    expect(change?.description).toContain("limited preview");
+    expect(change?.image?.source).toBeDefined();
+    expect(change?.image?.alt).toContain("WaniKani");
+    expect(change?.link).toBeUndefined();
+  });
+
   it("announces level goals and the optional pace planner on October 5", () => {
     expect(PATCH_NOTES.find((note) => note.version === "1.4.22")).toMatchObject({
       version: "1.4.22",

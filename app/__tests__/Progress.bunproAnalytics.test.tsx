@@ -3,6 +3,12 @@ import { act, fireEvent, render } from "@testing-library/react-native";
 import ProgressTab from "../(app)/(tabs)/progress";
 import AnalyticsTab from "../(app)/(tabs)/analytics";
 
+jest.mock("@expo/ui/community/menu", () => ({ MenuView: "MenuView" }));
+
+function selectSource(screen: ReturnType<typeof render>, event: string) {
+  fireEvent(screen.getByTestId("analytics-source-menu"), "pressAction", { nativeEvent: { event } });
+}
+
 const mockAuth = { userData: { username: "Portego", level: 7 } };
 const mockSettings = { customTabOrder: ["home", "progress", "news"], homeSrsBreakdownDisplayMode: "combined" };
 jest.mock("../../src/utils/store", () => ({
@@ -53,7 +59,7 @@ jest.mock("../../src/components/ReviewHeatmap", () => {
 });
 jest.mock("../../src/components/bunpro/BunproAnalytics", () => {
   const React = jest.requireActual("react");
-  return function MockBunproAnalytics() { return React.createElement(jest.requireActual("react-native").Text, {}, "Bunpro analytics dashboard"); };
+  return function MockBunproAnalytics({ mode }: { mode: string }) { return React.createElement(jest.requireActual("react-native").Text, {}, "Bunpro analytics " + mode); };
 });
 
 beforeEach(() => { mockAuth.userData.username = "Portego"; mockSettings.customTabOrder = ["home", "progress", "news"]; });
@@ -61,13 +67,21 @@ beforeEach(() => { mockAuth.userData.username = "Portego"; mockSettings.customTa
 it("exposes Bunpro in the default Level > Analytics navigation and restores WaniKani", async () => {
   const screen = render(<ProgressTab />);
   await act(async () => {});
-  expect(screen.queryByText("Bunpro")).toBeNull();
+  expect(screen.queryByTestId("analytics-source-menu")).toBeNull();
   fireEvent.press(screen.getByText("Analytics"));
   expect(screen.getByText("WaniKani review heatmap")).toBeTruthy();
-  fireEvent.press(screen.getByText("Bunpro"));
-  expect(screen.getByText("Bunpro analytics dashboard")).toBeTruthy();
+  expect(screen.getByText("WaniKani")).toBeTruthy();
+  expect(screen.queryByRole("tablist")).toBeNull();
+  selectSource(screen, "all");
+  expect(screen.getByText("Bunpro analytics all")).toBeTruthy();
   expect(screen.queryByText("WaniKani review heatmap")).toBeNull();
-  fireEvent.press(screen.getByText("WaniKani"));
+  selectSource(screen, "vocab");
+  expect(screen.getByText("Bunpro analytics vocab")).toBeTruthy();
+  expect(screen.getByText("Bunpro · Vocabulary")).toBeTruthy();
+  expect(screen.getByTestId("analytics-source-menu").props.actions.filter(
+    (action: { state: string }) => action.state === "on"
+  )).toEqual([expect.objectContaining({ id: "vocab" })]);
+  selectSource(screen, "wanikani");
   expect(screen.getByText("WaniKani review heatmap")).toBeTruthy();
 });
 
@@ -76,8 +90,8 @@ it("keeps the default analytics segment unchanged for accounts outside the rollo
   const screen = render(<ProgressTab />);
   await act(async () => {});
   fireEvent.press(screen.getByText("Analytics"));
-  expect(screen.queryByText("Bunpro")).toBeNull();
-  expect(screen.queryByText("Bunpro analytics dashboard")).toBeNull();
+  expect(screen.queryByTestId("analytics-source-menu")).toBeNull();
+  expect(screen.queryByText("Bunpro analytics all")).toBeNull();
   expect(screen.getByText("WaniKani review heatmap")).toBeTruthy();
 });
 
@@ -85,10 +99,10 @@ it("removes Bunpro analytics immediately when the signed-in account changes", as
   const screen = render(<ProgressTab />);
   await act(async () => {});
   fireEvent.press(screen.getByText("Analytics"));
-  fireEvent.press(screen.getByText("Bunpro"));
+  selectSource(screen, "all");
   mockAuth.userData.username = "SomeoneElse";
   screen.rerender(<ProgressTab />);
-  expect(screen.queryByText("Bunpro analytics dashboard")).toBeNull();
+  expect(screen.queryByText("Bunpro analytics all")).toBeNull();
   expect(screen.getByText("WaniKani review heatmap")).toBeTruthy();
 });
 
@@ -96,8 +110,8 @@ it.each(["SomeoneElse", ""])("keeps standalone analytics available without Bunpr
   mockAuth.userData.username = username;
   const screen = render(<AnalyticsTab />);
   await act(async () => {});
-  expect(screen.queryByText("Bunpro")).toBeNull();
-  expect(screen.queryByText("Bunpro analytics dashboard")).toBeNull();
+  expect(screen.queryByTestId("analytics-source-menu")).toBeNull();
+  expect(screen.queryByText("Bunpro analytics all")).toBeNull();
   expect(screen.getByText("WaniKani review heatmap")).toBeTruthy();
   expect(screen.getByText("SRS Breakdown")).toBeTruthy();
   expect(screen.getByText("Open Kanji Grid Heatmap")).toBeTruthy();
@@ -110,26 +124,28 @@ it("offers Bunpro in the dedicated Analytics tab without a duplicate Level segme
   const level = render(<ProgressTab />);
   await act(async () => {});
   expect(level.queryByText("Analytics")).toBeNull();
-  expect(level.queryByText("Bunpro")).toBeNull();
+  expect(level.queryByTestId("analytics-source-menu")).toBeNull();
   level.unmount();
 
   const analytics = render(<AnalyticsTab />);
   await act(async () => {});
-  fireEvent.press(analytics.getByRole("tab", { name: "Bunpro" }));
-  expect(analytics.getByText("Bunpro analytics dashboard")).toBeTruthy();
-  fireEvent.press(analytics.getByRole("tab", { name: "WaniKani" }));
+  selectSource(analytics, "all");
+  expect(analytics.getByText("Bunpro analytics all")).toBeTruthy();
+  selectSource(analytics, "grammar");
+  expect(analytics.getByText("Bunpro analytics grammar")).toBeTruthy();
+  selectSource(analytics, "wanikani");
   expect(analytics.getByText("WaniKani review heatmap")).toBeTruthy();
 });
 
 it("restores standalone WaniKani analytics when switching away from Portego", async () => {
   const screen = render(<AnalyticsTab />);
   await act(async () => {});
-  fireEvent.press(screen.getByText("Bunpro"));
-  expect(screen.getByText("Bunpro analytics dashboard")).toBeTruthy();
+  selectSource(screen, "all");
+  expect(screen.getByText("Bunpro analytics all")).toBeTruthy();
   mockAuth.userData.username = "SomeoneElse";
   screen.rerender(<AnalyticsTab />);
   await act(async () => {});
-  expect(screen.queryByText("Bunpro")).toBeNull();
-  expect(screen.queryByText("Bunpro analytics dashboard")).toBeNull();
+  expect(screen.queryByTestId("analytics-source-menu")).toBeNull();
+  expect(screen.queryByText("Bunpro analytics all")).toBeNull();
   expect(screen.getByText("WaniKani review heatmap")).toBeTruthy();
 });

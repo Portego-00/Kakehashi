@@ -2,7 +2,7 @@ import type { BunproForecastData } from "../utils/bunpro-forecast";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { BunproDueResponse, BunproQueueResponse } from "../types/bunpro";
-import { BunproApiError, getActiveBunproApiToken, getBunproAnalytics, getBunproDue, getBunproForecastDaily, getBunproForecastHourly, getBunproQueue } from "../utils/bunproApi";
+import { BunproApiError, getActiveBunproApiToken, getBunproAnalytics, getBunproDue, getBunproForecast, getBunproQueue } from "../utils/bunproApi";
 import { bunproAnalyticsResources, type BunproAnalyticsData } from "../utils/bunproAnalytics";
 import { isPortegoUsername } from "../utils/portegoAccess";
 import { useAuthStore } from "../utils/store";
@@ -62,13 +62,12 @@ export function useBunproDashboard({ scope = "home", enabled = true, refreshKey 
       }
       const options = { apiToken: token, signal: controller.signal };
       if (scope === "forecast") {
-        const [due, daily, hourly] = await Promise.all([
-          getBunproDue(options), getBunproForecastDaily(options), getBunproForecastHourly(options),
+        const [due, periods] = await Promise.all([
+          getBunproDue(options), getBunproForecast(options),
         ]);
         const forecast = {
           due: bunproAnalyticsResources.due.schema.parse(due),
-          daily: bunproAnalyticsResources.forecast.schema.parse(daily),
-          hourly: bunproAnalyticsResources.forecast.schema.parse(hourly),
+          ...periods,
           loadedAt: Date.now(),
         };
         if (isCurrent()) setSnapshot({ ...empty, accountKey, token, status: "ready", due: forecast.due, forecast });

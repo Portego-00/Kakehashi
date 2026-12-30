@@ -9,6 +9,7 @@ import { supportsNativeTabs } from "../../utils/nativeTabs";
 import { useTheme } from "../../utils/theme";
 
 const kinds: BunproAnalyticsKind[] = ["grammar", "vocab"];
+const trackGap = 16;
 const labels = { grammar: "Grammar", vocab: "Vocabulary" };
 const colors = { grammar: "#cc5b5d", vocab: "#aa80c5" };
 const number = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString();
@@ -114,11 +115,11 @@ function ReviewCalendar({ data, mode, endKey }: { data: NonNullable<BunproAnalyt
   </Panel>;
 }
 
-export default function BunproAnalytics() {
+export default function BunproAnalytics({ mode = "all" }: { mode?: BunproAnalyticsMode }) {
   const { theme } = useTheme();
-  const { width, fontScale } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
+  const [trackWidth, setTrackWidth] = useState(0);
   const { analytics: data, status, refreshing, error, refresh, needsReconnect } = useBunproDashboard({ scope: "analytics" });
-  const [mode, setMode] = useState<BunproAnalyticsMode>("all");
   const visibleKinds = mode === "all" ? kinds : [mode];
   const activity = useMemo(() => bunproAnalyticsSeries(data?.activity ?? null), [data?.activity]);
   const forecast = useMemo(() => bunproAnalyticsForecast(data?.forecast ?? null), [data?.forecast]);
@@ -132,9 +133,10 @@ export default function BunproAnalytics() {
   const facts = data.facts;
   const studied = facts ? bunproAnalyticsTotal(facts.grammar_studied, facts.vocab_studied, mode) : null;
   const due = data.due ? bunproAnalyticsTotal(data.due.total_due_grammar, data.due.total_due_vocab, mode) : null;
-  const wide = mode === "all" && width >= 640 && fontScale <= 1.15;
+  // The Duo's side tab bar and split views can leave less room than the window width.
+  const columnWidth = (trackWidth - trackGap) / 2;
+  const wide = mode === "all" && columnWidth >= 300 && fontScale <= 1.15;
   return <ScrollView style={styles.scroll} contentContainerStyle={[styles.content, supportsNativeTabs() && styles.nativePadding]} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh()} tintColor={colors.grammar} colors={[colors.grammar]} />}>
-    <View accessibilityRole="tablist" style={[styles.filters, { borderColor: theme.border }]}>{([['all', 'All study'], ['grammar', 'Grammar'], ['vocab', 'Vocabulary']] as const).map(([key, label]) => <Pressable accessibilityRole="tab" accessibilityState={{ selected: mode === key }} onPress={() => setMode(key)} key={key} style={[styles.filter, { borderBottomColor: mode === key ? colors.grammar : "transparent" }]}><Text style={[styles.filterLabel, { color: mode === key ? theme.textColor : theme.textSecondary }]}>{label}</Text></Pressable>)}</View>
     {error || data.unavailable.length ? <View accessibilityRole="alert" style={[styles.notice, { borderColor: theme.border }]}><Text style={[styles.body, { color: theme.textSecondary }]}>{error ? "Refresh failed. Showing your last loaded statistics." : "Some Bunpro statistics are unavailable. Other panels are up to date."}</Text><Pressable accessibilityRole="button" disabled={refreshing} onPress={() => void refresh()} style={styles.action}><Text style={[styles.body, { color: colors.grammar }]}>Retry</Text></Pressable></View> : null}
     {due !== null ? (
       <View style={[styles.summary, { backgroundColor: theme.cardBackground, borderColor: theme.border }]}>
@@ -156,9 +158,13 @@ export default function BunproAnalytics() {
         <Text style={[styles.weekLabel, { color: theme.textSecondary }]}>{formatBunproCalendarDate(day.day, { weekday: "short" })}</Text><View style={[styles.streakDay, { backgroundColor: day.val ? colors.grammar : theme.border }]}>{day.val ? <Ionicons name="checkmark" size={18} color="#fff" /> : null}</View><Text style={[styles.weekLabel, { color: theme.textSecondary }]}>{bunproCalendarDate(day.day)?.getUTCDate() ?? ""}</Text>
       </View>)}</View>
     </Panel> : null}
-    <View style={[styles.tracks, wide && styles.wide]}>
+    <View
+      testID="bunpro-analytics-tracks"
+      style={[styles.tracks, wide && styles.wide]}
+      onLayout={({ nativeEvent }) => setTrackWidth(nativeEvent.layout.width)}
+    >
       {visibleKinds.map(kind => (
-        <View key={kind} style={[styles.tracks, wide && styles.grow]}>
+        <View key={kind} style={[styles.tracks, wide && { width: columnWidth }]}>
           <Knowledge data={data} kind={kind} />
           {data.jlpt ? <JlptProgress kind={kind} data={data.jlpt} /> : null}
         </View>
@@ -172,7 +178,7 @@ export default function BunproAnalytics() {
 }
 
 const styles = StyleSheet.create({
-  tracks: { gap: 16 },
+  tracks: { gap: trackGap },
   wide: { flexDirection: "row", alignItems: "flex-start" },
   summary: { flexDirection: "row", alignItems: "center", padding: 16, gap: 10, borderWidth: 1, borderRadius: 16 },
   start: { minHeight: 44, flexDirection: "row", gap: 8, alignItems: "center", backgroundColor: "#b53c44", borderRadius: 12, paddingHorizontal: 16 },
@@ -185,7 +191,6 @@ const styles = StyleSheet.create({
   accuracy: { flexDirection: "row", gap: 12, alignItems: "center", borderTopWidth: 1, paddingTop: 12 }, accuracyValue: { fontSize: 24, fontWeight: "700" },
   stageRows: { gap: 8 }, stageRow: { flexDirection: "row", alignItems: "center", gap: 10 }, stageValue: { minWidth: 52, textAlign: "right", fontSize: 14, fontWeight: "600", fontVariant: ["tabular-nums"] }, swatch: { width: 10, height: 10, borderRadius: 2 }, footer: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 8, borderTopWidth: 1, paddingTop: 12 },
   jlptRow: { flexDirection: "row", gap: 12, alignItems: "center", marginTop: 4 }, jlptLabel: { fontSize: 15, fontWeight: "700", width: 25 }, jlptTrack: { height: 12, borderRadius: 3, overflow: "hidden", flexDirection: "row", marginTop: 6 },
-  filters: { flexDirection: "row", borderBottomWidth: 1 }, filter: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderBottomWidth: 2, paddingHorizontal: 4 }, filterLabel: { fontSize: 13, fontWeight: "600" },
   week: { flexDirection: "row", justifyContent: "space-between", gap: 4, marginTop: 4 }, weekDay: { flex: 1, alignItems: "center", gap: 6 }, weekLabel: { fontSize: 11 }, streakDay: { height: 28, width: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   empty: { flex: 1, padding: 24, justifyContent: "center", alignItems: "center", gap: 12 }, action: { minHeight: 44, justifyContent: "center", alignItems: "center", paddingHorizontal: 12 }, notice: { padding: 12, borderRadius: 8, borderWidth: 1 },
   chart: { alignItems: "flex-end", gap: 12, paddingVertical: 8 }, chartColumn: { width: 78, gap: 8 }, chartBars: { height: 134, flexDirection: "row", alignItems: "flex-end", justifyContent: "center", gap: 4 }, chartBarColumn: { alignItems: "center", width: 37 }, chartValue: { fontSize: 10, marginBottom: 5, fontVariant: ["tabular-nums"] }, chartBar: { width: 25, borderTopLeftRadius: 2, borderTopRightRadius: 2 }, chartLabel: { fontSize: 11, lineHeight: 16, height: 32, textAlign: "center" }, legend: { flexDirection: "row", gap: 16, flexWrap: "wrap" },

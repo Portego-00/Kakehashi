@@ -1,4 +1,5 @@
 import React from "react";
+import { Dimensions, StyleSheet } from "react-native";
 import { fireEvent, render } from "@testing-library/react-native";
 import BunproAnalytics from "../BunproAnalytics";
 import type { BunproAnalyticsData } from "../../../utils/bunproAnalytics";
@@ -19,17 +20,34 @@ jest.mock("../../../utils/theme", () => ({ useTheme: () => ({ theme: { cardBackg
 jest.mock("@expo/vector-icons", () => ({ Ionicons: "Icon" }));
 
 describe("mobile Bunpro analytics", () => {
+  afterEach(() => jest.restoreAllMocks());
   beforeEach(() => { jest.clearAllMocks(); mockDashboard.analytics = mockData; mockDashboard.status = "ready"; mockDashboard.error = null; });
   it("switches study tracks without mixing counts and keeps the true study streak", () => {
     const screen = render(<BunproAnalytics />);
     expect(screen.getByLabelText("Review 4 Bunpro grammar items")).toBeTruthy();
     expect(screen.getByLabelText("Review 8 Bunpro vocabulary items")).toBeTruthy();
     expect(screen.getByText("Tue")).toBeTruthy();
-    fireEvent.press(screen.getAllByText("Vocabulary")[0]);
+    expect(screen.queryByRole("tablist")).toBeNull();
+    screen.rerender(<BunproAnalytics mode="vocab" />);
     expect(screen.queryByLabelText("Review 4 Bunpro grammar items")).toBeNull();
     fireEvent.press(screen.getByLabelText("Review 8 Bunpro vocabulary items"));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/bunpro-reviews", params: { mode: "vocab" } });
     expect(screen.getByText("14 days studied in total")).toBeTruthy();
+  });
+  it("fits both tracks inside the available space when unfolding and stacks them again on the cover", () => {
+    jest.spyOn(Dimensions, "get").mockReturnValue({ width: 951, height: 669, scale: 3, fontScale: 1 });
+    const screen = render(<BunproAnalytics />);
+    const tracks = screen.getByTestId("bunpro-analytics-tracks");
+    const resize = (width: number) => fireEvent(tracks, "layout", { nativeEvent: { layout: { width } } });
+    const widths = () => tracks.children.map(column =>
+      typeof column === "string" ? undefined : StyleSheet.flatten(column.props.style).width
+    );
+    resize(835);
+    expect(tracks).toHaveStyle({ flexDirection: "row" });
+    expect(widths()).toEqual([409.5, 409.5]);
+    resize(350);
+    expect(tracks).not.toHaveStyle({ flexDirection: "row" });
+    expect(widths()).toEqual([undefined, undefined]);
   });
   it("includes relative forecasts while hiding empty activity charts", () => {
     const screen = render(<BunproAnalytics />);
