@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Audio } from '@/src/utils/expoAvCompat';
+import { Buffer } from 'buffer';
 import * as Speech from 'expo-speech';
 import { Platform } from 'react-native';
 import AudioSessionManager from '../modules/AudioSessionManager';
@@ -23,7 +24,8 @@ class AzureSpeechHttpError extends Error {
     message: string,
     status: number,
     statusText: string,
-    body: string
+    body: string,
+    readonly tokenRejected = false,
   ) {
     super(message);
     this.name = 'AzureSpeechHttpError';
@@ -70,6 +72,7 @@ export interface AzureSpeechOptions {
   speedMultiplier?: number;
   sentencePauseMs?: number;
   systemVoice?: string;
+  resolveRecording?: () => Promise<string | null>;
 }
 
 function sentenceParts(text: string, options?: AzureSpeechOptions) {
@@ -167,7 +170,6 @@ export class AzureSpeechService {
   private isSpeaking = false;
   private hasLoadedSelectedVoice = false;
   private selectedVoiceLoadPromise: Promise<void> | null = null;
-  private activeKeyLoadPromise: Promise<void> | null = null;
   private playbackGeneration = 0;
   private activeSynthesisController: AbortController | null = null;
 
@@ -183,10 +185,18 @@ export class AzureSpeechService {
   }
 
   async initialize(): Promise<void> {
-    await Promise.all([
+    await this.loadSpeechConfig();
+  }
+
+  private async loadSpeechConfig(): Promise<AzureSpeechActiveKey> {
+    // The key service owns the cache and refreshes it in the background.
+    // Snapshot one key per attempt so token and synthesis always use the same region.
+    const [key] = await Promise.all([
+      azureSpeechKeyService.getActiveKey(),
       this.loadSelectedVoice(),
-      this.ensureActiveKeyLoaded(),
     ]);
+    this.applyActiveKey(key);
+    return key;
   }
 
   async loadSelectedVoice(): Promise<void> {
@@ -237,35 +247,6 @@ export class AzureSpeechService {
     };
   }
 
-  private async ensureActiveKeyLoaded(forceRefresh: boolean = false): Promise<void> {
-    const hasKey = Boolean(
-      this.config.subscriptionKey &&
-        this.config.activeKeyId &&
-        typeof this.config.keyVersion === 'number'
-    );
-
-    if (!forceRefresh && hasKey) {
-      return;
-    }
-
-    if (this.activeKeyLoadPromise) {
-      return this.activeKeyLoadPromise;
-    }
-
-    this.activeKeyLoadPromise = (async () => {
-      const activeKey = forceRefresh
-        ? await azureSpeechKeyService.refreshActiveKeyFromServer()
-        : await azureSpeechKeyService.getActiveKey();
-      this.applyActiveKey(activeKey);
-    })();
-
-    try {
-      await this.activeKeyLoadPromise;
-    } finally {
-      this.activeKeyLoadPromise = null;
-    }
-  }
-
   private applyActiveKey(activeKey: AzureSpeechActiveKey): void {
     this.config.subscriptionKey = activeKey.subscriptionKey;
     this.config.region = activeKey.region;
@@ -282,25 +263,23 @@ export class AzureSpeechService {
     }
   }
 
-  private async getAccessToken(signal?: AbortSignal): Promise<string> {
-    await this.ensureActiveKeyLoaded();
-
+  private async getAccessToken(key: AzureSpeechActiveKey, signal?: AbortSignal): Promise<string> {
     if (signal?.aborted) {
       throw createAbortError();
     }
 
-    if (!this.config.subscriptionKey) {
+    if (!key.subscriptionKey) {
       throw new Error('Azure Speech key is not configured.');
     }
 
-    const tokenEndpoint = `https://${this.config.region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`;
+    const tokenEndpoint = `https://${key.region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`;
 
     try {
       const response = await fetch(tokenEndpoint, {
         method: 'POST',
         ...(signal ? { signal } : {}),
         headers: {
-          'Ocp-Apim-Subscription-Key': this.config.subscriptionKey,
+          'Ocp-Apim-Subscription-Key': key.subscriptionKey,
           'Content-Type': 'application/x-www-form-urlencoded',
         },
       });
@@ -312,7 +291,8 @@ export class AzureSpeechService {
             'Azure subscription key may be expired or invalid.',
             response.status,
             response.statusText,
-            errorText
+            errorText,
+            true,
           );
         }
 
@@ -335,8 +315,7 @@ export class AzureSpeechService {
 
   async validateConfiguration(): Promise<boolean> {
     try {
-      await this.initialize();
-      await this.getAccessToken();
+      await this.getAccessToken(await this.loadSpeechConfig());
       return true;
     } catch (error) {
       console.warn('Azure Speech configuration validation failed:', error);
@@ -365,6 +344,11 @@ export class AzureSpeechService {
     const synthesisController = new AbortController();
     this.activeSynthesisController = synthesisController;
     const { signal } = synthesisController;
+    const startPlayback = () => {
+      if (!hasStartedPlayback) onStart?.();
+      hasStartedPlayback = true;
+      this.isSpeaking = true;
+    };
 
     try {
       if (options?.systemVoice) {
@@ -373,27 +357,49 @@ export class AzureSpeechService {
         if (voices.some(v => v.identifier === options.systemVoice && v.language.startsWith('ja'))) {
           await prepareNativeSpeech();
           this.assertPlaybackCurrent(playbackGeneration, signal);
-          onStart?.();
-          hasStartedPlayback = true;
-          this.isSpeaking = true;
+          startPlayback();
           await this.speakWithExpoFallback(text, options, signal, options.systemVoice);
           this.assertPlaybackCurrent(playbackGeneration, signal);
           playbackCompleted = true;
           return;
         }
       }
-      await this.initialize();
+      // Recordings have fixed pauses. An explicit voice or pause setting wins.
+      if (options?.resolveRecording && !options.systemVoice && !options.sentencePauseMs) {
+        let timeout: ReturnType<typeof setTimeout> | undefined;
+        try {
+          const uri = await Promise.race([
+            options.resolveRecording(),
+            new Promise<null>(resolve => { timeout = setTimeout(() => resolve(null), 4500); }),
+          ]);
+          this.assertPlaybackCurrent(playbackGeneration, signal);
+          if (uri) {
+            startPlayback();
+            await this.playAudio(uri, playbackGeneration, signal, options.speedMultiplier);
+            this.assertPlaybackCurrent(playbackGeneration, signal);
+            playbackCompleted = true;
+            return;
+          }
+        } catch {
+          // A timeout or corrupt file is recoverable. A cancelled question is not.
+          this.assertPlaybackCurrent(playbackGeneration, signal);
+          if (this.currentSound) await this.stopPlaybackResources();
+          this.assertPlaybackCurrent(playbackGeneration, signal);
+        } finally {
+          clearTimeout(timeout);
+        }
+      }
+      const key = await this.loadSpeechConfig();
       this.assertPlaybackCurrent(playbackGeneration, signal);
 
       console.log(
         `Azure Speech: Starting playback with voice ${this.config.selectedVoice}`
       );
 
-      onStart?.();
-      hasStartedPlayback = true;
-      this.isSpeaking = true;
+      startPlayback();
 
       await this.synthesizeWithRotationRetry(
+        key,
         text,
         options,
         playbackGeneration,
@@ -410,21 +416,24 @@ export class AzureSpeechService {
         return;
       }
 
-      console.error('Speech playback failed. Trying the system default:', error);
+      console.error('Speech playback failed. Trying a system voice:', error);
 
       try {
         await this.stopPlaybackResources();
         this.assertPlaybackCurrent(playbackGeneration, signal);
 
-        if (!hasStartedPlayback) {
-          onStart?.();
-          hasStartedPlayback = true;
-        }
-
-        this.isSpeaking = true;
+        startPlayback();
         await prepareNativeSpeech();
         this.assertPlaybackCurrent(playbackGeneration, signal);
-        await this.speakWithExpoFallback(text, options, signal);
+        const voice = await this.getEnhancedFallbackVoice(options?.systemVoice);
+        this.assertPlaybackCurrent(playbackGeneration, signal);
+        try {
+          await this.speakWithExpoFallback(text, options, signal, voice);
+        } catch (voiceError) {
+          this.assertPlaybackCurrent(playbackGeneration, signal);
+          if (!voice) throw voiceError;
+          await this.speakWithExpoFallback(text, options, signal);
+        }
         this.assertPlaybackCurrent(playbackGeneration, signal);
         playbackCompleted = true;
       } catch (fallbackError) {
@@ -454,6 +463,7 @@ export class AzureSpeechService {
   }
 
   private async synthesizeWithRotationRetry(
+    key: AzureSpeechActiveKey,
     text: string,
     options: AzureSpeechOptions | undefined,
     playbackGeneration: number,
@@ -461,6 +471,7 @@ export class AzureSpeechService {
   ): Promise<void> {
     try {
       await this.synthesizeAndPlay(
+        key,
         text,
         options,
         playbackGeneration,
@@ -471,40 +482,27 @@ export class AzureSpeechService {
       if (isAbortError(error) || signal.aborted) {
         throw error;
       }
-      if (!this.isQuotaExceededError(error)) {
-        throw error;
-      }
+      const unauthorized = error instanceof AzureSpeechHttpError && error.status === 401;
+      if (!unauthorized && !this.isQuotaExceededError(error)) throw error;
 
-      const failedKeyId = this.config.activeKeyId;
-      const observedVersion = this.config.keyVersion;
-
-      if (!failedKeyId || typeof observedVersion !== 'number') {
-        throw error;
-      }
-
-      const rotateResult = await azureSpeechKeyService.rotateAfterQuotaExceeded(
-        observedVersion,
-        failedKeyId
-      );
+      // An old installation may still have yesterday's key. Never rotate
+      // a replacement that is already working for the rest of the app.
+      let next = unauthorized ? await azureSpeechKeyService.refreshActiveKeyFromServer() : key;
       this.assertPlaybackCurrent(playbackGeneration, signal);
-
-      const keyChanged =
-        rotateResult.key.keyId !== failedKeyId ||
-        rotateResult.key.version !== observedVersion;
-
-      if (!rotateResult.rotated && !keyChanged) {
-        throw new Error(
-          'Azure Speech quota exceeded and no standby API key is available.'
-        );
+      const unchanged = (candidate: AzureSpeechActiveKey) =>
+        candidate.keyId === key.keyId && candidate.version === key.version &&
+        candidate.region === key.region && candidate.subscriptionKey === key.subscriptionKey;
+      // A 401 from synthesis alone may just be a rejected bearer token.
+      // Only a rejected subscription key or a quota failure warrants failover.
+      if (unchanged(next) && (!unauthorized || error.tokenRejected)) {
+        const result = await azureSpeechKeyService.rotateAfterKeyFailure(key.version, key.keyId);
+        this.assertPlaybackCurrent(playbackGeneration, signal);
+        if (unchanged(result.key)) throw error;
+        next = result.key;
       }
-
-      this.applyActiveKey(rotateResult.key);
-
-      console.warn(
-        `Azure Speech quota exceeded. Rotated key to ${rotateResult.key.keyId} (version ${rotateResult.key.version}). Retrying synthesis.`
-      );
-
+      this.applyActiveKey(next);
       await this.synthesizeAndPlay(
+        next,
         text,
         options,
         playbackGeneration,
@@ -527,19 +525,20 @@ export class AzureSpeechService {
   }
 
   private async synthesizeAndPlay(
+    key: AzureSpeechActiveKey,
     text: string,
     options: AzureSpeechOptions | undefined,
     playbackGeneration: number,
     signal: AbortSignal,
   ): Promise<void> {
-    const accessToken = await this.getAccessToken(signal);
+    const accessToken = await this.getAccessToken(key, signal);
     this.assertPlaybackCurrent(playbackGeneration, signal);
     console.log('Azure Speech: Access token obtained');
 
     const ssml = this.buildSsml(text, options);
 
     const speechEndpoint =
-      `https://${this.config.region}.tts.speech.microsoft.com/cognitiveservices/v1`;
+      `https://${key.region}.tts.speech.microsoft.com/cognitiveservices/v1`;
 
     const response = await fetch(speechEndpoint, {
       method: 'POST',
@@ -566,16 +565,24 @@ export class AzureSpeechService {
 
     console.log('Azure Speech: Speech synthesis successful');
 
-    const audioBlob = await response.blob();
+    const audio = await response.arrayBuffer();
     this.assertPlaybackCurrent(playbackGeneration, signal);
-    const base64Audio = await this.blobToBase64(audioBlob);
-    this.assertPlaybackCurrent(playbackGeneration, signal);
-    await this.playAudio(base64Audio, playbackGeneration, signal);
+    if (!audio.byteLength) throw new Error('Azure Speech returned empty audio.');
+    await this.playAudio(`data:audio/mp3;base64,${Buffer.from(audio).toString('base64')}`, playbackGeneration, signal);
   }
 
   private getClampedSpeechRate(options?: AzureSpeechOptions): number {
     const speedMultiplier = options?.speedMultiplier ?? 1;
     return Math.max(0.5, Math.min(1.8, 0.9 * speedMultiplier));
+  }
+
+  private async getEnhancedFallbackVoice(failedVoice?: string): Promise<string | undefined> {
+    if (Platform.OS !== 'ios') return undefined;
+    const voices = await Speech.getAvailableVoicesAsync().catch(() => []);
+    return voices.find(voice =>
+      voice.language.startsWith('ja') && voice.quality === 'Enhanced' &&
+      voice.identifier !== failedVoice
+    )?.identifier;
   }
 
   private async speakWithExpoFallback(
@@ -667,23 +674,11 @@ export class AzureSpeechService {
       `;
   }
 
-  private async blobToBase64(blob: Blob): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64String = reader.result as string;
-        const base64Data = base64String.split(',')[1];
-        resolve(base64Data);
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-  }
-
   private async playAudio(
-    base64Audio: string,
+    uri: string,
     playbackGeneration: number,
     signal: AbortSignal,
+    rate = 1,
   ): Promise<void> {
     let createdSound: any = null;
 
@@ -715,8 +710,8 @@ export class AzureSpeechService {
       this.assertPlaybackCurrent(playbackGeneration, signal);
 
       const { sound } = await Audio.Sound.createAsync(
-        { uri: `data:audio/mp3;base64,${base64Audio}` },
-        { shouldPlay: false }
+        { uri },
+        { shouldPlay: false, ...(rate !== 1 ? { rate, shouldCorrectPitch: true } : {}) }
       );
       createdSound = sound;
       this.assertPlaybackCurrent(playbackGeneration, signal);
@@ -728,11 +723,15 @@ export class AzureSpeechService {
 
       await new Promise<void>((resolve, reject) => {
         let settled = false;
+        const startup = setTimeout(() => {
+          settle(() => reject(new Error('Audio playback did not start.')));
+        }, 5000);
         const settle = (operation: () => void) => {
           if (settled) {
             return;
           }
           settled = true;
+          clearTimeout(startup);
           signal.removeEventListener('abort', handleAbort);
           operation();
         };
@@ -744,7 +743,11 @@ export class AzureSpeechService {
           return;
         }
         sound.setOnPlaybackStatusUpdate((status) => {
+          if (settled) return;
           if (status.isLoaded) {
+            if (status.isPlaying || status.positionMillis > 0) {
+              clearTimeout(startup);
+            }
             if (status.didJustFinish) {
               console.log('Azure Speech: Audio playback finished');
               settle(resolve);

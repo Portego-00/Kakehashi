@@ -80,11 +80,10 @@ class AzureSpeechKeyService {
     }
 
     const { key } = this.parseRpcResult(data, 'get_active_azure_speech_key');
-    await this.saveActiveKey(key);
-    return key;
+    return this.saveActiveKey(key);
   }
 
-  async rotateAfterQuotaExceeded(
+  async rotateAfterKeyFailure(
     observedVersion: number,
     failedKeyId: string
   ): Promise<AzureSpeechRotateResult> {
@@ -94,6 +93,8 @@ class AzureSpeechKeyService {
 
     this.rotationPromise = (async () => {
       try {
+        // The existing failover RPC only switches keys if the caller's
+        // observed version and key still match the active configuration.
         const { data, error } = await supabase.rpc(
           'rotate_azure_speech_key_on_quota',
           {
@@ -113,10 +114,8 @@ class AzureSpeechKeyService {
           'rotate_azure_speech_key_on_quota'
         );
 
-        await this.saveActiveKey(key);
-
         return {
-          key,
+          key: await this.saveActiveKey(key),
           rotated,
         };
       } catch (error) {
@@ -140,7 +139,9 @@ class AzureSpeechKeyService {
     }
   }
 
-  private async saveActiveKey(key: AzureSpeechActiveKey): Promise<void> {
+  private async saveActiveKey(key: AzureSpeechActiveKey): Promise<AzureSpeechActiveKey> {
+    // A background refresh started at launch may finish after a failover.
+    if (this.activeKey && this.activeKey.version > key.version) return this.activeKey;
     this.activeKey = key;
 
     const cachePayload: AzureSpeechKeyCachePayload = {
@@ -159,6 +160,7 @@ class AzureSpeechKeyService {
     } catch (error) {
       console.warn('Failed to cache Azure Speech key:', error);
     }
+    return this.activeKey;
   }
 
   private async loadFromCache(): Promise<AzureSpeechActiveKey | null> {

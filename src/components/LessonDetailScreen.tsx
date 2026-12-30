@@ -59,8 +59,6 @@ import {
 } from "react-native-external-keyboard";
 import AudioSessionManager from "../modules/AudioSessionManager";
 import {
-  getCategoryColor,
-  getCategoryDisplayName,
   ImmersionKitSentence,
   searchImmersionKit,
 } from "../services/immersionKitService";
@@ -114,6 +112,7 @@ import {
   withAlpha,
 } from "../utils/subjectColors";
 import { useAuthStore, useSettingsStore } from "../utils/store";
+import { MediaSentenceCard, usePinnedMediaSentences } from "./MediaSentenceCard";
 import { MediaContextSource } from "./MediaContextSource";
 import { ImmersionKitSceneImage } from "./ImmersionKitSceneImage";
 import { useTheme } from "../utils/theme";
@@ -486,7 +485,7 @@ const SubjectContent = ({
       </TouchableOpacity>
     );
   };
-  const [mediaSentences, setMediaSentences] = useState<ImmersionKitSentence[]>(
+  const [mediaResults, setMediaResults] = useState<ImmersionKitSentence[]>(
     []
   );
   const mediaPlaybackRequestRef = useRef(0);
@@ -500,13 +499,13 @@ const SubjectContent = ({
   const mediaRequest = useRef(0);
   const [mediaLookupFailed, setMediaLookupFailed] = useState(false);
   const [playingMediaSentence, setPlayingMediaSentence] = useState<
-    number | null
+    string | null
   >(null);
   const [loadingMediaSentence, setLoadingMediaSentence] = useState<
-    number | null
+    string | null
   >(null);
   const [nextDataOffset, setNextDataOffset] = useState(0);
-  const [visibleMediaCount, setVisibleMediaCount] = useState(10);
+  const [visibleResultCount, setVisibleResultCount] = useState(10);
   const [revealedTranslations, setRevealedTranslations] = useState<Set<string>>(
     new Set()
   );
@@ -645,6 +644,14 @@ const SubjectContent = ({
     showAllSections || (subject.object === "vocabulary" && tabIndex === 0);
   const shouldLoadMediaContextSentences =
     showMediaContextSentences && isVocabularySubject && isVocabularyContextTab;
+  const { sentences: mediaSentences, pinnedIds, visibleMediaCount, setPin } = usePinnedMediaSentences(
+    userData?.id,
+    subject.id,
+    mediaResults,
+    visibleResultCount,
+    playingMediaSentence,
+    stopContextAudio,
+  );
   const shouldLoadRadicalMnemonicIllustration =
     showAllSections || (subject.object === "radical" && tabIndex === 0);
   const shouldLoadKanjiVisualSimilar =
@@ -1449,7 +1456,7 @@ const SubjectContent = ({
       if (request !== mediaRequest.current) return;
       setNextDataOffset(response.nextOffset);
 
-      setMediaSentences((prev) => {
+      setMediaResults((prev) => {
         if (offset === 0) {
           return response.results;
         }
@@ -1473,6 +1480,8 @@ const SubjectContent = ({
     myAnimeListUsername,
     immersionKitAnimes,
     userData,
+    setMediaLookupFailed,
+    setLoadingMediaSentences,
   ]);
 
   useEffect(() => {
@@ -1480,23 +1489,23 @@ const SubjectContent = ({
     if (!shouldLoadMediaContextSentences) {
       return deferStateUpdate(() => {
         setLoadingMediaSentences(false);
-        setMediaSentences([]);
+        setMediaResults([]);
         setNextDataOffset(0);
-        setVisibleMediaCount(10);
+        setVisibleResultCount(10);
       });
     }
 
     return deferStateUpdate(() => {
       setNextDataOffset(0);
-      setVisibleMediaCount(10);
-      setMediaSentences([]);
+      setVisibleResultCount(10);
+      setMediaResults([]);
       fetchMediaSentences(0);
     });
   }, [fetchMediaSentences, shouldLoadMediaContextSentences]);
 
   const loadMoreMediaSentences = () => {
     const newVisibleCount = visibleMediaCount + 10;
-    setVisibleMediaCount(newVisibleCount);
+    setVisibleResultCount(count => count + 10);
 
     // If we're nearing the end of our buffer, fetch more in the background
     // (e.g., if we have less than 10 unseen items left)
@@ -1916,7 +1925,6 @@ const SubjectContent = ({
   // Play media sentence audio or fallback to TTS
   const playMediaSentence = async (
     sentence: ImmersionKitSentence,
-    index: number,
     sentenceId: string
   ) => {
     const requestId = ++mediaPlaybackRequestRef.current;
@@ -1924,7 +1932,7 @@ const SubjectContent = ({
       const speedMultiplier = getSentenceSpeed(sentenceId);
 
       // If this sentence is currently playing, stop it
-      if (playingMediaSentence === index) {
+      if (playingMediaSentence === sentence.id) {
         if (sound) {
           sound.setOnPlaybackStatusUpdate(null);
           await sound.stopAsync();
@@ -1953,8 +1961,8 @@ const SubjectContent = ({
       setPlayingAudioId(null);
       setLoadingAudioId(null);
       setSpeakingSentenceId(null);
-      setPlayingMediaSentence(index);
-      setLoadingMediaSentence(index);
+      setPlayingMediaSentence(sentence.id);
+      setLoadingMediaSentence(sentence.id);
 
       // If the sentence has audio, play it directly
       if (sentence.audio) {
@@ -2544,63 +2552,17 @@ const SubjectContent = ({
               {mediaSentences
                 .slice(0, visibleMediaCount)
                 .map((sentence, idx) => (
-                  <View
+                  <MediaSentenceCard
+                    variant="lesson"
                     key={sentence.id || idx}
                     style={styles.mediaSentenceContainer}
+                    sentence={sentence}
+                    pinned={pinnedIds.has(sentence.id)}
+                    onPinChange={setPin}
+                    playing={playingMediaSentence === sentence.id}
+                    loading={loadingMediaSentence === sentence.id}
+                    onPlay={() => playMediaSentence(sentence, `media-${subject.id}-${sentence.id}`)}
                   >
-                    <View style={styles.mediaSentenceHeader}>
-                      <View style={styles.mediaSourceInfo}>
-                        <View
-                          style={[
-                            styles.categoryBadge,
-                            {
-                              backgroundColor: getCategoryColor(
-                                sentence.category || "anime"
-                              ),
-                            },
-                          ]}
-                        >
-                          <Text style={styles.categoryBadgeText}>
-                            {getCategoryDisplayName(sentence.category || "")}
-                          </Text>
-                        </View>
-                        {sentence.title && (
-                          <Text style={styles.sourceName} numberOfLines={1}>
-                            {sentence.title.replace(/_/g, " ")}
-                          </Text>
-                        )}
-                      </View>
-                      <TouchableOpacity
-                        style={[
-                          styles.mediaPlayButton,
-                          (playingMediaSentence === idx ||
-                            loadingMediaSentence === idx) &&
-                            styles.mediaPlayButtonActive,
-                        ]}
-                        onPress={() =>
-                          playMediaSentence(
-                            sentence,
-                            idx,
-                            `media-${subject.id}-${sentence.id ?? idx}`
-                          )
-                        }
-                        disabled={loadingMediaSentence === idx}
-                      >
-                        {loadingMediaSentence === idx ? (
-                          <ActivityIndicator size={16} color="#fff" />
-                        ) : (
-                          <Ionicons
-                            name={
-                              playingMediaSentence === idx ? "stop" : "play"
-                            }
-                            size={16}
-                            color={
-                              playingMediaSentence === idx ? "#fff" : subjectColors.vocabulary
-                            }
-                          />
-                        )}
-                      </TouchableOpacity>
-                    </View>
                     <View style={styles.mediaContentRow}>
                       {sentence.imageUrl && (
                         <ImmersionKitSceneImage
@@ -2643,7 +2605,7 @@ const SubjectContent = ({
                         )}
                       </View>
                     </View>
-                  </View>
+                  </MediaSentenceCard>
                 ))}
               {(mediaSentences.length > visibleMediaCount ||
                 (loadingMediaSentences && mediaSentences.length > 0)) && (
@@ -4009,74 +3971,17 @@ const SubjectContent = ({
                           {mediaSentences
                             .slice(0, visibleMediaCount)
                             .map((sentence, index) => (
-                                <View
+                                <MediaSentenceCard
+                                  variant="lesson"
                                   key={sentence.id || index}
                                   style={styles.mediaSentenceContainer}
+                                  sentence={sentence}
+                                  pinned={pinnedIds.has(sentence.id)}
+                                  onPinChange={setPin}
+                                  playing={playingMediaSentence === sentence.id}
+                                  loading={loadingMediaSentence === sentence.id}
+                                  onPlay={() => playMediaSentence(sentence, `media-${subject.id}-${sentence.id}`)}
                                 >
-                                  {/* Header with category, title, and play button */}
-                                  <View style={styles.mediaSentenceHeader}>
-                                    <View style={styles.mediaSourceInfo}>
-                                      <View
-                                        style={[
-                                          styles.categoryBadge,
-                                          {
-                                            backgroundColor: getCategoryColor(
-                                              sentence.category || "anime"
-                                            ),
-                                          },
-                                        ]}
-                                      >
-                                        <Text style={styles.categoryBadgeText}>
-                                          {getCategoryDisplayName(
-                                            sentence.category || ""
-                                          )}
-                                        </Text>
-                                      </View>
-                                      {sentence.title && (
-                                        <Text
-                                          style={styles.sourceName}
-                                          numberOfLines={1}
-                                        >
-                                          {sentence.title.replace(/_/g, " ")}
-                                        </Text>
-                                      )}
-                                    </View>
-                                    <TouchableOpacity
-                                      style={[
-                                        styles.mediaPlayButton,
-                                        (playingMediaSentence === index ||
-                                          loadingMediaSentence === index) &&
-                                          styles.mediaPlayButtonActive,
-                                      ]}
-                                      onPress={() =>
-                                        playMediaSentence(
-                                          sentence,
-                                          index,
-                                          `media-${subject.id}-${sentence.id ?? index}`
-                                        )
-                                      }
-                                      disabled={loadingMediaSentence === index}
-                                    >
-                                      {loadingMediaSentence === index ? (
-                                        <ActivityIndicator size={16} color="#fff" />
-                                      ) : (
-                                        <Ionicons
-                                          name={
-                                            playingMediaSentence === index
-                                              ? "stop"
-                                              : "play"
-                                          }
-                                          size={16}
-                                          color={
-                                            playingMediaSentence === index
-                                              ? "#fff"
-                                              : subjectColors.vocabulary
-                                          }
-                                        />
-                                      )}
-                                    </TouchableOpacity>
-                                  </View>
-
                                   {/* Horizontal layout: Image on left, text on right */}
                                   <View style={styles.mediaContentRow}>
                                     {sentence.imageUrl && (
@@ -4135,7 +4040,7 @@ const SubjectContent = ({
                                       )}
                                     </View>
                                   </View>
-                                </View>
+                                </MediaSentenceCard>
                               ))}
 
                             {/* Load More Button */}
@@ -4418,74 +4323,17 @@ const SubjectContent = ({
                           {mediaSentences
                             .slice(0, visibleMediaCount)
                             .map((sentence, index) => (
-                                <View
+                                <MediaSentenceCard
+                                  variant="lesson"
                                   key={sentence.id || index}
                                   style={styles.mediaSentenceContainer}
+                                  sentence={sentence}
+                                  pinned={pinnedIds.has(sentence.id)}
+                                  onPinChange={setPin}
+                                  playing={playingMediaSentence === sentence.id}
+                                  loading={loadingMediaSentence === sentence.id}
+                                  onPlay={() => playMediaSentence(sentence, `media-${subject.id}-${sentence.id}`)}
                                 >
-                                  {/* Header with category, title, and play button */}
-                                  <View style={styles.mediaSentenceHeader}>
-                                    <View style={styles.mediaSourceInfo}>
-                                      <View
-                                        style={[
-                                          styles.categoryBadge,
-                                          {
-                                            backgroundColor: getCategoryColor(
-                                              sentence.category || "anime"
-                                            ),
-                                          },
-                                        ]}
-                                      >
-                                        <Text style={styles.categoryBadgeText}>
-                                          {getCategoryDisplayName(
-                                            sentence.category || ""
-                                          )}
-                                        </Text>
-                                      </View>
-                                      {sentence.title && (
-                                        <Text
-                                          style={styles.sourceName}
-                                          numberOfLines={1}
-                                        >
-                                          {sentence.title.replace(/_/g, " ")}
-                                        </Text>
-                                      )}
-                                    </View>
-                                    <TouchableOpacity
-                                      style={[
-                                        styles.mediaPlayButton,
-                                        (playingMediaSentence === index ||
-                                          loadingMediaSentence === index) &&
-                                          styles.mediaPlayButtonActive,
-                                      ]}
-                                      onPress={() =>
-                                        playMediaSentence(
-                                          sentence,
-                                          index,
-                                          `media-${subject.id}-${sentence.id ?? index}`
-                                        )
-                                      }
-                                      disabled={loadingMediaSentence === index}
-                                    >
-                                      {loadingMediaSentence === index ? (
-                                        <ActivityIndicator size={16} color="#fff" />
-                                      ) : (
-                                        <Ionicons
-                                          name={
-                                            playingMediaSentence === index
-                                              ? "stop"
-                                              : "play"
-                                          }
-                                          size={16}
-                                          color={
-                                            playingMediaSentence === index
-                                              ? "#fff"
-                                              : subjectColors.vocabulary
-                                          }
-                                        />
-                                      )}
-                                    </TouchableOpacity>
-                                  </View>
-
                                   {/* Horizontal layout: Image on left, text on right */}
                                   <View style={styles.mediaContentRow}>
                                     {sentence.imageUrl && (
@@ -4544,7 +4392,7 @@ const SubjectContent = ({
                                       )}
                                     </View>
                                   </View>
-                                </View>
+                                </MediaSentenceCard>
                               ))}
 
                             {/* Load More Button */}
@@ -7015,46 +6863,6 @@ const createStyles = (theme: any, subjectColors: SubjectColors) =>
       padding: 12,
       backgroundColor: theme.isDark ? "#2a2a2a" : "#f9f9f9",
       borderRadius: 8,
-    },
-    mediaSentenceHeader: {
-      flexDirection: "row",
-      justifyContent: "space-between",
-      alignItems: "center",
-      marginBottom: 12,
-    },
-    mediaSourceInfo: {
-      flexDirection: "row",
-      alignItems: "center",
-      flex: 1,
-      gap: 8,
-    },
-    categoryBadge: {
-      paddingHorizontal: 8,
-      paddingVertical: 4,
-      borderRadius: 4,
-    },
-    categoryBadgeText: {
-      color: "white",
-      fontSize: 10,
-      fontWeight: "bold",
-      textTransform: "uppercase",
-    },
-    sourceName: {
-      fontSize: 12,
-      color: theme.textSecondary,
-      flex: 1,
-    },
-    mediaPlayButton: {
-      width: 32,
-      height: 32,
-      alignItems: "center",
-      justifyContent: "center",
-      borderRadius: 16,
-      backgroundColor: withAlpha(subjectColors.vocabulary, 0.1),
-    },
-    mediaPlayButtonActive: {
-      backgroundColor: subjectColors.vocabulary,
-      borderRadius: 16,
     },
     mediaLoadMoreButton: {
       backgroundColor: theme.cardBackground,

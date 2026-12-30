@@ -60,6 +60,7 @@ import {
 import { InspectableJapaneseText } from "./inspectable-japanese-text";
 import { JlptResults } from "./jlpt-results";
 import { JlptVerbalScene } from "./jlpt-verbal-scene";
+import { resolveJlptRecording } from "./listening-recordings";
 import {
   clearNativeJlptSession,
   loadNativeJlptHistory,
@@ -377,8 +378,9 @@ export function JlptSessionScreen() {
     const next = recordJlptListeningPlay(current, question);
     persistSession(next);
     setAudioState("loading");
+    const script = listeningPlaybackScript(question);
     void azureSpeechService.speak(
-      listeningPlaybackScript(question),
+      script,
       () => setAudioState("playing"),
       () => setAudioState("idle"),
       () => {
@@ -390,6 +392,7 @@ export function JlptSessionScreen() {
       },
       {
         speedMultiplier: question.listening.rate,
+        resolveRecording: () => resolveJlptRecording(script),
         ...(sentencePauseMs ? { sentencePauseMs } : {}),
         ...(systemVoice ? { systemVoice } : {}),
       },
