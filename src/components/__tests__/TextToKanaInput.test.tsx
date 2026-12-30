@@ -38,7 +38,7 @@ describe("KanaInput event ordering", () => {
     Platform.OS = "ios";
     Object.defineProperty(Platform, "isPad", { configurable: true, value: false });
     Object.defineProperty(Platform, "constants", { configurable: true, value: { interfaceIdiom: "phone" } });
-    jest.mocked(KeyboardManager!.setUseJapaneseKeyboard).mockClear();
+    jest.clearAllMocks();
   });
 
   afterEach(() => {
@@ -146,6 +146,7 @@ describe("KanaInput event ordering", () => {
       expect(KeyboardManager!.setUseJapaneseKeyboard).toHaveBeenLastCalledWith(japanese && nativeKeyboard);
       expect(input().props.autoCorrect).toBe(false);
       expect(input().props.spellCheck).toBe(false);
+      expect(input().props.keyboardType).toBe(os === "android" && converts ? "visible-password" : "default");
       fireEvent.changeText(input(), "kibun");
       expect(changed).toHaveBeenLastCalledWith(converts ? "きぶn" : "kibun");
       expect(input().props.value).toBe(converts ? "きぶn" : undefined);
@@ -247,7 +248,7 @@ describe("KanaInput event ordering", () => {
   });
 
   it("does not erase text when conversion or keyboard settings change", () => {
-    const { input, ref, rerender } = renderInput({ enableKanaConversion: false, resetSignal: 1 });
+    const { input, ref, rerender, writes } = renderInput({ enableKanaConversion: false, resetSignal: 1 });
     fireEvent.changeText(input(), "猫");
     rerender(<KanaInput ref={ref} testID="kana-input" enableKanaConversion resetSignal={1} />);
     expect(input().props.value).toBe("猫");
@@ -258,6 +259,44 @@ describe("KanaInput event ordering", () => {
     rerender(<KanaInput ref={ref} testID="kana-input" resetSignal={1} />);
     expect(input().props.value).toBe("犬");
     act(() => { expect(ref.current?.flushKana()).toBe("犬"); });
+    expect(writes).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { mode: "English", props: { enableKanaConversion: false } },
+    { mode: "native Japanese", props: { useJapaneseKeyboard: true } },
+    { mode: "conversion on submit", props: { convertOnSubmitOnly: true } },
+  ])("clears Android's password variation when switching to $mode", ({ props }) => {
+    Platform.OS = "android";
+    const { input, ref, writes, rerender } = renderInput();
+    expect(input().props.keyboardType).toBe("visible-password");
+    fireEvent.changeText(input(), "ikkini");
+    expect(writes).not.toHaveBeenCalled();
+
+    rerender(<KanaInput ref={ref} testID="kana-input" {...props} />);
+    expect(input().props.keyboardType).toBe("default");
+    expect(input().props.defaultValue).toBe("いっきに");
+    expect(writes).toHaveBeenCalledWith({ secureTextEntry: false });
+
+    fireEvent.changeText(input(), "猫");
+    rerender(<KanaInput ref={ref} testID="kana-input" {...props} />);
+    expect(writes).toHaveBeenCalledTimes(1);
+    act(() => { expect(ref.current?.flushKana()).toBe("猫"); });
+  });
+
+  it("leaves an explicit Android keyboard override alone across conversion changes", () => {
+    Platform.OS = "android";
+    const { input, writes, rerender } = renderInput({ keyboardType: "default" });
+    expect(input().props.keyboardType).toBe("default");
+    rerender(<KanaInput testID="kana-input" keyboardType="default" enableKanaConversion={false} />);
+    expect(writes).not.toHaveBeenCalled();
+  });
+
+  it("respects secure entry requested by the caller when leaving live conversion", () => {
+    Platform.OS = "android";
+    const { writes, rerender } = renderInput();
+    rerender(<KanaInput enableKanaConversion={false} secureTextEntry />);
+    expect(writes).not.toHaveBeenCalled();
   });
 
   it("corrects an Android middle caret with the converted value, then releases it", () => {

@@ -46,7 +46,13 @@ The fastest automated runs still occasionally lose a key inside UIKit before an 
 
 This change does not claim to eliminate that native editing race. React Native's upstream investigation explicitly identifies remaining risks for inputs that transform content while UIKit is editing. See [the upstream fix and limitations](https://github.com/facebook/react-native/pull/46970), [React Native's text synchronization](https://github.com/facebook/react-native/blob/v0.83.2/packages/react-native/Libraries/Components/TextInput/TextInput.js#L170-L245), and [native submit-event text](https://reactnative.dev/docs/0.83/textinput#onsubmitediting).
 
-Android, iPad, Mac, and web branches were checked with automated component/unit tests; no native Android device/emulator was available. Temporary fixture routes, logging, debugger changes, and the test server were removed after validation.
+The initial validation covered Android, iPad, Mac, and web with automated component and unit tests. Temporary fixture routes, logging, debugger changes, and the test server were removed after validation.
+
+## Android keyboard transitions
+
+Live romaji conversion uses `visible-password` on Android to suppress predictions while WanaKana rewrites the text. When the same field returns to `default`, React Native 0.88 leaves the password variation set. The input explicitly clears that variation to preserve focus and restore normal editing.
+
+On a Pixel 7 emulator running Android 16, `adb shell dumpsys input_method` showed `0x80090` during live conversion. Switching to English, native Japanese, or conversion on submit returned the same focused field to `0x80001` each time. Before the fix, all three switches left it at `0x80091`. This checks Android's editor flags. Samsung Keyboard still needs separate device testing.
 
 ## Follow-up: red proceed button on a fresh question
 
