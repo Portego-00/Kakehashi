@@ -9,6 +9,8 @@ let mockKind = "grammar";
 let mockTab: string | undefined;
 let mockFocused = true;
 const mockStop = jest.fn(async () => undefined);
+const mockPlay = jest.fn(async () => undefined);
+let mockPlayingKey: string | null = null;
 jest.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn() }), useLocalSearchParams: () => ({ kind: mockKind, slug: "test", tab: mockTab }) }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
@@ -29,14 +31,15 @@ jest.mock("react-native-reanimated", () => ({
   default: { View: jest.requireActual("react-native").View },
   useReducedMotion: () => false,
 }));
-jest.mock("../../utils/store", () => ({ useSettingsStore: (selector: (state: { bunproHideExampleTranslations: boolean }) => boolean) => selector({ bunproHideExampleTranslations: mockHideTranslations }), useAuthStore: () => ({ userData: { username: "Portego" } }) }));
+jest.mock("../../utils/store", () => ({ useSettingsStore: (selector: (state: { bunproHideExampleTranslations: boolean }) => boolean) => selector({ bunproHideExampleTranslations: mockHideTranslations }), useAuthStore: () => ({ userData: { username: "Learner" } }) }));
 jest.mock("../../utils/theme", () => ({ useTheme: () => ({ theme: { textColor: "black", textSecondary: "gray", headerText: "white", headerBackground: "black", backgroundColor: "white", cardBackground: "white", border: "gray" }, isDark: false }) }));
 jest.mock("../../utils/bunproApi", () => ({ BunproApiError: class extends Error {}, getBunproReviewableDetails: jest.fn() }));
-jest.mock("../../hooks/useBunproAudio", () => ({ useBunproAudio: () => ({ stop: mockStop, play: jest.fn(), playingKey: null, loadingKey: null, error: null }) }));
+jest.mock("../../hooks/useBunproAudio", () => ({ useBunproAudio: () => ({ stop: mockStop, play: mockPlay, playingKey: mockPlayingKey, loadingKey: null, error: null }) }));
 jest.mock("../../utils/navigation-focus", () => ({ useOptionalScreenIsFocused: () => mockFocused }));
 jest.mock("../../components/bunpro/BunproContext", () => ({ BunproContext: ({ query }: { query: string }) => { const React = jest.requireActual("react"); return React.createElement(jest.requireActual("react-native").Text, null, `Context for ${query}`); } }));
 
 beforeEach(() => {
+  mockPlayingKey = null;
   jest.clearAllMocks(); mockHideTranslations = false; mockTab = undefined; mockFocused = true;
   jest.mocked(getBunproReviewableDetails).mockResolvedValue({ data: { id: "1", type: "grammar_point", attributes: { id: 1, slug: "test", title: "Test subject", meaning: "A test", casual_structure: "Standard structure", polite_structure: "Polite structure", nuance_translation: "A useful nuance", level: "JLPT5" } }, included: [{ id: "q1", type: "study_question", attributes: { id: 1, content: "Sentence ____.", answer: "です", translation: "Example translation" } }] });
 });
@@ -125,6 +128,39 @@ it("aligns example readings to the intended word and lets learners hide translat
   fireEvent.press(view.getByRole("button", { name: "Show translations" }));
   expect(view.getByText("I am reading a book.")).toBeTruthy();
   expect(view.queryByRole("tab", { name: "Resources" })).toBeNull();
+});
+
+it("keeps audio controls icon-only and skips examples without a recording", async () => {
+  mockKind = "grammar";
+  const clip = "https://example.com/sentence.mp3";
+  jest.mocked(getBunproReviewableDetails).mockResolvedValueOnce({
+    data: { id: "1", type: "grammar_point", attributes: { id: 1, title: "です", slug: "desu" } },
+    included: [
+      { id: "q1", type: "study_question", attributes: {
+        id: 1, content: "私(わたし)は学生(がくせい)____。", answer: "です",
+        translation: "I am a student.", level: "JLPT5", male_audio_url: clip,
+      } },
+      { id: "q2", type: "study_question", attributes: {
+        id: 2, content: "明日(あした)は休(やす)み____。", answer: "です",
+        translation: "Tomorrow is a day off.", female_audio_url: " ",
+      } },
+    ],
+  });
+  const view = render(<BunproReviewableDetailsScreen />);
+  fireEvent.press(await view.findByRole("tab", { name: "Examples" }));
+  const play = view.getByRole("button", { name: "Play example audio" });
+  expect(view.queryByText("Play")).toBeNull();
+  expect(view.getByText("Tomorrow is a day off.")).toBeVisible();
+  fireEvent.press(play);
+  expect(mockPlay).toHaveBeenCalledWith("example-q1", [clip]);
+
+  mockPlayingKey = "example-q1";
+  view.rerender(<BunproReviewableDetailsScreen />);
+  expect(view.queryByText("Stop")).toBeNull();
+  expect(view.getByText("N5")).toBeVisible();
+  fireEvent.press(view.getByRole("button", { name: "Stop example audio" }));
+  expect(mockPlay).toHaveBeenCalledTimes(2);
+  expect(mockPlay).toHaveBeenLastCalledWith("example-q1", [clip]);
 });
 
 it("keeps a back button available if fetching details fails", async () => {

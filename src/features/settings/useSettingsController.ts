@@ -759,13 +759,7 @@ export function useSettingsController() {
       { key: "subjectLists", label: "Subject Lists", icon: "list-outline" },
       { key: "subjectDetails", label: "Subject Details", icon: "information-circle-outline" },
       { key: "reviews", label: "Reviews", icon: "checkmark-done-outline" },
-    );
-
-    if (isPortegoUser) {
-      chips.push({ key: "bunproReviews", label: "Bunpro reviews", icon: "book-outline" });
-    }
-
-    chips.push(
+      { key: "bunproReviews", label: "Bunpro reviews", icon: "book-outline" },
       { key: "notes", label: "Notes", icon: "create-outline" },
       { key: "haptic", label: "Haptic", icon: "phone-portrait-outline" },
       { key: "kanji", label: "Kanji", icon: "brush-outline" },
@@ -815,7 +809,6 @@ export function useSettingsController() {
     return chips;
   }, [
     canAccessApiDebugTools,
-    isPortegoUser,
     showDataStorageSection,
     showLevelRecapSection,
     showMusicPlaybackSection,

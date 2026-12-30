@@ -1012,12 +1012,19 @@ describe("ReviewQuestionScreen question occurrences", () => {
     expect(onAnswer).not.toHaveBeenCalled();
   });
 
-  it("leaves settings to the mixed review header and keeps them out of lessons", () => {
+  it("opens shared settings from the review header in mixed mode and hides them in lessons", () => {
     const props = { item: radicalItem, questionType: "meaning" as const, onAnswer: jest.fn() };
-    const screen = render(<ReviewQuestionScreen {...props} reviewActive />);
+    const mixedHeader = { onOpenSettings: jest.fn(), settingsDisabled: false };
+    const screen = render(<ReviewQuestionScreen {...props} reviewActive mixedHeader={mixedHeader} />);
     expect(screen.queryByLabelText("Review settings")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Mixed review settings"));
+    expect(mixedHeader.onOpenSettings).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText("Done with review settings")).toBeNull();
+    screen.rerender(<ReviewQuestionScreen {...props} reviewActive mixedHeader={{ ...mixedHeader, settingsDisabled: true }} />);
+    expect(screen.getByLabelText("Mixed review settings")).toBeDisabled();
     screen.rerender(<ReviewQuestionScreen {...props} isLessonFlow />);
     expect(screen.queryByLabelText("Review settings")).toBeNull();
+    expect(screen.queryByLabelText("Mixed review settings")).toBeNull();
   });
 
   it("measures Android Extra Study keyboard overlap from the full screen, including the header", () => {

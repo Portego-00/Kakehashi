@@ -24,8 +24,7 @@ import { parseFuriganaRuns } from "../../utils/bunpro-furigana";
 import { useBunproAudio } from "../../hooks/useBunproAudio";
 import { useOptionalScreenIsFocused } from "../../utils/navigation-focus";
 import { stripFuriganaAndTags } from "../../utils/japaneseHtmlNormalization";
-import { isPortegoUsername } from "../../utils/portegoAccess";
-import { useAuthStore, useSettingsStore } from "../../utils/store";
+import { useSettingsStore } from "../../utils/store";
 import { getBestContrastTextColor } from "../../utils/subjectColors";
 import { useTheme } from "../../utils/theme";
 
@@ -728,7 +727,6 @@ function DetailField({ label, value, color, mutedColor }: DetailFieldProps) {
 /** Native presentation shared by Bunpro information pages and lesson batches. */
 export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content, initialTab: requestedTab = "Meaning", lessonSubtitle, lessonDirection, advanceLesson, deckId, footer, onBack }: BunproNativeDetailsProps) {
   const { theme, isDark } = useTheme();
-  const { userData } = useAuthStore();
   const insets = useSafeAreaInsets();
   const focused = useOptionalScreenIsFocused();
   const { width, height } = useWindowDimensions();
@@ -737,7 +735,6 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
   const [panelHeight, setPanelHeight] = useState(0);
   const pageInsets = panelHeight < systemOcclusion.topRightRailOcclusionBottom ? insets : bodyHorizontalInsets;
 
-  const isPortegoUser = isPortegoUsername(userData?.username);
 
   const tabs: readonly BunproDetailsTab[] = kindParam === "vocab" ? ["Meaning", "Examples", "Context"] : TAB_TITLES;
   const initialTab = Math.max(0, tabs.indexOf(requestedTab));
@@ -777,10 +774,6 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
   useEffect(() => { if (!focused) void stopActiveSound(); }, [focused, stopActiveSound]);
 
   const loadDetails = useCallback(async () => {
-    if (!isPortegoUser) {
-      return;
-    }
-
     if (content) {
       setDetails(content);
       setErrorMessage(null);
@@ -820,7 +813,7 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
     } finally {
       if (generation === loadGeneration.current) setIsLoading(false);
     }
-  }, [isPortegoUser, kindParam, slugParam, content]);
+  }, [kindParam, slugParam, content]);
 
   useEffect(() => {
     void loadDetails();
@@ -1063,9 +1056,9 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
   const renderExampleCard = useCallback(
     (example: BunproExampleItem, includeTranslation = true) => {
       const exampleAudioKey = `example-${example.id}`;
-      const hasAudio =
-        (typeof example.femaleAudioUrl === "string" && example.femaleAudioUrl.trim().length > 0) ||
-        (typeof example.maleAudioUrl === "string" && example.maleAudioUrl.trim().length > 0);
+      const hasAudio = Boolean(example.femaleAudioUrl.trim() || example.maleAudioUrl.trim());
+      const isPlaying = playingAudioKey === exampleAudioKey;
+      const isLoading = loadingAudioKey === exampleAudioKey;
 
       return (
         <View
@@ -1078,13 +1071,31 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
             },
           ]}
         >
-          <JapaneseFuriganaText
-            value={example.japaneseHtml}
-            baseTextStyle={[scaleBunproText(styles.exampleJapanese, bodyScale), { color: theme.textColor }]}
-            readingTextStyle={[scaleBunproText(styles.exampleRubyReading, bodyScale), { color: mutedTextColor }]}
-            strongBaseTextStyle={{ color: accent, fontWeight: "700" }}
-            strongReadingTextStyle={{ color: accent, fontWeight: "600" }}
-          />
+          <View style={hasAudio && styles.exampleWithAudio}>
+            <JapaneseFuriganaText
+              value={example.japaneseHtml}
+              baseTextStyle={[scaleBunproText(styles.exampleJapanese, bodyScale), { color: theme.textColor }]}
+              readingTextStyle={[scaleBunproText(styles.exampleRubyReading, bodyScale), { color: mutedTextColor }]}
+              strongBaseTextStyle={{ color: accent, fontWeight: "700" }}
+              strongReadingTextStyle={{ color: accent, fontWeight: "600" }}
+            />
+          </View>
+          {hasAudio ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={isPlaying || isLoading ? "Stop example audio" : "Play example audio"}
+              accessibilityState={{ busy: isLoading }}
+              hitSlop={6}
+              style={[styles.exampleAudioButton, { backgroundColor: accent + "1A" }]}
+              onPress={() => void playAudio(exampleAudioKey, [example.femaleAudioUrl, example.maleAudioUrl])}
+            >
+              {isLoading ? (
+                <ActivityIndicator size="small" color={accent} />
+              ) : (
+                <Ionicons name={isPlaying ? "stop" : "play"} size={16} color={accent} />
+              )}
+            </TouchableOpacity>
+          ) : null}
 
           {example.translationHtml ? (
             <View
@@ -1111,39 +1122,11 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
             />
           ) : null}
 
-          {(example.level || hasAudio) ? (
-            <View style={styles.exampleFooterRow}>
-              {example.level ? (
-                <View style={[styles.levelPill, { borderColor: panelBorder }]}>
-                  <Text style={[styles.levelPillText, { color: mutedTextColor }]}>
-                    {example.level}
-                  </Text>
-                </View>
-              ) : (
-                <View />
-              )}
-
-              {hasAudio ? (
-                <TouchableOpacity
-                  accessibilityRole="button"
-                  accessibilityLabel={playingAudioKey === exampleAudioKey ? "Stop example audio" : "Play example audio"}
-                  style={[styles.playButtonSmall, { borderColor: panelBorder }]}
-                  onPress={() => {
-                    void playAudio(exampleAudioKey, [example.femaleAudioUrl, example.maleAudioUrl]);
-                  }}
-                >
-                  {loadingAudioKey === exampleAudioKey ? (
-                    <ActivityIndicator size="small" color={accent} />
-                  ) : (
-                    <Ionicons
-                      name={playingAudioKey === exampleAudioKey ? "stop" : "play"}
-                      size={15}
-                      color={accent}
-                    />
-                  )}
-                  <Text style={[styles.playButtonSmallText, { color: theme.textColor }]}>{playingAudioKey === exampleAudioKey ? "Stop" : "Play"}</Text>
-                </TouchableOpacity>
-              ) : null}
+          {example.level ? (
+            <View style={[styles.levelPill, { borderColor: panelBorder }]}>
+              <Text style={[styles.levelPillText, { color: mutedTextColor }]}>
+                {example.level}
+              </Text>
             </View>
           ) : null}
         </View>
@@ -1203,18 +1186,6 @@ export function BunproNativeDetails({ kind: kindParam, slug: slugParam, content,
       ) : null}
     </View>
   );
-
-  if (!isPortegoUser) {
-    return (
-      <View style={[styles.gatedContainer, { backgroundColor: theme.backgroundColor }]}>
-        <StatusBar style={theme.statusBarStyle} />
-        {navigationBar}
-        <Ionicons name="lock-closed-outline" size={24} color={theme.textSecondary} />
-        <Text style={[styles.gatedTitle, { color: theme.textColor }]}>Bunpro Beta Is Portego-Only</Text>
-        <Text style={[styles.gatedSubtitle, { color: theme.textSecondary }]}>This page is currently enabled only for the Portego account.</Text>
-      </View>
-    );
-  }
 
   if (isLoading && !details) {
     return (
@@ -1935,14 +1906,21 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 22,
   },
-  exampleFooterRow: {
-    flexWrap: "wrap",
-    flexDirection: "row",
-    justifyContent: "space-between",
+  exampleWithAudio: {
+    paddingRight: 40,
+  },
+  exampleAudioButton: {
+    position: "absolute",
+    top: 10,
+    right: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: "center",
-    gap: 10,
+    justifyContent: "center",
   },
   levelPill: {
+    alignSelf: "flex-start",
     maxWidth: "100%",
     borderWidth: 1,
     borderRadius: 999,
@@ -1951,19 +1929,6 @@ const styles = StyleSheet.create({
   },
   levelPillText: {
     fontSize: 11,
-    fontWeight: "700",
-  },
-  playButtonSmall: {
-    borderWidth: 1,
-    borderRadius: 999,
-    minHeight: 44,
-    paddingHorizontal: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  playButtonSmallText: {
-    fontSize: 12,
     fontWeight: "700",
   },
   wrapRow: {
@@ -2033,23 +1998,5 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 14,
     fontWeight: "700",
-  },
-  gatedContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 28,
-    gap: 8,
-  },
-  gatedTitle: {
-    marginTop: 8,
-    fontSize: 18,
-    fontWeight: "700",
-    textAlign: "center",
-  },
-  gatedSubtitle: {
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: "center",
   },
 });

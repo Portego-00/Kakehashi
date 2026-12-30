@@ -864,7 +864,6 @@ export default function StudyTab() {
   const hasRecentMistakes = pageDashboardData.recentMistakes.length > 0;
   const shouldShowRecentMistakes = !isOnVacation && hasRecentMistakes;
 
-  const canAccessBunpro = isPortegoUsername(userData?.username);
   const headerIconColor = getHeaderGlassIconColor(theme);
   const renderHomeWidgets = () => {
     const widgetElements: React.ReactNode[] = [];
@@ -1113,7 +1112,7 @@ export default function StudyTab() {
           }
         />,
       );
-      if (widgetId === "lessonsReviews" && canAccessBunpro) {
+      if (widgetId === "lessonsReviews") {
         widgetElements.push(
           <BunproHomeStudy
             key="bunpro-study"

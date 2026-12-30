@@ -42,8 +42,7 @@ import { getBunproLoadedReviewIds, getBunproReviewKey, getBunproReviewType } fro
 import { createBunproReviewSavePolicy, type BunproReviewSaveFailure, type BunproReviewSavePolicy } from "../utils/bunproReviewSavePolicy";
 import { useOptionalScreenIsFocused } from "../utils/navigation-focus";
 import type { MixedReviewBridge, MixedReviewAnswer } from "../types/mixedReviews";
-import { isPortegoUsername } from "../utils/portegoAccess";
-import { useAuthStore, useSettingsStore } from "../utils/store";
+import { useSettingsStore } from "../utils/store";
 import { useFeatureFlag } from "../hooks/useFeatureFlags";
 import { useTheme } from "../utils/theme";
 import * as Haptics from "../utils/haptics";
@@ -585,7 +584,6 @@ export default function BunproReviewScreen({
   const [promptScrollable, setPromptScrollable] = useState(false);
   const immediateRetry = useSettingsStore((state) => state.backToBackQuestions && state.backToBackImmediateRetryIncorrect);
   const ankiEnabled = useSettingsStore((state) => state.ankiCardMode);
-  const { userData } = useAuthStore();
   const autoSwitchKeyboard = useSettingsStore(
     (state) => state.autoSwitchKeyboard,
   );
@@ -655,7 +653,6 @@ export default function BunproReviewScreen({
   const promptHeight = useRef(0);
   const commitLockRef = useRef(false);
 
-  const isPortegoUser = isPortegoUsername(userData?.username);
   const hasExternalQueue = Array.isArray(initialQueue);
   const mode = useMemo(
     () => initialMode ?? resolveReviewMode(decodeParam(params.mode)),
@@ -838,13 +835,8 @@ export default function BunproReviewScreen({
       return;
     }
 
-    if (!isPortegoUser) {
-      setIsLoading(false);
-      return;
-    }
-
     void loadQueue();
-  }, [hasExternalQueue, isPortegoUser, loadQueue]);
+  }, [hasExternalQueue, loadQueue]);
 
   const currentItem = queue[currentIndex] ?? null;
   const currentReviewAttributes = (currentItem?.data?.attributes ?? null) as
@@ -1078,10 +1070,11 @@ export default function BunproReviewScreen({
   useEffect(() => {
     mixedRef.current?.reportSaving?.(isSubmitting || outboxState.pending > 0);
   }, [isSubmitting, outboxState.pending]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     mixedRef.current?.reportError(outboxState.failure?.message ?? errorMessage ?? questionError);
   }, [errorMessage, questionError, outboxState.failure]);
-  useEffect(() => {
+  // Resolve the handoff before showing another Bunpro question or its feedback.
+  useLayoutEffect(() => {
     if (isLoading || (errorMessage && !queue.length)) return;
     mixedRef.current?.report(currentItem
       ? { id: occurrenceId, retryKey: currentReviewIdString,
@@ -1454,7 +1447,7 @@ export default function BunproReviewScreen({
     void stopActiveSound();
   };
 
-  const canSpeak = Boolean(voiceEnabled && isPortegoUser && isActive && currentItem && !selfAssessment && !pendingOutcome &&
+  const canSpeak = Boolean(voiceEnabled && isActive && currentItem && !selfAssessment && !pendingOutcome &&
     !reviewSettingsOpen && !isSubmitting && !isPlayingAudio && !questionError && !outboxState.failure);
   const voice = useBunproVoiceAnswer({
     enabled: canSpeak,
@@ -1635,19 +1628,6 @@ export default function BunproReviewScreen({
     </>
   );
 
-  if (!isPortegoUser) {
-    return (
-      <SafeAreaView style={[styles.centeredContainer, { backgroundColor: theme.backgroundColor }]}>
-        {isActive ? <StatusBar style={theme.statusBarStyle} /> : null}
-        <Ionicons name="lock-closed-outline" size={26} color={theme.textSecondary} />
-        <Text style={[styles.gatedTitle, { color: theme.textColor }]}>Bunpro Beta Is Portego-Only</Text>
-        <Text style={[styles.gatedSubtitle, { color: theme.textSecondary }]}>
-          This review flow is currently enabled only for the Portego account.
-        </Text>
-      </SafeAreaView>
-    );
-  }
-
   if (isLoading) {
     return (
       <SafeAreaView style={[styles.centeredContainer, { backgroundColor }]}>
@@ -1760,10 +1740,9 @@ export default function BunproReviewScreen({
   return (
     <SafeAreaView
       edges={inlineHeaderPadding ? ["bottom"] : ["top", "bottom"]}
-      pointerEvents={mixed && !isActive ? "none" : "auto"}
       accessibilityElementsHidden={Boolean(mixed && !isActive)}
       importantForAccessibility={mixed && !isActive ? "no-hide-descendants" : "auto"}
-      style={[styles.container, { backgroundColor }, mixed && !isActive && { ...StyleSheet.absoluteFill, opacity: 0 }]}
+      style={[styles.container, { backgroundColor }]}
     >
       {isActive ? <StatusBar style={isDark ? "light" : "dark"} /> : null}
 
@@ -1873,7 +1852,9 @@ export default function BunproReviewScreen({
         testID="bunpro-review-keyboard-pane"
         bottomInset={insets.bottom}
         windowHeight={windowHeight}
-        enabled={isActive && !selfAssessment && (Platform.OS !== "ios" || iosKeyboardAvoidingEnabled)}
+        // Keep the hidden provider laid out above the shared keyboard. Otherwise
+        // its answer controls start behind the keyboard on the first visible frame.
+        enabled={screenFocused && !selfAssessment && (Platform.OS !== "ios" || iosKeyboardAvoidingEnabled)}
         style={[
           styles.content,
           isShortLandscape && !selfAssessment && styles.contentCompactLandscape,
@@ -2249,18 +2230,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 24,
-  },
-  gatedTitle: {
-    marginTop: 12,
-    fontSize: 20,
-    fontWeight: "700",
-    textAlign: "center",
-  },
-  gatedSubtitle: {
-    marginTop: 8,
-    fontSize: 14,
-    textAlign: "center",
-    lineHeight: 20,
   },
   loadingText: {
     marginTop: 12,

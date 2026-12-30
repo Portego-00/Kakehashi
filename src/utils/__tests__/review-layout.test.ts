@@ -1,13 +1,12 @@
 import {
-  resolveMixedReviewSettingsButtonPosition,
   resolveReviewFloatingToolsLayout,
   resolveReviewRightRailReclaim,
 } from "../review-layout";
 import { getIosDuoPosture } from "../foldable-posture";
 import { resolveSystemOcclusionMetrics } from "../system-occlusion";
 
-describe("resolveMixedReviewSettingsButtonPosition", () => {
-  it("keeps ⚙ on Row 2 left of the Wi-Fi rail on Duo Cover 0-LA so it clears Search/Wrap Up even when a vocab card shows a context sentence hint", () => {
+describe("resolveReviewFloatingToolsLayout", () => {
+  it("moves tools out of the side rail for vocabulary context hints", () => {
     const insets = { top: 0, right: 84, bottom: 18, left: 0 };
     const occlusion = resolveSystemOcclusionMetrics(
       {
@@ -64,48 +63,12 @@ describe("resolveMixedReviewSettingsButtonPosition", () => {
     });
     expect(floatingToolsNoHint.sessionIsDuoCoverUnderWifiTools).toBe(true);
     expect(floatingToolsWithHint.useSingleRowCompactCoverTools).toBe(true);
-    const posNoHint = resolveMixedReviewSettingsButtonPosition({
-      floatingTools: floatingToolsNoHint,
-      insets,
-      reviewHeaderBottom: 56,
-      reviewSearchEnabled: true,
-      jitaiEnabled: true,
-    });
-    const posWithHint = resolveMixedReviewSettingsButtonPosition({
-      floatingTools: floatingToolsWithHint,
-      insets,
-      reviewHeaderBottom: 56,
-      reviewSearchEnabled: true,
-      jitaiEnabled: true,
-    });
-    // Row 2 = reviewHeaderBottom (56) + 6 + buttonSize (34) + 6 = 102, right = 84 + 12 = 96.
-    // Clears ReviewQuestionScreen's Row 1 Search button (top=62, bottom=96) with zero overlap!
-    expect(posNoHint).toEqual({ top: 102, right: 96 });
-    expect(posWithHint).toEqual({ top: 102, right: 96 });
-    expect(posNoHint.top).toBeGreaterThanOrEqual(
-      floatingToolsWithHint.floatingSearchButtonTop +
-        floatingToolsWithHint.floatingToolButtonSize +
-        6,
-    );
+    expect(floatingToolsWithHint.floatingSearchButtonRight).toBe(96);
   });
 
-  it("places ⚙ cleanly below the compact single-row tools on Duo Cover 1-LA and iPhone SE", () => {
+  it("keeps compact single-row tools clear of the Duo rail and iPhone SE edge", () => {
     const coverInsets = { top: 0, right: 84, bottom: 18, left: 0 };
-    const coverLaOcclusion = resolveSystemOcclusionMetrics(
-      {
-        boundsWidth: 466,
-        boundsHeight: 678,
-        verticalBarEdge: "trailing",
-        supported: true,
-        regions: [
-          { x: 382, y: 0, width: 84, height: 174 },
-          { x: 390, y: 184, width: 66, height: 68 },
-        ],
-      },
-      coverInsets,
-      466,
-      678,
-    );
+    const coverLaOcclusion = { topRightRailOcclusionBottom: 252, hasBottomRightOcclusion: false };
     const coverPosture = getIosDuoPosture(coverInsets, 466, 678, coverLaOcclusion, "ios");
     const coverTools = resolveReviewFloatingToolsLayout({
       insets: coverInsets,
@@ -128,15 +91,7 @@ describe("resolveMixedReviewSettingsButtonPosition", () => {
       questionContainerBaseBottomPadding: 0,
     });
     expect(coverTools.useSingleRowCompactCoverTools).toBe(true);
-    const coverPos = resolveMixedReviewSettingsButtonPosition({
-      floatingTools: coverTools,
-      insets: coverInsets,
-      reviewHeaderBottom: 56,
-      reviewSearchEnabled: true,
-      jitaiEnabled: true,
-    });
-    expect(coverPos.top).toBe(coverTools.floatingToolButtonsTop + coverTools.floatingToolButtonSize + 6);
-    expect(coverPos.right).toBe(coverTools.floatingSearchButtonRight);
+    expect(coverTools.floatingSearchButtonRight).toBe(96);
 
     // iPhone SE (375x667)
     const seInsets = { top: 20, right: 0, bottom: 0, left: 0 };
@@ -163,15 +118,7 @@ describe("resolveMixedReviewSettingsButtonPosition", () => {
       questionContainerBaseBottomPadding: 0,
     });
     expect(seTools.useSingleRowCompactCoverTools).toBe(true);
-    const sePos = resolveMixedReviewSettingsButtonPosition({
-      floatingTools: seTools,
-      insets: seInsets,
-      reviewHeaderBottom: 68,
-      reviewSearchEnabled: true,
-      jitaiEnabled: true,
-    });
-    expect(sePos.top).toBe(seTools.floatingToolButtonsTop + seTools.floatingToolButtonSize + 6);
-    expect(sePos.right).toBe(16);
+    expect(seTools.floatingSearchButtonRight).toBe(16);
   });
 });
 

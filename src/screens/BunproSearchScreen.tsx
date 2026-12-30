@@ -21,8 +21,6 @@ import {
 } from "../types/bunpro";
 import { BunproApiError, searchBunproReviewables } from "../utils/bunproApi";
 import { supportsNativeTabs } from "../utils/nativeTabs";
-import { isPortegoUsername } from "../utils/portegoAccess";
-import { useAuthStore } from "../utils/store";
 import { getBestContrastTextColor } from "../utils/subjectColors";
 import { useTheme } from "../utils/theme";
 
@@ -180,9 +178,7 @@ export default function BunproSearchScreen() {
   const insets = useOptionalSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const isCompactSearchWidth = windowWidth <= 380;
-  const { userData } = useAuthStore();
   const usesNativeSearch = supportsNativeTabs();
-  const isPortegoUser = isPortegoUsername(userData?.username);
   const params = useLocalSearchParams<{ query?: string }>();
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -225,10 +221,6 @@ export default function BunproSearchScreen() {
   }, [searchQuery]);
 
   useEffect(() => {
-    if (!isPortegoUser) {
-      return;
-    }
-
     if (debouncedQuery.length < MIN_QUERY_LENGTH) {
       setIsLoading(false);
       setErrorMessage(null);
@@ -263,7 +255,7 @@ export default function BunproSearchScreen() {
     return () => {
       controller.abort();
     };
-  }, [debouncedQuery, isPortegoUser]);
+  }, [debouncedQuery]);
 
   const grammarItems = useMemo(() => {
     return (searchResponse?.grammar_points.data ?? []).map((resource) =>
@@ -301,16 +293,6 @@ export default function BunproSearchScreen() {
       [sectionKey]: !previousState[sectionKey],
     }));
   };
-
-  if (!isPortegoUser) {
-    return (
-      <View style={[styles.gatedContainer, { backgroundColor: theme.backgroundColor }]}> 
-        <Ionicons name="lock-closed-outline" size={24} color={theme.textSecondary} />
-        <Text style={[styles.gatedTitle, { color: theme.textColor }]}>Bunpro Beta Is Portego-Only</Text>
-        <Text style={[styles.gatedSubtitle, { color: theme.textSecondary }]}>Bunpro search is currently enabled only for the Portego account.</Text>
-      </View>
-    );
-  }
 
   return (
     <View
@@ -536,24 +518,6 @@ export default function BunproSearchScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  gatedContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 28,
-    gap: 8,
-  },
-  gatedTitle: {
-    marginTop: 8,
-    fontSize: 18,
-    fontWeight: "700",
-    textAlign: "center",
-  },
-  gatedSubtitle: {
-    fontSize: 14,
-    lineHeight: 20,
-    textAlign: "center",
   },
   searchContainer: {
     paddingHorizontal: 16,

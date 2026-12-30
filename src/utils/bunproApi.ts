@@ -1,12 +1,10 @@
 import { readBunproKey, removeBunproKey, writeBunproKey } from "./bunpro-credentials";
 import { useAuthStore } from "./store";
 import { bunproStage } from "./bunpro-progression";
-import { bunproAnalyticsResources, type BunproAnalyticsData, type BunproAnalyticsResource } from "./bunproAnalytics";
+import { bunproAnalyticsResources, bunproDashboardPath, bunproForecastSchema, type BunproAnalyticsData, type BunproAnalyticsResource } from "./bunproAnalytics";
 import {
   BunproBaseStatsResponse,
   BunproDueResponse,
-  BunproForecastDailyResponse,
-  BunproForecastHourlyResponse,
   BunproJlptProgressMixedResponse,
   BunproJsonApiResource,
   BunproQueueResponse,
@@ -205,18 +203,13 @@ export async function getBunproJlptProgressMixed(options?: {
   );
 }
 
-export async function getBunproForecastDaily(options?: {
+export async function getBunproForecast(options?: {
   apiToken?: string | null;
   signal?: AbortSignal;
-}): Promise<BunproForecastDailyResponse> {
-  return bunproRequest<BunproForecastDailyResponse>("/user_stats/forecast_daily", options);
-}
-
-export async function getBunproForecastHourly(options?: {
-  apiToken?: string | null;
-  signal?: AbortSignal;
-}): Promise<BunproForecastHourlyResponse> {
-  return bunproRequest<BunproForecastHourlyResponse>("/user_stats/forecast_hourly", options);
+}) {
+  const response = await bunproRequest(bunproDashboardPath, options);
+  const { forecast_daily, forecast_hourly } = bunproForecastSchema.parse(response);
+  return { daily: forecast_daily, hourly: forecast_hourly };
 }
 
 export async function getBunproSrsLevelOverview(options?: {

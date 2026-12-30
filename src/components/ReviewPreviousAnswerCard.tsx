@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useEffect } from "react";
+import React, { useLayoutEffect } from "react";
 import { StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from "react-native-reanimated";
 import { resolveReviewOverlayTopAnchor, useOptionalSafeAreaInsets } from "../utils/safe-area";
@@ -8,8 +8,9 @@ import { normalizeAppTextSizeScale } from "../utils/appTextSize";
 import type { MixedReviewAnswer } from "../types/mixedReviews";
 import { useSettingsStore } from "../utils/store";
 import { getBestContrastTextColor, useSubjectColors } from "../utils/subjectColors";
+import { previousAnswerStyles } from "./previous-answer-styles";
 
-/** One persistent preview for the session, independent of the active provider. */
+/** Preview the last answer independently of the active provider. */
 export function ReviewPreviousAnswerCard({ answer }: { answer: MixedReviewAnswer | null }) {
   const router = useRouter();
   const colors = useSubjectColors();
@@ -18,8 +19,8 @@ export function ReviewPreviousAnswerCard({ answer }: { answer: MixedReviewAnswer
   const reducedMotion = useReducedMotion();
   const { width, height } = useWindowDimensions();
   const insets = useOptionalSafeAreaInsets();
-  const progress = useSharedValue(1);
-  useEffect(() => {
+  const progress = useSharedValue(animate && !reducedMotion ? 0 : 1);
+  useLayoutEffect(() => {
     if (!answer) return;
     progress.value = animate && !reducedMotion ? 0 : 1;
     if (animate && !reducedMotion) progress.value = withTiming(1, { duration: 600 });
@@ -27,8 +28,8 @@ export function ReviewPreviousAnswerCard({ answer }: { answer: MixedReviewAnswer
   const { previousAnswerTop: topOffset } = resolveReviewOverlayTopAnchor(
     insets, width, height, undefined, appTextScale,
   );
-  // Scaling around the center leaves the same visible margin as the WaniKani preview.
-  const leftOffset = insets.left;
+  // Scale from the leading edge so longer titles keep the same 16pt gutter.
+  const leftOffset = insets.left + 16;
   const animation = useAnimatedStyle(() => ({
     transform: [
       { translateX: (width / 2 - 100 - leftOffset) * (1 - progress.value) },
@@ -47,22 +48,23 @@ export function ReviewPreviousAnswerCard({ answer }: { answer: MixedReviewAnswer
       accessibilityLabel={`Previous ${answer.source === "bunpro" ? "Bunpro" : "WaniKani"} answer: ${answer.title}, ${answer.correct ? "correct" : "incorrect"}`}
       testID="previous-answer-card"
       disabled={!canOpen}
-      style={[styles.card, { backgroundColor }, answer.source === "bunpro" && { paddingHorizontal: 8 }]}
+      style={[previousAnswerStyles.card, { backgroundColor }, answer.source === "bunpro" && { paddingHorizontal: 8 }]}
       onPress={() => {
         if (answer.subjectId) router.push({ pathname: "/subject/[id]", params: { id: String(answer.subjectId) } });
         else if (answer.bunproSubject) router.push({ pathname: "/bunpro-reviewable/[kind]/[slug]", params: { kind: answer.bunproSubject.kind, slug: encodeURIComponent(answer.bunproSubject.slug) } });
       }}
     >
-      <Text numberOfLines={1} ellipsizeMode="tail" style={[styles.title, { color }]}>{answer.title}</Text>
-      <View style={[styles.statusIndicator, { backgroundColor: answer.correct ? "#4caf50" : "#f44336" }]}>
+      <Text numberOfLines={1} ellipsizeMode="tail" adjustsFontSizeToFit minimumFontScale={answer.source === "bunpro" ? 0.8 : 0.5}
+        style={[previousAnswerStyles.character, { color, fontSize: Math.min(width * 0.07, 30) }]}
+      >
+        {answer.title}
+      </Text>
+      <View style={[previousAnswerStyles.statusIndicator, { backgroundColor: answer.correct ? "#4caf50" : "#f44336" }]}>
         <Ionicons name={answer.correct ? "checkmark" : "close"} size={20} color="white" />
       </View>
     </TouchableOpacity>
   </Animated.View>;
 }
 const styles = StyleSheet.create({
-  position: { position: "absolute", alignItems: "flex-start", zIndex: 30 },
-  card: { minWidth: 80, maxWidth: 200, paddingHorizontal: 12, height: 65, borderRadius: 10, flexDirection: "row", alignItems: "center", justifyContent: "center" },
-  title: { fontSize: 24, fontWeight: "600", textAlign: "center", flexShrink: 1 },
-  statusIndicator: { position: "absolute", top: -10, right: -10, width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+  position: { position: "absolute", transformOrigin: "left center", alignItems: "flex-start", zIndex: 30 },
 });

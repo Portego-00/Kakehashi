@@ -9,7 +9,7 @@ jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn(), push: jes
 jest.mock("expo-status-bar", () => ({ StatusBar: () => null }));
 jest.mock("react-native-safe-area-context", () => ({ ...jest.requireActual("react-native-safe-area-context"), useSafeAreaInsets: () => ({ top: 59, right: 0, bottom: 34, left: 0 }) }));
 jest.mock("../../utils/navigation-focus", () => ({ useOptionalScreenIsFocused: () => true }));
-jest.mock("../../utils/store", () => ({ useAuthStore: () => ({ userData: { username: "Portego" } }), useSettingsStore: () => false }));
+jest.mock("../../utils/store", () => ({ useAuthStore: () => ({ userData: { username: "Learner" } }), useSettingsStore: () => false }));
 jest.mock("../../utils/theme", () => ({ useTheme: () => ({ theme: { textColor: "#000", textSecondary: "#666", backgroundColor: "#fff", headerBackground: "#c55", headerText: "#fff", border: "#ccc", error: "#a00" }, isDark: false }) }));
 jest.mock("../../utils/bunproApi", () => ({ BunproApiError: class extends Error {}, getBunproLearnIndex: jest.fn(), getBunproLearnQuiz: jest.fn(), getBunproQueue: jest.fn(), getBunproReviewableDetails: jest.fn(), getBunproCoverage: jest.fn() }));
 jest.mock("../../utils/expoAvCompat", () => ({ Audio: { Sound: { createAsync: jest.fn() }, setAudioModeAsync: jest.fn(async () => undefined) } }));

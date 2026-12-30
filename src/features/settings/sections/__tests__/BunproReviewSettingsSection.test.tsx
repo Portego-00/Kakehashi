@@ -18,7 +18,7 @@ jest.mock("../../../../ui/settings/settings-section-surface", () => ({
 jest.mock("react-native/Libraries/Linking/Linking", () => ({
   __esModule: true, default: { openURL: jest.fn() },
 }));
-const mockAuth = { userData: { id: 1, username: "Portego" } };
+const mockAuth = { userData: { id: 1, username: "Learner" } };
 let mockFocused = true;
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("../../../../utils/store", () => ({
@@ -54,7 +54,7 @@ jest.mock("../../SettingsControllerContext", () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockAuth.userData = { id: 1, username: "Portego" };
+  mockAuth.userData = { id: 1, username: "Learner" };
   mockFocused = true;
   useSettingsStore.setState(useSettingsStore.getInitialState(), true);
   jest.mocked(getStoredBunproApiToken).mockResolvedValue(null);
@@ -66,18 +66,15 @@ afterEach(() =>
   useSettingsStore.setState(useSettingsStore.getInitialState(), true),
 );
 
-it.each(["SomeoneElse", ""])(
-  "hides the section and does not read credentials for %s",
-  async (username) => {
-    mockAuth.userData.username = username;
-    const view = render(<BunproReviewSettingsSection />);
-    await act(async () => {});
-    expect(view.queryByText("Bunpro reviews")).toBeNull();
-    expect(getStoredBunproApiToken).not.toHaveBeenCalled();
-  },
-);
+it("does not read credentials before the account loads", async () => {
+  mockAuth.userData = { id: 0, username: "" };
+  const view = render(<BunproReviewSettingsSection />);
+  await act(async () => {});
+  expect(view.queryByText("Bunpro reviews")).toBeNull();
+  expect(getStoredBunproApiToken).not.toHaveBeenCalled();
+});
 
-it("lets Portego connect without a key and reveals themed preferences after saving", async () => {
+it("lets any learner connect without a key and reveals themed preferences after saving", async () => {
   const view = render(<BunproReviewSettingsSection />);
   await act(async () => {});
   expect(view.getByText("Bunpro reviews")).toBeTruthy();
@@ -168,7 +165,7 @@ it("rechecks the connection when Settings regains focus", async () => {
   expect(view.queryByLabelText("Hide Bunpro furigana")).toBeNull();
 });
 
-it("does not save a pending key after switching away from Portego", async () => {
+it("does not save a pending key after switching accounts", async () => {
   let finishValidation!: (valid: boolean) => void;
   jest.mocked(validateBunproApiToken).mockReturnValue(
     new Promise((resolve) => {
@@ -179,13 +176,13 @@ it("does not save a pending key after switching away from Portego", async () => 
   await act(async () => {});
   fireEvent.changeText(view.getByLabelText("Bunpro API key"), "fixture-key");
   fireEvent.press(view.getByLabelText("Save Bunpro API key"));
-  mockAuth.userData.username = "SomeoneElse";
+  mockAuth.userData = { id: 2, username: "SomeoneElse" };
   view.rerender(<BunproReviewSettingsSection />);
   await act(async () => {
     finishValidation(true);
   });
   expect(saveBunproApiToken).not.toHaveBeenCalled();
-  expect(view.queryByText("Bunpro reviews")).toBeNull();
+  expect(view.getByLabelText("Bunpro API key").props.value).toBe("");
 });
 
 it("links to Bunpro and distinguishes an interrupted validation from a bad key", async () => {

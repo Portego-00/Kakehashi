@@ -7,6 +7,7 @@ import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Image,
   LayoutAnimation,
   Platform,
   ScrollView,
@@ -105,6 +106,7 @@ const ChangeItem = ({
   theme: any;
   isLast?: boolean;
 }) => {
+  const image = change.image && Image.resolveAssetSource(change.image.source);
   const handleLinkPress = () => {
     if (change.link) {
       const route = change.link.route as any;
@@ -120,36 +122,50 @@ const ChangeItem = ({
     <View
       style={[
         styles.changeItem,
+        image && styles.illustratedChange,
         {
           borderBottomColor: theme.border + "40",
           borderBottomWidth: isLast ? 0 : 1,
         },
       ]}
     >
-      <View style={styles.changeHeader}>
-        <ChangeTypeBadge type={change.type} />
-        <Text style={[styles.changeTitle, { color: theme.textColor }]}>
-          {change.title}
-        </Text>
-      </View>
-
-      {change.description && (
-        <Text style={[styles.changeDescription, { color: theme.textSecondary }]}>
-          {change.description}
-        </Text>
-      )}
-
-      {change.link && (
-        <TouchableOpacity
-          style={[styles.linkButton, { borderColor: theme.primary + "40" }]}
-          onPress={handleLinkPress}
-        >
-          <Text style={[styles.linkButtonText, { color: theme.primary }]}>
-            {change.link.label}
+      <View style={image && styles.illustratedCopy}>
+        <View style={styles.changeHeader}>
+          <ChangeTypeBadge type={change.type} />
+          <Text style={[styles.changeTitle, { color: theme.textColor }]}>
+            {change.title}
           </Text>
-          <Ionicons name="arrow-forward" size={14} color={theme.primary} />
-        </TouchableOpacity>
-      )}
+        </View>
+
+        {change.description && (
+          <Text style={[styles.changeDescription, { color: theme.textSecondary }]}>
+            {change.description}
+          </Text>
+        )}
+
+        {change.link && (
+          <TouchableOpacity
+            style={[styles.linkButton, { borderColor: theme.primary + "40" }]}
+            onPress={handleLinkPress}
+          >
+            <Text style={[styles.linkButtonText, { color: theme.primary }]}>
+              {change.link.label}
+            </Text>
+            <Ionicons name="arrow-forward" size={14} color={theme.primary} />
+          </TouchableOpacity>
+        )}
+      </View>
+      {image?.width && image.height && change.image ? (
+        <View style={[styles.illustration, { aspectRatio: image.width / image.height }]}>
+          <Image
+            accessible
+            accessibilityLabel={change.image.alt}
+            source={change.image.source}
+            resizeMode="contain"
+            style={{ width: "100%", height: "100%" }}
+          />
+        </View>
+      ) : null}
     </View>
   );
 };
@@ -529,6 +545,26 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginTop: 4,
     marginLeft: 0,
+  },
+  illustratedChange: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 16,
+  },
+  illustratedCopy: {
+    flexBasis: 280,
+    flexGrow: 1,
+    flexShrink: 1,
+  },
+  illustration: {
+    flexBasis: 320,
+    flexGrow: 1,
+    flexShrink: 1,
+    maxWidth: 380,
+    borderRadius: 12,
+    overflow: "hidden",
   },
   linkButton: {
     flexDirection: "row",

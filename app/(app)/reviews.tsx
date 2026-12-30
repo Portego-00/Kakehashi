@@ -22,7 +22,7 @@ import {
   resolveReviewOverlayTopAnchor,
   useOptionalSafeAreaInsets,
 } from "@/src/utils/safe-area";
-import ReviewQuestionScreen from "../../src/components/ReviewQuestionScreen";
+import ReviewQuestionScreen, { type MixedReviewHeader } from "../../src/components/ReviewQuestionScreen";
 import ReviewResultsScreen from "../../src/components/ReviewResultsScreen";
 import { useSession } from "../../src/contexts/AuthContext";
 import { useDashboardData } from "../../src/hooks/useDashboardData";
@@ -130,7 +130,10 @@ const REVIEW_PERMISSION_WARNING_TITLE = "Review Permission Required";
 const REVIEW_PERMISSION_WARNING_MESSAGE =
   "Your API token does not have review write permission (reviews:create). Open WaniKani Personal Access Tokens, enable review write access, then log in again with the updated token.";
 
-export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = {}) {
+export default function ReviewScreen({ mixed, mixedHeader }: {
+  mixed?: MixedReviewBridge;
+  mixedHeader?: MixedReviewHeader;
+} = {}) {
   const { reviewPresetId, learningPageId } = useLocalSearchParams<{
     reviewPresetId?: string;
     learningPageId?: string;
@@ -2758,7 +2761,8 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
       });
   };
 
-  useEffect(() => {
+  // Let mixed mode choose the visible provider before the next subject color paints.
+  React.useLayoutEffect(() => {
     if (!mixedRef.current || isLoading) return;
     mixedRef.current.reportError(mixedLoadError);
     if (mixedLoadError) return;
@@ -2899,6 +2903,7 @@ export default function ReviewScreen({ mixed }: { mixed?: MixedReviewBridge } = 
         forceTypedAnswer={requiresTypedReviewAnswer(item.srsStage, questionOptions)}
         hidePreviousAnswer={Boolean(mixed)}
         reviewActive={mixed?.active}
+        mixedHeader={mixedHeader}
         item={{
           id: item.id,
           subject: item.subject as any,

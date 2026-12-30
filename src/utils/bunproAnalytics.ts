@@ -9,11 +9,17 @@ const jlptBucket = z.object({ "1": jlptLevel, "2": jlptLevel, "3": jlptLevel, "4
 const overview = stages.extend({ ghost: count, self_study: count });
 const reviewLevel = z.object({ total: count, correct: count, incorrect: count, accuracy: count.max(100) });
 
+// Both forecast periods now arrive in one dashboard response. Analytics only
+// needs the daily series, so a missing hourly series must not hide that chart.
+export const bunproDashboardPath = "/user_stats/dashboard_combined";
+const dailyForecast = z.object({ forecast_daily: series });
+export const bunproForecastSchema = dailyForecast.extend({ forecast_hourly: series });
+
 /** Validate resources independently: unavailable statistics must never become zeros. */
 export const bunproAnalyticsResources = {
   facts: { path: "/user_stats/base_stats", schema: z.object({ facts: z.object({ days_studied: count, weekly_streak: z.array(z.object({ day: z.string(), val: z.boolean() })), streak: count, grammar_studied: count, vocab_studied: count }) }).transform(value => value.facts) },
   activity: { path: "/user_stats/activity_daily", schema: series },
-  forecast: { path: "/user_stats/forecast_daily", schema: series },
+  forecast: { path: bunproDashboardPath, schema: dailyForecast.transform(value => value.forecast_daily) },
   srs: { path: "/user_stats/srs_level_overview", schema: z.object({ grammar: overview, vocab: overview }) },
   jlpt: { path: "/user_stats/jlpt_progress_mixed", schema: z.object({ grammar: jlptBucket, vocab: jlptBucket }) },
   reviewTotals: { path: "/user_stats/total_review_stats", schema: z.object({ grammar: z.record(z.string(), reviewLevel), vocab: z.record(z.string(), reviewLevel) }) },

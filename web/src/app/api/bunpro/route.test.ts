@@ -186,6 +186,18 @@ it.each([{ action: "coverage", ids: [] }, { action: "coverage", ids: [-1] }, { a
   expect(mocks.fetch).not.toHaveBeenCalled();
 });
 
+it("loads both periods from the combined dashboard and returns only the forecast and due counts", async () => {
+  const { forecast: daily, due } = bunproAnalyticsFixture;
+  const hourly = { grammar: { "2026-12-30T15:00Z": 1 }, vocab: {} };
+  mocks.fetch.mockImplementation(async (url: URL) => url.pathname.endsWith("/dashboard_combined")
+    ? Response.json({ forecast_daily: daily, forecast_hourly: hourly, base_stats: {} })
+    : Response.json(due));
+  const response = await GET(request("GET", undefined, "action=forecast"));
+  expect(await response.json()).toEqual({ daily, hourly, due });
+  expect(mocks.fetch).toHaveBeenCalledTimes(2);
+  expect(mocks.fetch.mock.calls.map(([url]) => url.pathname)).toContain("/api/frontend/user/due");
+});
+
 it('loads and validates current analytics endpoints independently', async () => {
   mocks.fetch.mockImplementation(async (url: URL) => url.pathname.endsWith('/base_stats')
     ? Response.json({ facts: { streak: 2, days_studied: 5, grammar_studied: 10, vocab_studied: 20, last_session: 1, total_badges: 0, weekly_streak: [] } })
@@ -213,14 +225,14 @@ it('does not request analytics using a key belonging to another account', async 
 it('uses the verified daily-history endpoint and validates the extended statistics', async () => {
   const fixture = bunproAnalyticsFixture;
   const payloads: Record<string, unknown> = {
-    base_stats: { facts: fixture.facts }, activity_daily: fixture.activity, forecast_daily: fixture.forecast,
+    base_stats: { facts: fixture.facts }, activity_daily: fixture.activity, dashboard_combined: { forecast_daily: fixture.forecast },
     srs_level_overview: fixture.srs, jlpt_progress_mixed: fixture.jlpt, total_review_stats: fixture.reviewTotals,
     review_heatmap: fixture.heatmap, total_cram_stats: fixture.cram, due: fixture.due,
   };
   mocks.fetch.mockImplementation(async (url: URL) => Response.json(payloads[url.pathname.split('/').at(-1)!] ?? {}));
   const response = await GET(request('GET', undefined, 'action=analytics'));
   expect(response.status).toBe(200);
-  expect(await response.json()).toMatchObject({ unavailable: [], activity: fixture.activity, reviewTotals: fixture.reviewTotals, heatmap: fixture.heatmap });
+  expect(await response.json()).toMatchObject({ unavailable: [], forecast: fixture.forecast, activity: fixture.activity, reviewTotals: fixture.reviewTotals, heatmap: fixture.heatmap });
   expect(mocks.fetch.mock.calls.some(([url]) => url.pathname.endsWith('/activity_daily'))).toBe(true);
   expect(mocks.fetch.mock.calls.some(([url]) => url.pathname.endsWith('/review_activity'))).toBe(false);
 });

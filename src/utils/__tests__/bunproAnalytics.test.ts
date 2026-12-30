@@ -1,6 +1,6 @@
 import fetchMock from "jest-fetch-mock";
 import { allocateBunproTiles, bunproAnalyticsForecast, bunproAnalyticsSeries, bunproAnalyticsTotal, bunproCalendarDate, bunproReviewAccuracy, bunproReviewCalendar, formatBunproCalendarDate } from "../bunproAnalytics";
-import { getBunproAnalytics, getBunproReviewActivity } from "../bunproApi";
+import { getBunproAnalytics, getBunproForecast, getBunproReviewActivity } from "../bunproApi";
 
 describe("Bunpro analytics calculations", () => {
   it("keeps due-now separate from later/tomorrow forecast buckets", () => {
@@ -39,6 +39,27 @@ describe("Bunpro analytics calculations", () => {
 
 describe("Bunpro analytics API resources", () => {
   beforeEach(() => fetchMock.resetMocks());
+  const daily = { grammar: { later: 2, tomorrow: 0 }, vocab: { tomorrow: 3 } };
+  const hourly = { grammar: { "2026-12-30T15:00Z": 2 }, vocab: {} };
+
+  it("loads both forecast periods in one request and drops unrelated dashboard data", async () => {
+    fetchMock.mockResponseOnce(JSON.stringify({ forecast_hourly: hourly, forecast_daily: daily, base_stats: {} }));
+    const forecast = await getBunproForecast({ apiToken: "fixture-key" });
+    expect(forecast).toEqual({ hourly, daily });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toContain("/user_stats/dashboard_combined?");
+  });
+
+  it("keeps daily analytics when hourly data fails validation", async () => {
+    fetchMock.mockResponse(async request => request.url.includes("/dashboard_combined?")
+      ? JSON.stringify({ forecast_daily: daily, forecast_hourly: { grammar: { later: -1 }, vocab: {} } })
+      : JSON.stringify({}));
+    const data = await getBunproAnalytics({ apiToken: "fixture-key" });
+    expect(data.forecast).toEqual(daily);
+    expect(data.unavailable).not.toContain("forecast");
+    await expect(getBunproForecast({ apiToken: "fixture-key" })).rejects.toThrow();
+  });
+
   it("loads the current activity_daily endpoint", async () => {
     fetchMock.mockResponseOnce(JSON.stringify({ grammar: {}, vocab: {} }));
     await getBunproReviewActivity({ apiToken: "fixture-key" });

@@ -2,12 +2,12 @@ import React from "react";
 import { act, render } from "@testing-library/react-native";
 import { Text } from "react-native";
 import { useBunproDashboard } from "../useBunproDashboard";
-import { BunproApiError, getActiveBunproApiToken, getBunproAnalytics, getBunproDue, getBunproForecastDaily, getBunproForecastHourly, getBunproQueue } from "../../utils/bunproApi";
+import { BunproApiError, getActiveBunproApiToken, getBunproAnalytics, getBunproDue, getBunproForecast, getBunproQueue } from "../../utils/bunproApi";
 
-const mockAuthState = { userData: { username: "Portego", id: 1 }, apiToken: "wk-fixture" };
+const mockAuthState = { userData: { username: "Learner", id: 1 }, apiToken: "wk-fixture" };
 jest.mock("../../utils/store", () => ({ useAuthStore: (selector: (state: typeof mockAuthState) => unknown) => selector(mockAuthState) }));
 jest.mock("expo-router", () => ({ useFocusEffect: (callback: () => (() => void)) => jest.requireActual("react").useEffect(callback, [callback]) }));
-jest.mock("../../utils/bunproApi", () => ({ ...jest.requireActual("../../utils/bunproApi"), getActiveBunproApiToken: jest.fn(), getBunproDue: jest.fn(), getBunproForecastDaily: jest.fn(), getBunproForecastHourly: jest.fn(), getBunproQueue: jest.fn(), getBunproAnalytics: jest.fn() }));
+jest.mock("../../utils/bunproApi", () => ({ ...jest.requireActual("../../utils/bunproApi"), getActiveBunproApiToken: jest.fn(), getBunproDue: jest.fn(), getBunproForecast: jest.fn(), getBunproQueue: jest.fn(), getBunproAnalytics: jest.fn() }));
 let dashboard: ReturnType<typeof useBunproDashboard>;
 function Harness({ scope = "home", refreshKey = 0 }: { scope?: "home" | "analytics" | "forecast"; refreshKey?: number }) {
   dashboard = useBunproDashboard({ scope, refreshKey });
@@ -16,19 +16,16 @@ function Harness({ scope = "home", refreshKey = 0 }: { scope?: "home" | "analyti
 function deferred<T>() { let resolve!: (value: T) => void; const promise = new Promise<T>(res => { resolve = res; }); return { promise, resolve }; }
 const due = { total_due_grammar: 4, total_due_vocab: 8 };
 
-describe("Portego-only Bunpro data", () => {
+describe("Account-scoped Bunpro data", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockAuthState.userData = { username: "Portego", id: 1 };
+    mockAuthState.userData = { username: "Learner", id: 1 };
     jest.mocked(getActiveBunproApiToken).mockResolvedValue("fixture-key");
     jest.mocked(getBunproDue).mockResolvedValue(due);
     jest.mocked(getBunproQueue).mockResolvedValue({ data: [] });
   });
-  it.each([
-    ["forecast", "AnotherUser"], ["home", "AnotherUser"], ["analytics", "AnotherUser"],
-    ["home", ""], ["analytics", ""],
-  ] as const)("does not read credentials or request %s data without access (%s)", async (scope, username) => {
-    mockAuthState.userData.username = username;
+  it.each(["forecast", "home", "analytics"] as const)("does not read credentials or request %s data without an account ID", async scope => {
+    mockAuthState.userData.id = 0;
     render(<Harness scope={scope} />);
     await act(async () => {});
     expect(dashboard.status).toBe("disabled");
@@ -40,14 +37,13 @@ describe("Portego-only Bunpro data", () => {
   it("loads just the forecast and drops it on key rejection", async () => {
     const daily = { grammar: { tomorrow: 10 }, vocab: { later: 2 } };
     const hourly = { grammar: {}, vocab: {} };
-    jest.mocked(getBunproForecastDaily).mockResolvedValue(daily);
-    jest.mocked(getBunproForecastHourly).mockResolvedValue(hourly);
+    jest.mocked(getBunproForecast).mockResolvedValue({ daily, hourly });
     render(<Harness scope="forecast" />);
     await act(async () => {});
     expect(dashboard.forecast).toMatchObject({ daily, hourly, due });
     expect(getBunproQueue).not.toHaveBeenCalled();
     expect(getBunproAnalytics).not.toHaveBeenCalled();
-    jest.mocked(getBunproForecastHourly).mockRejectedValueOnce(new BunproApiError("Forbidden", 403));
+    jest.mocked(getBunproForecast).mockRejectedValueOnce(new BunproApiError("Forbidden", 403));
     await act(async () => { await dashboard.refresh(); });
     expect(dashboard.forecast).toBeNull();
     expect(dashboard.needsReconnect).toBe(true);
@@ -71,11 +67,12 @@ describe("Portego-only Bunpro data", () => {
     const screen = render(<Harness />);
     await act(async () => {});
     const signal = jest.mocked(getBunproDue).mock.calls[0][0]?.signal;
+    jest.mocked(getActiveBunproApiToken).mockResolvedValue(null);
     mockAuthState.userData = { username: "AnotherUser", id: 2 };
     screen.rerender(<Harness />);
     await act(async () => { pending.resolve(due); });
     expect(signal?.aborted).toBe(true);
-    expect(dashboard.status).toBe("disabled");
+    expect(dashboard.status).toBe("unconfigured");
     expect(dashboard.due).toBeNull();
   });
   it("keeps only the latest refresh and clears old data when a token is replaced", async () => {

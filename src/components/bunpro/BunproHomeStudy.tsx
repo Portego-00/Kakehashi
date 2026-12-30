@@ -63,10 +63,9 @@ function CountBadge({ children }: { children: string }) {
   return <View style={styles.countBadge}><Text style={styles.count}>{children}</Text></View>;
 }
 
-/** Mounted only for eligible accounts, beside their normal study queues. */
 export default function BunproHomeStudy({ wanikaniCount, refreshKey }: Props) {
   const { theme } = useTheme();
-  const { eligible, status, due, queue, error, needsReconnect, refreshing, refresh } = useBunproDashboard({ scope: "home", refreshKey });
+  const { token, due, queue, error, needsReconnect, refreshing, refresh } = useBunproDashboard({ scope: "home", refreshKey });
   const [expanded, setExpanded] = useState<"learn" | "review" | null>(null);
   const [mixedOpen, setMixedOpen] = useState(false);
   const summary = useMemo(() => summarizeBunproQueue(queue), [queue]);
@@ -83,17 +82,18 @@ export default function BunproHomeStudy({ wanikaniCount, refreshKey }: Props) {
   const startLessons = (deckId?: number | null) => router.push({ pathname: "/bunpro-lessons", params: deckId ? { deckId: String(deckId) } : {} });
   const startReviews = (mode: ReviewMode, mixed = false) => router.push({ pathname: mixed ? "/mixed-reviews" : "/bunpro-reviews", params: { mode } });
 
-  if (!eligible || status === "disabled") return null;
+  // Do not flash a heading or setup card while checking secure storage.
+  if (!token && !needsReconnect) return null;
   return (
     <View style={styles.container} testID="bunpro-home-study">
       <View style={styles.heading}>
         <Text style={[styles.title, { color: theme.textSecondary }]}>Bunpro</Text>
         {refreshing ? <ActivityIndicator size="small" color={accent} accessibilityLabel="Refreshing Bunpro" /> : null}
       </View>
-      {status === "unconfigured" || needsReconnect ? (
+      {needsReconnect ? (
         <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/settings", params: { scrollTo: "bunproReviews" } })} style={[styles.connect, { borderColor: theme.border }]}>
-          <Text style={[styles.actionTitle, { color: theme.textColor }]}>{needsReconnect ? "Reconnect Bunpro" : "Connect Bunpro"}</Text>
-          <Text style={{ color: theme.textSecondary }}>{needsReconnect ? "Your saved key is no longer accepted. Replace it in Settings." : "Add your API key to study grammar and vocabulary here."}</Text>
+          <Text style={[styles.actionTitle, { color: theme.textColor }]}>Reconnect Bunpro</Text>
+          <Text style={{ color: theme.textSecondary }}>Your saved key is no longer accepted. Replace it in Settings.</Text>
         </Pressable>
       ) : (
         <>

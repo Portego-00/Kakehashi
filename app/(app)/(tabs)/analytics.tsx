@@ -32,9 +32,8 @@ import SrsBreakdown from "../../../src/components/SrsBreakdown";
 import StudyTimeCard from "../../../src/components/StudyTimeCard";
 import TodayStudyActivityCard from "../../../src/components/TodayStudyActivityCard";
 import BunproAnalytics from "../../../src/components/bunpro/BunproAnalytics";
-import BunproAnalyticsSourceTabs from "../../../src/components/bunpro/BunproAnalyticsSourceTabs";
-import { isPortegoUsername } from "../../../src/utils/portegoAccess";
-import { useAuthStore } from "../../../src/utils/store";
+import AnalyticsSourceMenu, { type AnalyticsSource } from "../../../src/components/bunpro/AnalyticsSourceMenu";
+import { useBunproApiKeyAdded } from "../../../src/hooks/use-bunpro-api-key-added";
 import { useDashboardData } from "../../../src/hooks/useDashboardData";
 import {
   AllProgressData,
@@ -61,10 +60,9 @@ export default function AnalyticsTab() {
     height,
   );
   const headerIconColor = getHeaderGlassIconColor(theme);
-  const username = useAuthStore(state => state.userData?.username);
-  const eligible = isPortegoUsername(username);
-  const [source, setSource] = useState<"wanikani" | "bunpro">("wanikani");
-  const activeSource = eligible ? source : "wanikani";
+  const connected = useBunproApiKeyAdded();
+  const [source, setSource] = useState<AnalyticsSource>("wanikani");
+  const activeSource = connected ? source : "wanikani";
   return <View style={[styles.container, { backgroundColor: theme.backgroundColor }]}>
       <StatusBar style={theme.statusBarStyle} />
       <View style={[styles.header, {
@@ -74,10 +72,16 @@ export default function AnalyticsTab() {
       }]}>
         <View style={styles.headerOverlay} />
         <View style={styles.headerContent}>
-          <Text style={[styles.headerTitle, { color: theme.headerText }]}>Analytics</Text>
-          <Text style={[styles.headerSubtitle, { color: theme.headerText }]}>
-            Progress insights and statistics
-          </Text>
+          {connected ? (
+            <AnalyticsSourceMenu source={activeSource} onChange={setSource} />
+          ) : (
+            <>
+              <Text style={[styles.headerTitle, { color: theme.headerText }]}>Analytics</Text>
+              <Text style={[styles.headerSubtitle, { color: theme.headerText }]}>
+                Progress insights and statistics
+              </Text>
+            </>
+          )}
         </View>
         <View style={styles.headerButtons}>
           <GlassButton
@@ -93,14 +97,9 @@ export default function AnalyticsTab() {
         </View>
       </View>
 
-    {eligible ? (
-      <View style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
-        <BunproAnalyticsSourceTabs source={activeSource} onChange={setSource} />
-      </View>
-    ) : null}
-    {activeSource === "bunpro" ? (
+    {activeSource !== "wanikani" ? (
       <View style={{ flex: 1, paddingLeft: insets.left, paddingRight: insets.right }}>
-        <BunproAnalytics />
+        <BunproAnalytics mode={activeSource} />
       </View>
     ) : (
       <WaniKaniAnalytics />

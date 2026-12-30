@@ -22,16 +22,14 @@ import {
   validateBunproApiToken,
 } from "../../../utils/bunproApi";
 import { useOptionalScreenIsFocused } from "../../../utils/navigation-focus";
-import { isPortegoUsername } from "../../../utils/portegoAccess";
 import { useAuthStore, useSettingsStore } from "../../../utils/store";
 import { useSettingsControllerContext } from "../SettingsControllerContext";
 import { styles } from "../styles";
 import { ReviewPromptColorSetting } from "../components/review-prompt-color-setting";
 
 export function BunproReviewSettingsSection() {
-  const username = useAuthStore((state) => state.userData?.username);
   const userId = useAuthStore((state) => state.userData?.id);
-  return isPortegoUsername(username) ? <BunproReviewSettingsContent key={`${userId}:${username}`} /> : null;
+  return userId ? <BunproReviewSettingsContent key={userId} /> : null;
 }
 
 function BunproReviewSettingsContent() {

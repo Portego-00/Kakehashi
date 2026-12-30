@@ -160,7 +160,7 @@ export default function BunproForecast({ refreshKey, ...props }: Props) {
                             <View
                               accessible
                               key={i}
-                              style={styles.column}
+                              style={[styles.column, period === "daily" && styles.dayColumn]}
                               accessibilityLabel={`${row.label}, ${total(row)} reviews. ${counts.map((key) => labels[key] + " " + row[key]).join(", ")}`}
                             >
                               <Text style={[styles.label, { color: theme.textColor }]}>{total(row)}</Text>
@@ -226,6 +226,7 @@ const styles = StyleSheet.create({
   item: { minHeight: 52, borderTopWidth: StyleSheet.hairlineWidth, paddingVertical: 6 },
   chart: { flexGrow: 1, paddingTop: 6, alignItems: "flex-end" },
   column: { flexGrow: 1, minWidth: 58, alignItems: "center", gap: 6 },
+  dayColumn: { minWidth: 38, paddingHorizontal: 2 },
   stack: { width: 26, borderRadius: 5, overflow: "hidden", flexDirection: "column-reverse" },
   notice: { gap: 4 },
   retry: { minHeight: 44, justifyContent: "center" },
