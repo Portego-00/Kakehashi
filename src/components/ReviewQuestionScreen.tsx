@@ -1,3 +1,4 @@
+import { usePausedDetailsSheet } from "./usePausedDetailsSheet";
 import { ExtraStudyQuestionBody } from "./ExtraStudyQuestionBody";
 import { BunproStageIndicator } from "./bunpro/bunpro-stage-indicator";
 import type { BunproProgression } from "../utils/bunpro-progression";
@@ -4203,7 +4204,20 @@ export default function ReviewQuestionScreen({
       );
     }
 
-    return <View style={styles.pausedDetailsActions}>{buttons}</View>;
+    // Fixed rows, because Yoga does not re-resolve a percentage flexBasis when
+    // only the container width changes, as it does when the sheet is dragged.
+    const rows: React.ReactNode[][] = [];
+    for (let start = 0; start < buttons.length; start += 3) {
+      rows.push(buttons.slice(start, start + 3));
+    }
+
+    return (
+      <View style={styles.pausedDetailsActions}>
+        {rows.map((row, index) => (
+          <View key={index} style={styles.pausedDetailsActionRow}>{row}</View>
+        ))}
+      </View>
+    );
   };
 
   const renderPausedDetailsCorrectAnswer = () => {
@@ -7530,6 +7544,15 @@ export default function ReviewQuestionScreen({
 
   const safeAreaReclaimsRightRail =
     reclaimPortraitRightSafeArea && noteModalInsets.right > 0;
+  const detailsSheet = usePausedDetailsSheet(
+    shouldShowPausedSubjectDetails ? currentQuestionKey : null,
+    pausedSubjectDetailsPanelHeight,
+    {
+      rightInset: safeAreaReclaimsRightRail && reclaimAnswerRightSafeArea ? noteModalInsets.right : 0,
+      railBottom: systemOcclusion.topRightRailOcclusionBottom,
+      windowHeight,
+    },
+  );
   const promptHostReclaimsRightSafeArea =
     safeAreaReclaimsRightRail &&
     (reclaimPromptRightSafeArea ||
@@ -7935,7 +7958,7 @@ export default function ReviewQuestionScreen({
         </TouchableOpacity>
       )}
 
-      {!stageInHeader && bunproIndicator ? (
+      {!detailsSheet.raised && !stageInHeader && bunproIndicator ? (
         <View
           testID="mixed-stage-row"
           pointerEvents="none"
@@ -7953,7 +7976,7 @@ export default function ReviewQuestionScreen({
       ) : null}
 
       {/* Previous Answered Item Box */}
-      {!hidePreviousAnswer && (mixedPrevious ? (
+      {!detailsSheet.raised && !hidePreviousAnswer && (mixedPrevious ? (
         <Animated.View testID="previous-answer-flying-box" style={[styles.answeredItemBox, { top: answeredItemTopMargin, left: answeredItemLeft }, answeredItemBoxStyle]} accessibilityLabel={`Previous ${mixedPrevious.source === "bunpro" ? "Bunpro" : "WaniKani"} answer: ${mixedPrevious.title}, ${mixedPrevious.correct ? "correct" : "incorrect"}`}>
           <View style={[previousAnswerStyles.card, { backgroundColor: mixedPrevious.source === "bunpro" ? "#cc5b5d" : theme.primary }]}>
             <Text numberOfLines={2} style={{ color: "white", fontSize: 18, textAlign: "center" }}>{mixedPrevious.title}</Text>
@@ -8005,7 +8028,7 @@ export default function ReviewQuestionScreen({
         </Animated.View>
       ))}
 
-      {!hidePreviousAnswer &&
+      {!detailsSheet.raised && !hidePreviousAnswer &&
         !mixedPrevious &&
         previousAnswerMenuOpen &&
         canOfferPreviousMarkWrong && (
@@ -8113,8 +8136,10 @@ export default function ReviewQuestionScreen({
         keyboardVerticalOffset={Platform.OS === "ios" ? 10 : 0}
       >
         <Animated.View
+          testID="review-interaction-pane"
           ref={buttonlessGestureContainerRef}
           onLayout={(event) => {
+            detailsSheet.onPaneLayout(event.nativeEvent.layout.height);
             buttonlessGestureBoundsRef.current.width = event.nativeEvent.layout.width;
             buttonlessGestureContainerRef.current?.measureInWindow((left, _top, paneWidth) => {
               if (paneWidth > 0) {
@@ -9076,12 +9101,13 @@ export default function ReviewQuestionScreen({
           <Animated.View
             testID="review-answer-container"
             layout={
-              shouldAnimatePausedDetailsLayout
+              shouldAnimatePausedDetailsLayout && !shouldShowPausedSubjectDetails
                 ? pausedDetailsLayoutTransition
                 : undefined
             }
             style={[
               styles.answerContainer,
+              shouldShowPausedSubjectDetails && { maxHeight: "100%" },
               useCompactTypedLayout && styles.compactTypedAnswer,
               useCompactTypedLayout &&
                 shouldRenderFloatingReviewTools &&
@@ -9114,7 +9140,8 @@ export default function ReviewQuestionScreen({
               <View
                 style={[
                   styles.typedUndoRow,
-                  typedUndoNeedsRightRailClearance && {
+                  (typedUndoNeedsRightRailClearance ||
+                    (detailsSheet.raised && safeAreaReclaimsRightRail && reclaimAnswerRightSafeArea)) && {
                     marginRight: 14 + noteModalInsets.right,
                   },
                 ]}
@@ -9123,6 +9150,9 @@ export default function ReviewQuestionScreen({
               </View>
             )}
             <View
+              onLayout={(event) => {
+                if (shouldShowPausedSubjectDetails) detailsSheet.setSheetTop(event.nativeEvent.layout.y);
+              }}
               testID={
                 shouldShowPausedSubjectDetails
                   ? "paused-unified-details-sheet"
@@ -9145,6 +9175,7 @@ export default function ReviewQuestionScreen({
                     },
               ]}
             >
+            {detailsSheet.handle}
             {!shouldUsePausedSubjectDetailsMode &&
               shouldShowReviewItemMetadataInLayout &&
               renderReviewMetadata(false, reviewMetadataNeedsRightRailClearance)}
@@ -9515,12 +9546,17 @@ export default function ReviewQuestionScreen({
             )}
 
             <Animated.View
+              testID={shouldShowPausedSubjectDetails ? "paused-answer-controls" : undefined}
+              onLayout={({ nativeEvent: { layout } }) => {
+                if (shouldShowPausedSubjectDetails) detailsSheet.setControlsBottom(layout.y + layout.height);
+              }}
               style={[
                 styles.inputContainer,
                 hideTypedAnswerInput && !isPausedOnAnswer && { flexShrink: 1 },
                 shakeStyle,
                 shouldShowPausedSubjectDetails && [
                   styles.pausedAnswerControlArea,
+                  detailsSheet.controlsStyle,
                   isShortLandscapeReview && { paddingBottom: 6 },
                 ],
               ]}
@@ -9802,13 +9838,11 @@ export default function ReviewQuestionScreen({
               <Animated.View
                 entering={pausedDetailsEntering}
                 exiting={pausedDetailsExiting}
-                layout={pausedDetailsLayoutTransition}
+                testID="paused-details-panel"
                 style={[
                   styles.pausedSubjectDetailsPanel,
-                  {
-                    height: pausedSubjectDetailsPanelHeight,
-                    backgroundColor: theme.backgroundColor,
-                  },
+                  detailsSheet.panelStyle,
+                  { backgroundColor: theme.backgroundColor },
                 ]}
               >
                 {renderPausedSubjectDetails()}
@@ -10319,6 +10353,7 @@ const styles = StyleSheet.create({
     marginTop: "auto",
   },
   pausedUnifiedDetailsSheet: {
+    flexShrink: 1,
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
@@ -10327,7 +10362,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   pausedAnswerControlArea: {
-    paddingHorizontal: 12,
+    paddingLeft: 12,
     paddingBottom: 10,
   },
   pausedDetailsCorrectAnswer: {
@@ -10374,18 +10409,20 @@ const styles = StyleSheet.create({
     textAlign: "left",
   },
   pausedSubjectDetailsPanel: {
+    flexShrink: 1,
     alignSelf: "stretch",
     overflow: "hidden",
   },
   pausedDetailsActions: {
-    flexDirection: "row",
-    flexWrap: "wrap",
     gap: 6,
     marginTop: 8,
   },
+  pausedDetailsActionRow: {
+    flexDirection: "row",
+    gap: 6,
+  },
   pausedDetailsActionButton: {
-    flexGrow: 1,
-    flexBasis: "30%",
+    flex: 1,
     minHeight: 34,
     borderRadius: 10,
     borderWidth: 1,
