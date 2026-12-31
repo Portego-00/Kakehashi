@@ -65,7 +65,7 @@ let mockAnimatedStyleObserver: (() => void) | undefined;
 function mockCreateSharedValue(initialValue: unknown) {
   let value = initialValue;
   const observers = new Set<() => void>();
-  const shared: { value: unknown; get: () => unknown } = {
+  const shared: { value: unknown; get: () => unknown; set: (next: unknown) => void } = {
     get value() {
       if (mockAnimatedStyleObserver) observers.add(mockAnimatedStyleObserver);
       return value;
@@ -75,6 +75,9 @@ function mockCreateSharedValue(initialValue: unknown) {
       for (const observer of observers) observer();
     },
     get: () => shared.value,
+    set: (next) => {
+      shared.value = typeof next === "function" ? next(shared.value) : next;
+    },
   };
   return shared;
 }
@@ -4568,6 +4571,91 @@ it("scales kanji prompt, compacts metadata, clears cover insets, and tracks Kana
       }
     },
   );
+});
+
+it.each([
+  { width: 466, height: 678, insets: DUO_COVER_INSETS },
+  { width: 393, height: 852, insets: { top: 59, right: 0, bottom: 34, left: 0 } },
+])("resizes paused review details between the original height and the header at $width x $height", async (viewport) => {
+  await withDuoReviewHarness({
+    ...viewport,
+    settings: { disableAutoProgressOnWrong: true, showAnswerStopSubjectDetails: true },
+  }, async () => {
+    const item = makeReviewTestItem({
+      id: 444, object: "vocabulary", characters: "伝統的", meaning: "Traditional", reading: "でんとうてき",
+    });
+    const onAnswer = jest.fn();
+    const view = render(
+      <ReviewQuestionScreen item={item} questionType="reading" onAnswer={onAnswer} />,
+    );
+    const handle = () => view.getByLabelText("Review details height");
+    const panelHeight = () => StyleSheet.flatten(view.getByTestId("paused-details-panel").props.style).height;
+    const layout = (id: string, y: number, height: number) =>
+      act(() => view.getByTestId(id).props.onLayout({
+        nativeEvent: { layout: { x: 0, y, width: viewport.width, height } },
+      }));
+    const drag = (event: string, pageY: number) =>
+      fireEvent(handle(), event, { nativeEvent: { pageY } });
+
+    try {
+      expect(view.queryByLabelText("Review details height")).toBeNull();
+      const input = view.getByTestId("answer-input");
+      fireEvent.changeText(input, "てんとうてき");
+      fireEvent(input, "submitEditing", { nativeEvent: { text: "てんとうてき" } });
+      await view.findByTestId("paused-details-panel");
+      const original = panelHeight();
+      const pane = viewport.height - 100;
+      layout("review-interaction-pane", 0, pane);
+      layout("paused-answer-controls", 12, 190);
+      const maximum = pane - 202;
+      expect(original).toBeLessThan(maximum);
+      const controls = () => view.getByTestId("paused-answer-controls");
+      expect(controls()).toHaveStyle({ paddingRight: 12 });
+      drag("responderGrant", 380);
+      drag("responderMove", 360);
+      expect(panelHeight()).toBe(original + 20);
+      drag("responderMove", 0);
+      expect(panelHeight()).toBe(maximum);
+      drag("responderRelease", 0);
+      expect(handle().props.accessibilityState.expanded).toBe(true);
+      expect(view.getByLabelText("Review settings")).toBeEnabled();
+      expect(controls()).toHaveStyle({ paddingRight: 12 + viewport.insets.right });
+      expect(view.getByTestId("paused-details-panel")).toHaveStyle({ marginRight: 0 });
+
+      if (viewport.insets.right) {
+        // A Live Activity can push the clock into the tab row on short answers.
+        act(() => setSystemOcclusionOverrideForTesting({
+          boundsWidth: 466, boundsHeight: 678, verticalBarEdge: "trailing", supported: true,
+          regions: [{ x: 382, y: 0, width: 84, height: 264.3 }],
+        }));
+        layout("paused-answer-controls", 12, 145);
+        expect(view.getByTestId("paused-details-panel")).toHaveStyle({ marginRight: 84 });
+        act(() => setSystemOcclusionOverrideForTesting(null));
+        layout("paused-answer-controls", 12, 190);
+      }
+
+      // Allow for a resized pane and an optional Undo row above the sheet.
+      layout("review-interaction-pane", 0, pane + 80);
+      layout("paused-unified-details-sheet", 42, pane + 38);
+      expect(panelHeight()).toBe(maximum + 38);
+      drag("responderGrant", 110);
+      drag("responderMove", 670);
+      expect(panelHeight()).toBe(original);
+      drag("responderRelease", 670);
+      drag("responderGrant", 380);
+      drag("responderRelease", 580);
+      expect(panelHeight()).toBe(original);
+      expect(handle().props.accessibilityState.expanded).toBe(false);
+      expect(onAnswer).not.toHaveBeenCalled();
+
+      fireEvent(handle(), "accessibilityTap");
+      expect(panelHeight()).toBe(maximum + 38);
+      fireEvent.press(view.getByText("Mark Wrong"));
+      await waitFor(() => expect(onAnswer).toHaveBeenCalledTimes(1));
+    } finally {
+      view.unmount();
+    }
+  });
 });
 
 it("clamps paused subject details height and hides floating overlays on iPhone Duo cover", async () => {
